@@ -1,0 +1,495 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Obsidian & Institutional Emerald Brand Tokens */
+  --pantone-navy: #0b0f14;    /* Obsidian Carbon */
+  --pantone-cobalt: #047857;  /* Sovereign Emerald */
+  --pantone-iris: #059669;    /* Institutional Emerald */
+  --pantone-teal: #10b981;    /* Mint Emerald */
+  --pantone-emerald: #047857; /* Deep Emerald */
+  --pantone-coral: #e11d48;   /* Alert Crimson */
+  --pantone-amber: #d97706;   /* Champagne Gold */
+  --pantone-mist: #f7f8fa;    /* Crisp Alabaster */
+
+  --color-brand: #059669;
+  --color-brand-dark: #0b0f14;
+  --color-navy: #0b0f14;
+  --color-surface: #f7f8fa;
+
+  /* AppShell / Unified Obsidian & Emerald Tokens */
+  --color-ink: #f7f8fa;
+  --color-panel: #ffffff;
+  --color-line: #e2e8f0;
+  --color-mint: #059669;
+  --color-lime: #047857;
+  --color-warn: #d97706;
+  --color-danger: #e11d48;
+
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-marquee: marquee 42s linear infinite;
+  --animate-pulse-ring: pulse-ring 2.4s ease-out infinite;
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.35); }
+    100% { box-shadow: 0 0 0 10px rgba(5, 150, 105, 0); }
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: light;
+}
+
+body {
+  background: #ffffff;
+  color: #0b0f14;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(5, 150, 105, 0.16);
+  color: #0b0f14;
+}
+
+/* Financial numeral alignment & crisp focus accessibility */
+table,
+th,
+td,
+.font-mono,
+.font-display {
+  font-variant-numeric: tabular-nums;
+}
+
+:is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid rgba(5, 150, 105, 0.6);
+  outline-offset: 2px;
+}
+
+/* Custom sleek Pantone scrollbars across Windows & macOS */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.65) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: rgba(241, 245, 249, 0.75);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.7);
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(5, 150, 105, 0.55);
+  background-clip: content-box;
+}
+
+/* Crisp Obsidian & Institutional Emerald Layered Hero Aura (Ramp/Mercury grade, zero purple) */
+.hero-mesh {
+  background-color: #ffffff;
+  background-image:
+    radial-gradient(at 14% 8%, rgba(16, 185, 129, 0.10) 0px, transparent 48%),
+    radial-gradient(at 86% 12%, rgba(5, 150, 105, 0.08) 0px, transparent 46%),
+    radial-gradient(at 52% 28%, rgba(217, 119, 6, 0.05) 0px, transparent 52%);
+}
+
+/* Subtle executive Alabaster workspace backdrop */
+.workspace-mesh {
+  background-color: #f7f8fa;
+  background-image:
+    radial-gradient(at 18% 0%, rgba(16, 185, 129, 0.035) 0px, transparent 45%),
+    radial-gradient(at 88% 8%, rgba(5, 150, 105, 0.03) 0px, transparent 42%),
+    radial-gradient(at 50% 95%, rgba(217, 119, 6, 0.025) 0px, transparent 50%);
+}
+
+/* Deep Carbon Obsidian Sidebar & Feature Band */
+.band-navy-aurora {
+  background-color: #0b0f14;
+  background-image:
+    radial-gradient(at 15% 0%, rgba(16, 185, 129, 0.16) 0px, transparent 55%),
+    radial-gradient(at 88% 12%, rgba(217, 119, 6, 0.05) 0px, transparent 48%),
+    linear-gradient(180deg, #0b0f14 0%, #111827 100%);
+}
+
+.bg-grid-light {
+  background-image:
+    linear-gradient(to right, rgba(11, 15, 20, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(11, 15, 20, 0.04) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 78% 68% at 50% 0%, #000 38%, transparent 100%);
+}
+
+.bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
+}
+
+.text-gradient {
+  background: linear-gradient(95deg, #0b0f14 0%, #047857 52%, #10b981 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.text-gradient-on-dark {
+  background: linear-gradient(95deg, #ffffff 0%, #6ee7b7 50%, #34d399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Executive Multi-Layered Obsidian & Emerald Card Elevation */
+.card-corp {
+  background: #ffffff;
+  border: 1px solid rgba(11, 15, 20, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(11, 15, 20, 0.04),
+    0 8px 20px -6px rgba(11, 15, 20, 0.06),
+    0 18px 40px -18px rgba(11, 15, 20, 0.08);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+}
+
+.card-corp:hover {
+  border-color: rgba(5, 150, 105, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 6px rgba(11, 15, 20, 0.05),
+    0 12px 26px -8px rgba(5, 150, 105, 0.12),
+    0 24px 48px -20px rgba(11, 15, 20, 0.12);
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+}
+
+.card-gradient-border {
+  background:
+    linear-gradient(180deg, #ffffff 0%, #fcfdfd 100%) padding-box,
+    linear-gradient(135deg, rgba(11, 15, 20, 0.22), rgba(5, 150, 105, 0.38), rgba(217, 119, 6, 0.24)) border-box;
+  border: 1.5px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 10px 26px -10px rgba(11, 15, 20, 0.08),
+    0 22px 50px -18px rgba(5, 150, 105, 0.16);
+  transition: box-shadow 0.22s ease, transform 0.22s ease;
+}
+
+.card-gradient-border:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 14px 32px -10px rgba(11, 15, 20, 0.12),
+    0 26px 56px -18px rgba(5, 150, 105, 0.22);
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 3px rgba(11, 15, 20, 0.04),
+    0 14px 34px -14px rgba(11, 15, 20, 0.09);
+}
+
+.app-card-accent {
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, rgba(11, 15, 20, 0.18), rgba(5, 150, 105, 0.30), rgba(16, 185, 129, 0.24)) border-box;
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 14px 36px -14px rgba(5, 150, 105, 0.12);
+}
+
+/* Tactile Obsidian-to-Emerald Institutional Buttons */
+.btn-brand,
+.btn-primary {
+  background: linear-gradient(135deg, #0b0f14 0%, #111827 52%, #065f46 100%);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow:
+    0 1px 0 rgba(16, 185, 129, 0.24) inset,
+    0 8px 22px -6px rgba(11, 15, 20, 0.42);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-brand:hover,
+.btn-primary:hover {
+  filter: brightness(1.09);
+  transform: translateY(-1px);
+  box-shadow:
+    0 1px 0 rgba(16, 185, 129, 0.35) inset,
+    0 14px 30px -6px rgba(5, 150, 105, 0.36);
+}
+
+.btn-brand:active,
+.btn-primary:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.btn-outline,
+.btn-ghost {
+  border: 1px solid rgba(11, 15, 20, 0.14);
+  background: #ffffff;
+  color: #0b0f14;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 1px 2px rgba(11, 15, 20, 0.05);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.18s ease;
+}
+
+.btn-outline:hover,
+.btn-ghost:hover {
+  border-color: rgba(5, 150, 105, 0.45);
+  background: #f7faf9;
+  box-shadow:
+    0 4px 12px -4px rgba(5, 150, 105, 0.14);
+  transform: translateY(-1px);
+}
+
+.btn-outline:active,
+.btn-ghost:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.65s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.65s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reveal.in {
+  opacity: 1;
+  transform: none;
+}
+
+/* Crisp custom dropdown & popover entrance */
+@keyframes dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-dropdown-in {
+  animation: dropdown-in 0.14s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-origin: top center;
+}
+
+/* Flowing SVG connector packet animation for live OS diagrams */
+@keyframes flow-dash {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-flow-dash {
+  stroke-dasharray: 6 6;
+  animation: flow-dash 0.9s linear infinite;
+}
+
+/* Unified Obsidian & Emerald native <select> polish across inner pages */
+select:not(.sr-only):not([data-raw-select]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.25rem;
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+select:not(.sr-only):not([data-raw-select]):hover {
+  border-color: rgba(5, 150, 105, 0.45);
+}
+
+select:not(.sr-only):not([data-raw-select]):focus {
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+}
+
+select option {
+  background-color: #ffffff;
+  color: #0b0f14;
+  font-weight: 500;
+}
+
+select option:checked,
+select option:hover {
+  background-color: #ecfdf5;
+  color: #047857;
+}
+
+select option:disabled {
+  color: #94a3b8;
+}
+
+select optgroup {
+  background-color: #f7f8fa;
+  color: #0b0f14;
+  font-weight: 600;
+}
+
+/* Crisp workspace table hover elevation + FinOps tabular alignment */
+.workspace-mesh table {
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-mesh thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+/* Optional Obsidian + Electric Emerald Dark Mode Variant (toggled via html.dark) */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark .workspace-mesh {
+  background-color: #090d16;
+  background-image:
+    radial-gradient(at 18% 0%, rgba(0, 229, 153, 0.06) 0px, transparent 45%),
+    radial-gradient(at 88% 8%, rgba(34, 211, 238, 0.05) 0px, transparent 42%);
+  color: #f8fafc;
+}
+
+html.dark .workspace-mesh header.sticky {
+  background: rgba(9, 13, 22, 0.92);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .workspace-mesh .card-corp,
+html.dark .workspace-mesh .card-gradient-border {
+  background: #111827;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+}
+
+html.dark .workspace-mesh .bg-white,
+html.dark .workspace-mesh .bg-slate-50,
+html.dark .workspace-mesh .bg-slate-50\/70,
+html.dark .workspace-mesh .bg-slate-100,
+html.dark .workspace-mesh .bg-\[\#F7F8FA\] {
+  background-color: #111827;
+}
+
+html.dark .workspace-mesh .hover\:bg-slate-50:hover,
+html.dark .workspace-mesh tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+html.dark .workspace-mesh .bg-emerald-50,
+html.dark .workspace-mesh .bg-emerald-50\/70,
+html.dark .workspace-mesh .bg-teal-50,
+html.dark .workspace-mesh .bg-teal-50\/60 {
+  background-color: rgba(16, 185, 129, 0.12);
+}
+
+html.dark .workspace-mesh .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+
+html.dark .workspace-mesh .bg-rose-50 {
+  background-color: rgba(225, 29, 72, 0.14);
+}
+
+html.dark .workspace-mesh .text-\[\#0B0F14\],
+html.dark .workspace-mesh .text-slate-900,
+html.dark .workspace-mesh .text-slate-800,
+html.dark .workspace-mesh .text-slate-700 {
+  color: #f8fafc;
+}
+
+html.dark .workspace-mesh .text-slate-500,
+html.dark .workspace-mesh .text-slate-600 {
+  color: #94a3b8;
+}
+
+html.dark .workspace-mesh .border-slate-300,
+html.dark .workspace-mesh .border-slate-200,
+html.dark .workspace-mesh .border-slate-100,
+html.dark .workspace-mesh .border-teal-200,
+html.dark .workspace-mesh .border-emerald-200,
+html.dark .workspace-mesh .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .workspace-mesh .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+html.dark .workspace-mesh .btn-ghost {
+  background: #161f32;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+html.dark .workspace-mesh .btn-ghost:hover {
+  background: #1e293b;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+html.dark .workspace-mesh select,
+html.dark .workspace-mesh input:not([type="checkbox"]):not([type="radio"]),
+html.dark .workspace-mesh textarea {
+  background-color: #0d1322;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+
+html.dark .workspace-mesh select option {
+  background-color: #111827;
+  color: #f8fafc;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  * {
+    animation: none !important;
+  }
+}

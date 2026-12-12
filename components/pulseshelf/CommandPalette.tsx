@@ -1,0 +1,265 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  BarChart3,
+  Boxes,
+  Building2,
+  CornerDownLeft,
+  FileSpreadsheet,
+  GitCompareArrows,
+  LayoutDashboard,
+  Moon,
+  PackageCheck,
+  Scale,
+  Search,
+  Settings,
+  Sun,
+  X,
+} from "lucide-react";
+
+interface CommandItem {
+  id: string;
+  label: string;
+  hint: string;
+  group: "Navigate" | "Quick Actions";
+  href?: string;
+  onRun?: () => void;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+}
+
+export function CommandPalette({
+  open,
+  onClose,
+  darkMode,
+  onToggleDark,
+}: {
+  open: boolean;
+  onClose: () => void;
+  darkMode: boolean;
+  onToggleDark: () => void;
+}) {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [activeIdx, setActiveIdx] = useState(0);
+
+  const items: CommandItem[] = useMemo(
+    () => [
+      {
+        id: "dashboard",
+        label: "Command Center",
+        hint: "/dashboard · KPIs, Onboarding & Urgent SLA Queue",
+        group: "Navigate",
+        href: "/dashboard",
+        icon: LayoutDashboard,
+      },
+      {
+        id: "reconciliation",
+        label: "3-Way Reconciliation, Bank UTRs & CN Lifecycle",
+        hint: "/reconciliation · Claims OS, Proof ZIP & HDFC/ICICI Matcher",
+        group: "Navigate",
+        href: "/reconciliation",
+        icon: GitCompareArrows,
+      },
+      {
+        id: "imports",
+        label: "Imports, R2 Vault & Gmail/Outlook Auto-Pull",
+        hint: "/imports · Upload CSV/XLSX/PDF or Sample Templates",
+        group: "Navigate",
+        href: "/imports",
+        icon: FileSpreadsheet,
+      },
+      {
+        id: "profitability",
+        label: "True SKU P&L, Breakeven ACOS & Ad-Pause Guardrails",
+        hint: "/profitability · Margin Waterfall, Rate Drift & What-If Sim",
+        group: "Navigate",
+        href: "/profitability",
+        icon: BarChart3,
+      },
+      {
+        id: "stockouts",
+        label: "Shelf-Life Gatekeeper, Dock QC, ASN PDF & PIN Radar",
+        hint: "/stockouts · FEFO Lots, DRR Pick-Lists & OOS Telemetry",
+        group: "Navigate",
+        href: "/stockouts",
+        icon: PackageCheck,
+      },
+      {
+        id: "tax",
+        label: "GST & Form 26AS Statutory Matcher",
+        hint: "/tax · GSTR-2B ITC, GSTR-8 Sec 52 TCS & Working Paper",
+        group: "Navigate",
+        href: "/tax",
+        icon: Scale,
+      },
+      {
+        id: "skus",
+        label: "SKU & Supply Master (EAN / FSSAI / COGS)",
+        hint: "/skus · Outright & SOR Catalog",
+        group: "Navigate",
+        href: "/skus",
+        icon: Boxes,
+      },
+      {
+        id: "portfolio",
+        label: "1-to-20 Multi-Brand Portfolio HQ",
+        hint: "/portfolio · Consolidated Agency & CFO Cockpit",
+        group: "Navigate",
+        href: "/portfolio",
+        icon: Building2,
+      },
+      {
+        id: "settings",
+        label: "RBAC, Rate Cards, ERP Connectors & Billing",
+        hint: "/settings · Zoho Books, TallyPrime, Audit Explorer",
+        group: "Navigate",
+        href: "/settings",
+        icon: Settings,
+      },
+      {
+        id: "toggle-theme",
+        label: darkMode
+          ? "Switch to Executive FinOps Light Mode"
+          : "Switch to Obsidian Neon Dark Mode",
+        hint: "Toggle workspace surface theme",
+        group: "Quick Actions",
+        onRun: onToggleDark,
+        icon: darkMode ? Sun : Moon,
+      },
+    ],
+    [darkMode, onToggleDark]
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (i) =>
+        i.label.toLowerCase().includes(q) ||
+        i.hint.toLowerCase().includes(q) ||
+        i.group.toLowerCase().includes(q)
+    );
+  }, [items, query]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+  }, [query, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        onClose();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveIdx((i) => (filtered.length ? (i + 1) % filtered.length : 0));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveIdx((i) =>
+          filtered.length ? (i - 1 + filtered.length) % filtered.length : 0
+        );
+      } else if (e.key === "Enter" && filtered[activeIdx]) {
+        e.preventDefault();
+        const item = filtered[activeIdx];
+        onClose();
+        setQuery("");
+        if (item.href) router.push(item.href);
+        else if (item.onRun) item.onRun();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, filtered, activeIdx, onClose, router]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-start justify-center bg-[#0B0F14]/55 px-4 pt-20 backdrop-blur-xs"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Global Command Search"
+    >
+      <div
+        className="animate-dropdown-in w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0B0F14] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-3">
+          <Search size={16} className="shrink-0 text-slate-400" />
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Jump to page, reconciliation, Bank UTRs, GSTR-2B, or toggle theme..."
+            className="w-full bg-transparent text-sm text-[#0B0F14] outline-none placeholder:text-slate-400"
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-[#0B0F14]"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="max-h-80 overflow-y-auto p-2">
+          {filtered.length === 0 ? (
+            <p className="px-4 py-8 text-center text-xs text-slate-500">
+              No matching commands or pages.
+            </p>
+          ) : (
+            filtered.map((item, idx) => {
+              const Icon = item.icon;
+              const isSelected = idx === activeIdx;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  onClick={() => {
+                    onClose();
+                    setQuery("");
+                    if (item.href) router.push(item.href);
+                    else if (item.onRun) item.onRun();
+                  }}
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                    isSelected
+                      ? "bg-emerald-50 text-[#047857]"
+                      : "text-[#0B0F14] hover:bg-slate-50"
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        isSelected
+                          ? "bg-[#047857] text-white"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      <Icon size={15} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold">{item.label}</p>
+                      <p className="truncate text-[11px] text-slate-500">{item.hint}</p>
+                    </div>
+                  </div>
+                  {isSelected && (
+                    <CornerDownLeft size={13} className="shrink-0 text-[#047857]" />
+                  )}
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-2 font-mono text-[10px] text-slate-400">
+          <span>↑↓ Navigate · ↵ Select · Esc Close</span>
+          <span>PulseShelf ⌘K</span>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,1700 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  BellRing,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileCheck2,
+  FileCode2,
+  Landmark,
+  Mail,
+  Paperclip,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldCheck,
+  Trash2,
+  TrendingUp,
+  Video,
+  X,
+} from "lucide-react";
+import {
+  useWorkspace,
+  WorkspacePageFrame,
+  WorkspaceSectionLoader,
+} from "@/components/WorkspaceProvider";
+import {
+  ApiClientError,
+  apiFetch,
+  cachedApiFetch,
+  getCachedApi,
+  getStoredToken,
+} from "@/lib/api";
+import { useTabSync } from "@/lib/use-tab-sync";
+
+const RECON_TABS = ["CLAIMS", "BANK_UTR", "CN_LIFECYCLE"] as const;
+const RECON_TAB_ALIASES: Record<string, (typeof RECON_TABS)[number]> = {
+  claims: "CLAIMS",
+  "bank-utr": "BANK_UTR",
+  "cn-lifecycle": "CN_LIFECYCLE",
+};
+
+interface ReconciliationRow {
+  id: string;
+  batchId: string;
+  sourceRowNumber: number;
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+  poNumber: string;
+  debitNoteNumber?: string;
+  sku: string;
+  internalSku: string;
+  model: "OUTRIGHT" | "SOR";
+  issueType: string;
+  poQty: number;
+  invoicedQty: number;
+  grnAcceptedQty: number;
+  soldUnits?: number;
+  closingStock?: number;
+  expectedPayoutInr: number;
+  actualPayoutInr: number;
+  amountInr: number;
+  deadlineHours: number;
+  parserVersion: string;
+  status:
+    | "OPEN"
+    | "DISPUTE_READY"
+    | "DISPUTE_SUBMITTED"
+    | "CLAIMS_SUSPENSE"
+    | "PARTIAL_RECOVERED"
+    | "RECOVERED"
+    | "AUTO_WRITTEN_OFF";
+  docDate?: string;
+  creditNoteNumbers?: string[];
+  portalTicketId?: string;
+  claimTicketId?: string;
+  kamEmail?: string;
+  submittedAt?: string;
+  lastEscalatedAt?: string;
+  nudgeCount?: number;
+  recoveredAmountInr?: number;
+  recoveryUtrNumber?: string;
+  evidenceAttachments?: Array<{
+    id: string;
+    kind: "POD_SCAN" | "QC_PHOTO" | "PACKING_VIDEO";
+    label: string;
+    fileName?: string;
+    sha256?: string;
+    videoUrl?: string;
+    uploadedByEmail: string;
+    uploadedAt: string;
+  }>;
+  notes?: Array<{ at: string; actorEmail: string; text: string }>;
+}
+
+interface ReconResponse {
+  ok: true;
+  summary: {
+    totalRecoverableInr: number;
+    outrightLeakageInr: number;
+    sorLeakageInr: number;
+    suspenseInr: number;
+    openCount: number;
+    urgentCount: number;
+  };
+  agingBuckets?: Record<
+    "0-7d" | "8-15d" | "16-30d" | "30d+",
+    { count: number; amountInr: number }
+  >;
+  funnel?: {
+    openInr: number;
+    disputeReadyInr: number;
+    disputeSubmittedInr: number;
+    claimsSuspenseInr: number;
+    partialRecoveredInr: number;
+    recoveredInr: number;
+    writtenOffInr: number;
+  };
+  byReason?: Array<{
+    reason: string;
+    count: number;
+    openInr: number;
+    recoveredInr: number;
+  }>;
+  slaAlerts?: {
+    critical24hCount: number;
+    staleD3Count: number;
+    staleD7Count: number;
+  };
+  kamDirectory?: Record<string, string>;
+  recoveryStats?: {
+    totalRecoveredInr: number;
+    writeOffInr: number;
+    autoWrittenOffCount: number;
+    recoveryRatePct: number;
+    byPlatform?: Array<{
+      platform: string;
+      openInr: number;
+      recoveredInr: number;
+      winRatePct: number;
+    }>;
+  };
+  items: ReconciliationRow[];
+}
+
+function formatInr(n: number) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(n);
+}
+
+function statusPill(status: ReconciliationRow["status"]) {
+  switch (status) {
+    case "RECOVERED":
+      return "border-emerald-200 bg-emerald-50 text-[#047857]";
+    case "PARTIAL_RECOVERED":
+      return "border-teal-200 bg-teal-50 text-[#047857]";
+    case "DISPUTE_SUBMITTED":
+      return "border-emerald-200 bg-emerald-50 text-[#059669]";
+    case "CLAIMS_SUSPENSE":
+      return "border-amber-200 bg-amber-50 text-amber-700";
+    case "DISPUTE_READY":
+      return "border-emerald-200 bg-emerald-50 text-[#047857]";
+    case "AUTO_WRITTEN_OFF":
+      return "border-slate-200 bg-slate-100 text-slate-500";
+    default:
+      return "border-rose-200 bg-rose-50 text-[#E11D48]";
+  }
+}
+
+interface ExportSummaryResponse {
+  ok: true;
+  balanced: boolean;
+  totals: {
+    grossSalesInr: number;
+    taxableSalesInr: number;
+    outputCgstInr: number;
+    outputSgstInr: number;
+    outputIgstInr: number;
+    inputGst18Inr: number;
+    sec52TcsInr: number;
+    tds194OInr: number;
+    claimsSuspenseInr: number;
+    totalDebitsInr: number;
+    totalCreditsInr: number;
+  };
+  slabBreakdown: { gstSlab: number; taxableInr: number }[];
+}
+
+interface BankUtrSettlement {
+  id: string;
+  batchId: string;
+  platform: string;
+  utrNumber: string;
+  settlementDate: string;
+  bankCreditInr: number;
+  expectedSettlementInr: number;
+  matchedPoNumbers: string[];
+  discrepancyInr: number;
+  status: "MATCHED" | "SHORT_SETTLED" | "UNMATCHED";
+  payoutCount?: number;
+  poCount?: number;
+  linkedClaimId?: string | null;
+  linkedClaimStatus?: string | null;
+}
+
+interface BankUtrResponse {
+  ok: true;
+  summary: {
+    totalStatements: number;
+    totalBankCreditInr: number;
+    totalExpectedInr: number;
+    totalShortfallInr: number;
+    matchedCount: number;
+    shortSettledCount: number;
+    unmatchedCount: number;
+  };
+  settlements: BankUtrSettlement[];
+}
+
+export default function ReconciliationPage() {
+  const { me, workspaceEpoch } = useWorkspace();
+  const [activeView, setActiveView] = useState<"CLAIMS" | "BANK_UTR" | "CN_LIFECYCLE">("CLAIMS");
+  useTabSync("/reconciliation", RECON_TABS, setActiveView, RECON_TAB_ALIASES);
+  const [data, setData] = useState<ReconResponse | null>(() =>
+    getCachedApi<ReconResponse>("/api/reconciliation")
+  );
+  const [bankUtrData, setBankUtrData] = useState<BankUtrResponse | null>(() =>
+    getCachedApi<BankUtrResponse>("/api/reconciliation/bank-utrs")
+  );
+  const [cnData, setCnData] = useState<{
+    stageSummary: Array<{ stage: string; count: number; totalInr: number }>;
+    items: Array<{
+      id: string;
+      poNumber: string;
+      debitNoteNumber?: string;
+      platform: string;
+      sku: string;
+      amountInr: number;
+      status: string;
+      cnLifecycleStage: string;
+      cnReferenceNumber: string | null;
+      cnExpectedDate: string | null;
+    }>;
+  } | null>(null);
+  const [matchingUtrs, setMatchingUtrs] = useState(false);
+  const [bankFormat, setBankFormat] = useState<"HDFC" | "ICICI" | "AXIS" | "KOTAK" | "GENERIC">("HDFC");
+  const [stmtCsv, setStmtCsv] = useState(
+    "Date,Narration,UTR,Credit Amount\n2026-12-10,NEFT CR-BLINKIT HANDS ON TRADES,UTR-HDFC-MULTI01,250000\n2026-12-10,RTGS CR-ZEPTO KIRANAKART,UTR-ICIC-MULTI02,138000"
+  );
+  const [parsingStmt, setParsingStmt] = useState(false);
+  const [voucherSummary, setVoucherSummary] = useState<ExportSummaryResponse | null>(() =>
+    getCachedApi<ExportSummaryResponse>("/api/reconciliation/export/summary")
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => !getCachedApi("/api/reconciliation")
+  );
+  const [runningMatch, setRunningMatch] = useState(false);
+  const [runningNudges, setRunningNudges] = useState(false);
+  const [dispatchingId, setDispatchingId] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [matchBanner, setMatchBanner] = useState("");
+  const [modelTab, setModelTab] = useState<"ALL" | "OUTRIGHT" | "SOR">("ALL");
+  const [search, setSearch] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selected, setSelected] = useState<ReconciliationRow | null>(null);
+  const [kamEmail, setKamEmail] = useState("");
+  const [portalTicketId, setPortalTicketId] = useState("");
+  const [recoveredAmtInput, setRecoveredAmtInput] = useState("");
+  const [recoveryUtrInput, setRecoveryUtrInput] = useState("");
+  const [escalating, setEscalating] = useState(false);
+  const [proofKind, setProofKind] = useState<"POD_SCAN" | "QC_PHOTO" | "PACKING_VIDEO">("POD_SCAN");
+  const [proofLabel, setProofLabel] = useState("");
+  const [proofVideoUrl, setProofVideoUrl] = useState("");
+  const [uploadingProof, setUploadingProof] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const qs = modelTab === "ALL" ? "" : `?model=${modelTab}`;
+      const recUrl = `/api/reconciliation${qs}`;
+      const cachedRec = getCachedApi<ReconResponse>(recUrl);
+      if (cachedRec) setData(cachedRec);
+      const [recRes, sumRes, utrRes, cnRes] = await Promise.all([
+        cachedApiFetch<ReconResponse>(recUrl),
+        cachedApiFetch<ExportSummaryResponse>("/api/reconciliation/export/summary").catch(
+          () => null
+        ),
+        cachedApiFetch<BankUtrResponse>("/api/reconciliation/bank-utrs").catch(
+          () => null
+        ),
+        cachedApiFetch<{
+          ok: true;
+          stageSummary: Array<{ stage: string; count: number; totalInr: number }>;
+          items: Array<{
+            id: string;
+            poNumber: string;
+            debitNoteNumber?: string;
+            platform: string;
+            sku: string;
+            amountInr: number;
+            status: string;
+            cnLifecycleStage: string;
+            cnReferenceNumber: string | null;
+            cnExpectedDate: string | null;
+          }>;
+        }>("/api/reconciliation/cn-lifecycle").catch(() => null),
+      ]);
+      setData(recRes);
+      setVoucherSummary(sumRes);
+      if (utrRes) setBankUtrData(utrRes);
+      if (cnRes) setCnData(cnRes);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 401) {
+        return;
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [modelTab, workspaceEpoch]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  async function handleMatchBankUtrs() {
+    setMatchingUtrs(true);
+    setMatchBanner("");
+    try {
+      const res = await apiFetch<BankUtrResponse & { processedCount: number }>(
+        "/api/reconciliation/bank-utrs/match",
+        { method: "POST" }
+      );
+      setBankUtrData(res);
+      setMatchBanner(
+        `Matched ${res.processedCount} Bank UTR statement(s) — ${res.summary.shortSettledCount} short-settled (${formatInr(res.summary.totalShortfallInr)} gap).`
+      );
+    } catch (err) {
+      setMatchBanner(
+        err instanceof Error ? err.message : "Failed to re-match Bank UTR statements."
+      );
+    } finally {
+      setMatchingUtrs(false);
+    }
+  }
+
+  async function handleParseBankStatement(e: React.FormEvent) {
+    e.preventDefault();
+    setParsingStmt(true);
+    setMatchBanner("");
+    try {
+      const res = await apiFetch<
+        BankUtrResponse & { parsedCount: number; multiPoMatchedCount: number }
+      >("/api/reconciliation/bank-utrs/parse-statement", {
+        method: "POST",
+        body: JSON.stringify({ bankFormat, csvText: stmtCsv }),
+      });
+      setBankUtrData(res);
+      setMatchBanner(
+        `Parsed ${res.parsedCount} ${bankFormat} bank credit(s) — ${res.multiPoMatchedCount} multi-PO 1-to-Many batch match(es) linked.`
+      );
+    } catch (err) {
+      setMatchBanner(
+        err instanceof Error ? err.message : "Failed to parse bank statement."
+      );
+    } finally {
+      setParsingStmt(false);
+    }
+  }
+
+  async function handleUpdateCnStage(claimId: string, stage: string) {
+    try {
+      await apiFetch(`/api/reconciliation/${claimId}/cn-lifecycle`, {
+        method: "PATCH",
+        body: JSON.stringify({ cnLifecycleStage: stage }),
+      });
+      setMatchBanner(`Updated Credit Note reversal stage → ${stage}.`);
+      await loadAll();
+    } catch (err) {
+      setMatchBanner(
+        err instanceof Error ? err.message : "Could not update CN stage."
+      );
+    }
+  }
+
+  async function handleAttachProof(claimId: string, file?: File) {
+    setUploadingProof(true);
+    setMatchBanner("");
+    try {
+      const form = new FormData();
+      form.append("kind", proofKind);
+      form.append("label", proofLabel.trim() || file?.name || proofKind);
+      if (proofVideoUrl.trim()) {
+        form.append("videoUrl", proofVideoUrl.trim());
+      }
+      if (file) {
+        form.append("file", file);
+      }
+      const token = getStoredToken();
+      const res = await fetch(`/api/reconciliation/${claimId}/evidence-files`, {
+        method: "POST",
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        item?: ReconciliationRow;
+      };
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Could not attach warehouse proof.");
+      }
+      setProofLabel("");
+      setProofVideoUrl("");
+      if (json.item) setSelected(json.item);
+      setMatchBanner(
+        "Warehouse proof attached — automatically bundled into Proof Pack ZIP & .EML."
+      );
+      await loadAll();
+    } catch (err) {
+      setMatchBanner(
+        err instanceof Error ? err.message : "Failed to attach warehouse proof."
+      );
+    } finally {
+      setUploadingProof(false);
+    }
+  }
+
+  async function handleDeleteProof(claimId: string, attachmentId: string) {
+    try {
+      const res = await apiFetch<{ ok: true; item: ReconciliationRow }>(
+        `/api/reconciliation/${claimId}/evidence-files/${attachmentId}`,
+        { method: "DELETE" }
+      );
+      if (res.item) setSelected(res.item);
+      await loadAll();
+    } catch {
+      // ignore
+    }
+  }
+
+  async function downloadCsv(path: string, filename: string) {
+    const token = getStoredToken();
+    const res = await fetch(path, {
+      credentials: "include",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function updateStatus(
+    id: string,
+    status: ReconciliationRow["status"],
+    extra?: { recoveredAmountInr?: number; recoveryUtrNumber?: string }
+  ) {
+    const res = await apiFetch<{ ok: true; item: ReconciliationRow }>(
+      `/api/reconciliation/${id}/status`,
+      { method: "PATCH", body: JSON.stringify({ status, ...extra }) }
+    );
+    setSelected(res.item);
+    await loadAll();
+  }
+
+  async function handleDispatchClaim(
+    row: ReconciliationRow,
+    customEmail?: string
+  ) {
+    setDispatchingId(row.id);
+    try {
+      const res = await apiFetch<{
+        ok: true;
+        item: ReconciliationRow;
+        claimTicketId: string;
+        kamEmail: string;
+        attachmentName: string;
+        emailDelivery: { driver: string };
+      }>(`/api/reconciliation/${row.id}/dispatch-claim`, {
+        method: "POST",
+        body: JSON.stringify({
+          kamEmail:
+            customEmail?.trim() ||
+            row.kamEmail ||
+            data?.kamDirectory?.[row.platform] ||
+            "",
+          portalTicketId: portalTicketId.trim() || row.portalTicketId || undefined,
+        }),
+      });
+      if (selected?.id === row.id) setSelected(res.item);
+      setMatchBanner(
+        `Claim ${res.claimTicketId} + Proof ZIP dispatched to ${res.kamEmail} (${res.emailDelivery.driver}).`
+      );
+      await loadAll();
+    } finally {
+      setDispatchingId(null);
+    }
+  }
+
+  async function handleRunNudges() {
+    setRunningNudges(true);
+    try {
+      const res = await apiFetch<{
+        ok: true;
+        nudgedCount: number;
+        critical24hCount: number;
+        d3Count: number;
+        d7Count: number;
+      }>("/api/reconciliation/run-nudges", {
+        method: "POST",
+        body: JSON.stringify({ minDaysSinceSubmit: 3, includeUrgent24h: true }),
+      });
+      setMatchBanner(
+        res.nudgedCount > 0
+          ? `Dispatched ${res.nudgedCount} SLA reminders (${res.critical24hCount} <24h urgent, ${res.d3Count} D+3, ${res.d7Count} D+7 escalations).`
+          : "All open disputes are inside healthy SLA thresholds — 0 nudges required."
+      );
+      await loadAll();
+    } finally {
+      setRunningNudges(false);
+    }
+  }
+
+  async function handleBulkStatus(status: ReconciliationRow["status"]) {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const res = await apiFetch<{ ok: true; updatedCount: number }>(
+        "/api/reconciliation/bulk-status",
+        {
+          method: "POST",
+          body: JSON.stringify({ ids: selectedIds, status }),
+        }
+      );
+      setMatchBanner(`Updated ${res.updatedCount} selected claims to ${status}.`);
+      setSelectedIds([]);
+      await loadAll();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function handleEscalate(id: string) {
+    if (!kamEmail.trim()) return;
+    setEscalating(true);
+    try {
+      const res = await apiFetch<{
+        ok: true;
+        item: ReconciliationRow;
+        claimTicketId?: string;
+        emailDelivery: { driver: string };
+      }>(`/api/reconciliation/${id}/escalate`, {
+        method: "POST",
+        body: JSON.stringify({
+          kamEmail: kamEmail.trim(),
+          portalTicketId: portalTicketId.trim() || undefined,
+        }),
+      });
+      setSelected(res.item);
+      setMatchBanner(
+        `Escalated ${res.item.poNumber}${res.claimTicketId ? ` [${res.claimTicketId}]` : ""} to ${kamEmail.trim()} (${res.emailDelivery.driver}).`
+      );
+      await loadAll();
+    } finally {
+      setEscalating(false);
+    }
+  }
+
+  async function runCrossBatchMatch() {
+    setRunningMatch(true);
+    setMatchBanner("");
+    try {
+      const res = await apiFetch<{
+        ok: true;
+        matchedExceptions: number;
+        outrightAnalyzed: number;
+        sorAnalyzed: number;
+      }>("/api/reconciliation/run", { method: "POST" });
+      setMatchBanner(
+        `Cross-batch engine analyzed ${res.outrightAnalyzed} Outright POs & ${res.sorAnalyzed} SOR snapshots — ${res.matchedExceptions} exceptions matched.`
+      );
+      await loadAll();
+    } finally {
+      setRunningMatch(false);
+    }
+  }
+
+  const filteredItems = useMemo(() => {
+    if (!data) return [];
+    const q = search.trim().toLowerCase();
+    if (!q) return data.items;
+    return data.items.filter(
+      (r) =>
+        r.poNumber.toLowerCase().includes(q) ||
+        r.sku.toLowerCase().includes(q) ||
+        r.internalSku.toLowerCase().includes(q) ||
+        r.issueType.toLowerCase().includes(q) ||
+        (r.claimTicketId ?? "").toLowerCase().includes(q)
+    );
+  }, [data, search]);
+
+  const pageMeta = {
+    CLAIMS: {
+      title: "Disputes & Claims OS",
+      subtitle:
+        "Dual-Track Outright & SOR 3-Way Match · 1-Click KAM Claims Dispatch · Section 52 TCS",
+    },
+    BANK_UTR: {
+      title: "Bank UTR & Statement Match",
+      subtitle:
+        "Reconcile NEFT / RTGS bank credits against platform payout advices down to 0 paisa",
+    },
+    CN_LIFECYCLE: {
+      title: "Credit Note Reversal Lifecycle",
+      subtitle:
+        "Track raised claims through KAM approval, Credit Note issuance & Tally reversal XML",
+    },
+  }[activeView];
+
+  if ((loading && !data) || !me || !data) {
+    return (
+      <WorkspacePageFrame title={pageMeta.title} subtitle={pageMeta.subtitle}>
+        <WorkspaceSectionLoader label="Loading 3-Way Reconciliation & Claims Funnel..." />
+      </WorkspacePageFrame>
+    );
+  }
+
+  const funnelStages = [
+    { label: "Open Leakage", amount: data.funnel?.openInr ?? 0, color: "bg-[#E11D48]" },
+    { label: "Dispute Ready", amount: data.funnel?.disputeReadyInr ?? 0, color: "bg-[#047857]" },
+    { label: "Claim Submitted", amount: data.funnel?.disputeSubmittedInr ?? 0, color: "bg-[#059669]" },
+    { label: "Claims Suspense", amount: data.funnel?.claimsSuspenseInr ?? 0, color: "bg-amber-500" },
+    {
+      label: "Recovered Cash",
+      amount: (data.funnel?.recoveredInr ?? 0) + (data.funnel?.partialRecoveredInr ?? 0),
+      color: "bg-[#047857]",
+    },
+  ];
+  const funnelTotal = Math.max(
+    1,
+    funnelStages.reduce((s, f) => s + f.amount, 0)
+  );
+
+  return (
+    <WorkspacePageFrame
+      title={pageMeta.title}
+      subtitle={pageMeta.subtitle}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {activeView === "BANK_UTR" && (
+            <button
+              type="button"
+              disabled={matchingUtrs}
+              onClick={handleMatchBankUtrs}
+              className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-[#047857] disabled:opacity-50"
+            >
+              <RefreshCw size={13} className={matchingUtrs ? "animate-spin" : ""} />
+              {matchingUtrs ? "Re-matching UTRs..." : "Re-match Bank UTRs"}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={runningNudges}
+            onClick={handleRunNudges}
+            className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs disabled:opacity-50"
+          >
+            <BellRing size={13} className="text-[#E11D48]" />
+            {runningNudges ? "Nudging..." : "Run SLA Nudges"}
+          </button>
+          <button
+            type="button"
+            disabled={runningMatch}
+            onClick={runCrossBatchMatch}
+            className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={runningMatch ? "animate-spin text-[#047857]" : "text-[#047857]"} />
+            {runningMatch ? "Matching..." : "Run 3-Way Match"}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv(
+                "/api/reconciliation/export/tally-xml",
+                `PulseShelf_TallyPrime_${me.activeOrganization.slug}.xml`
+              )
+            }
+            className="btn-ghost hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:inline-flex"
+          >
+            <FileCode2 size={14} className="text-[#047857]" /> Tally XML
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv(
+                "/api/reconciliation/export/recovery-xml",
+                `PulseShelf_Recovery_Reversal_${me.activeOrganization.slug}.xml`
+              )
+            }
+            className="btn-ghost hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs text-[#047857] xl:inline-flex"
+          >
+            <FileCode2 size={14} /> Recovery XML
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv(
+                "/api/reconciliation/export/tally",
+                `PulseShelf_Tally_Sec52_${me.activeOrganization.slug}.csv`
+              )
+            }
+            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
+          >
+            <Download size={14} /> Zoho / Tally CSV
+          </button>
+        </div>
+      }
+    >
+      {matchBanner && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-medium text-[#047857]">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 size={15} /> {matchBanner}
+          </span>
+          <button onClick={() => setMatchBanner("")} className="text-slate-400 hover:text-slate-700">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {activeView === "CLAIMS" ? (
+        <>
+      {/* Pantone KPI Strip */}
+      <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="card-gradient-border relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#047857] to-[#10B981]" />
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Total Recoverable
+            </p>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-[#047857]">
+              <ShieldCheck size={16} />
+            </span>
+          </div>
+          <p className="font-display mt-3 text-2xl font-bold text-[#047857] tabular-nums sm:text-[26px]">
+            {formatInr(data.summary.totalRecoverableInr)}
+          </p>
+          <div className="mt-3 flex items-center justify-between text-[11px]">
+            <span className="text-slate-500">{data.summary.openCount} active claims</span>
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-[#E11D48]">
+              {data.summary.urgentCount} urgent &lt;24h
+            </span>
+          </div>
+        </div>
+
+        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+          <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Outright PO Leakage
+            </p>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#047857]">
+              <AlertTriangle size={16} />
+            </span>
+          </div>
+          <p className="font-display mt-3 text-2xl font-bold text-[#0B0F14] tabular-nums sm:text-[26px]">
+            {formatInr(data.summary.outrightLeakageInr)}
+          </p>
+          <p className="mt-3 text-[11px] text-slate-500">
+            Double RTVs, GRN short-receipt &amp; partial POs
+          </p>
+        </div>
+
+        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+          <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              SOR Shrinkage / Unpaid
+            </p>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#059669]">
+              <TrendingUp size={16} />
+            </span>
+          </div>
+          <p className="font-display mt-3 text-2xl font-bold text-[#047857] tabular-nums sm:text-[26px]">
+            {formatInr(data.summary.sorLeakageInr)}
+          </p>
+          <p className="mt-3 text-[11px] text-slate-500">
+            Unaccounted dark-store closing stock variances
+          </p>
+        </div>
+
+        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+          <div className="absolute inset-x-0 top-0 h-1 bg-amber-500" />
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Claims Suspense &amp; SLA
+            </p>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <Clock size={16} />
+            </span>
+          </div>
+          <p className="font-display mt-3 text-2xl font-bold text-amber-700 tabular-nums sm:text-[26px]">
+            {formatInr(data.summary.suspenseInr)}
+          </p>
+          <div className="mt-3 flex items-center justify-between text-[11px]">
+            <span className="text-slate-500">
+              D+3: {data.slaAlerts?.staleD3Count ?? 0} · D+7: {data.slaAlerts?.staleD7Count ?? 0}
+            </span>
+            <span className="font-bold text-[#047857]">
+              {data.recoveryStats?.recoveryRatePct ?? 0}% win rate
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Recovery Funnel Pipeline & Dispute Reason Mix */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="card-corp rounded-2xl p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[#0B0F14]">
+                Recovery Cash Funnel (Open → Disputed → Settled)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Real-time stage progression across PO disputes, KAM tickets &amp; UTR settlements
+              </p>
+            </div>
+            <span className="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-[#047857]">
+              Recovered: {formatInr(data.recoveryStats?.totalRecoveredInr ?? 0)}
+            </span>
+          </div>
+
+          <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+            {funnelStages
+              .filter((s) => s.amount > 0)
+              .map((stage) => (
+                <div
+                  key={stage.label}
+                  style={{ width: `${Math.max(4, (stage.amount / funnelTotal) * 100)}%` }}
+                  title={`${stage.label}: ${formatInr(stage.amount)}`}
+                  className={`${stage.color} h-full transition-all`}
+                />
+              ))}
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+            {funnelStages.map((s) => (
+              <div
+                key={s.label}
+                className="rounded-xl border border-slate-100 bg-slate-50/75 px-3 py-2"
+              >
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-slate-500">
+                  <span className={`h-2 w-2 rounded-full ${s.color}`} />
+                  {s.label}
+                </div>
+                <p className="mt-1 font-mono text-xs font-bold text-[#0B0F14]">
+                  {formatInr(s.amount)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Aging & Reason Card */}
+        <div className="card-corp rounded-2xl p-5">
+          <h2 className="text-sm font-bold text-[#0B0F14]">Leakage by Dispute Reason</h2>
+          <p className="text-xs text-slate-500">Active claim exposure &amp; recovery</p>
+          <div className="mt-3 space-y-2 text-xs">
+            {(data.byReason ?? [])
+              .filter((r) => r.count > 0)
+              .map((r) => (
+                <div
+                  key={r.reason}
+                  className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2"
+                >
+                  <div>
+                    <span className="font-mono text-[11px] font-bold text-[#0B0F14]">
+                      {r.reason}
+                    </span>
+                    <span className="ml-2 text-[10px] text-slate-400">{r.count} cases</span>
+                  </div>
+                  <span className="font-mono font-bold text-[#E11D48]">
+                    {formatInr(r.openInr)}
+                  </span>
+                </div>
+              ))}
+            {(!data.byReason || data.byReason.every((r) => r.count === 0)) && (
+              <p className="py-4 text-center text-xs text-slate-400">
+                No active leakage categories yet.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Accounting Voucher Strip */}
+      {voucherSummary && (
+        <div className="card-corp flex flex-wrap items-center justify-between gap-4 rounded-2xl border-emerald-200/80 bg-gradient-to-r from-white via-emerald-50/40 to-teal-50/40 px-5 py-3.5 text-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#047857]">
+              {voucherSummary.balanced ? "Dr === Cr BALANCED" : "UNBALANCED"}
+            </span>
+            <span className="text-slate-600">
+              Slabs:{" "}
+              <strong className="text-[#0B0F14]">
+                {voucherSummary.slabBreakdown
+                  .map((s) => `${s.gstSlab}% (${formatInr(s.taxableInr)})`)
+                  .join(" · ") || "—"}
+              </strong>
+            </span>
+            <span className="text-slate-600">
+              CGST+SGST: {formatInr(voucherSummary.totals.outputCgstInr + voucherSummary.totals.outputSgstInr)} · IGST:{" "}
+              {formatInr(voucherSummary.totals.outputIgstInr)}
+            </span>
+          </div>
+          <div className="font-mono text-[11px] font-medium text-slate-700">
+            Sec 52 TCS: <span className="font-semibold text-[#047857]">{formatInr(voucherSummary.totals.sec52TcsInr)}</span> · 194-O TDS:{" "}
+            <span className="font-semibold text-[#047857]">{formatInr(voucherSummary.totals.tds194OInr)}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Filter + Bulk Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              ["ALL", "All Exceptions"],
+              ["OUTRIGHT", "Outright PO Track"],
+              ["SOR", "SOR Inventory Track"],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setModelTab(val)}
+              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                modelTab === val
+                  ? "bg-gradient-to-r from-[#0B0F14] via-[#047857] to-[#059669] text-white shadow-sm"
+                  : "border border-slate-200 bg-white text-slate-600 hover:border-[#059669]/40 hover:text-[#0B0F14]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedIds.length > 0 && (
+            <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs">
+              <span className="font-bold text-[#0B0F14]">{selectedIds.length} selected</span>
+              <button
+                disabled={bulkBusy}
+                onClick={() => handleBulkStatus("DISPUTE_SUBMITTED")}
+                className="rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-semibold text-white"
+              >
+                Mark Submitted
+              </button>
+              <button
+                disabled={bulkBusy}
+                onClick={() => handleBulkStatus("RECOVERED")}
+                className="rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-semibold text-white"
+              >
+                Mark Recovered
+              </button>
+            </div>
+          )}
+
+          <div className="relative w-64">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search PO, SKU, CLM ticket..."
+              className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-8 text-xs text-[#0B0F14] outline-none focus:border-[#059669]"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="card-corp overflow-hidden rounded-2xl">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-8 px-4 py-3.5">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredItems.length > 0 &&
+                      selectedIds.length === filteredItems.length
+                    }
+                    onChange={(e) =>
+                      setSelectedIds(
+                        e.target.checked ? filteredItems.map((r) => r.id) : []
+                      )
+                    }
+                  />
+                </th>
+                <th className="px-3 py-3.5">PO / Ticket</th>
+                <th className="px-3 py-3.5">Channel &amp; Track</th>
+                <th className="px-3 py-3.5">Variance &amp; SKU</th>
+                <th className="px-3 py-3.5">Status &amp; SLA</th>
+                <th className="px-3 py-3.5 text-right">Claim</th>
+                <th className="px-4 py-3.5 text-right">Dispatch &amp; Proof</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredItems.map((row) => (
+                <tr
+                  key={row.id}
+                  onClick={() => setSelected(row)}
+                  className="cursor-pointer transition hover:bg-emerald-50/35"
+                >
+                  <td
+                    className="px-4 py-4"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(row.id)}
+                      onChange={(e) =>
+                        setSelectedIds((prev) =>
+                          e.target.checked
+                            ? [...prev, row.id]
+                            : prev.filter((x) => x !== row.id)
+                        )
+                      }
+                    />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-4">
+                    <p className="font-mono font-bold text-[#0B0F14]">{row.poNumber}</p>
+                    {row.claimTicketId ? (
+                      <p className="font-mono text-[10px] font-bold text-[#059669]">
+                        {row.claimTicketId}
+                      </p>
+                    ) : row.debitNoteNumber ? (
+                      <p className="font-mono text-[10px] font-medium text-amber-700">
+                        {row.debitNoteNumber}
+                      </p>
+                    ) : null}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-4">
+                    <span className="mr-1.5 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-[#0B0F14]">
+                      {row.platform}
+                    </span>
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                        row.model === "SOR"
+                          ? "bg-emerald-50 text-[#059669]"
+                          : "bg-teal-50 text-[#047857]"
+                      }`}
+                    >
+                      {row.model}
+                    </span>
+                  </td>
+                  <td className="px-3 py-4">
+                    <p className="font-semibold text-[#0B0F14]">{row.issueType}</p>
+                    <p className="text-[11px] text-slate-500">{row.sku}</p>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-4">
+                    <div className="flex flex-col items-start gap-1">
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusPill(row.status)}`}
+                      >
+                        {row.status.replaceAll("_", " ")}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
+                          row.deadlineHours <= 24 ? "text-[#E11D48]" : "text-amber-700"
+                        }`}
+                      >
+                        <Clock size={10} /> {row.deadlineHours}h left
+                        {(row.nudgeCount ?? 0) > 0 ? ` · ${row.nudgeCount} nudges` : ""}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-4 text-right font-mono font-bold text-[#0B0F14]">
+                    {formatInr(row.amountInr)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-4 text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={dispatchingId === row.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDispatchClaim(row);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0B0F14] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#047857] disabled:opacity-50"
+                        title="Send 1-click claim email with attached Proof ZIP to platform KAM desk"
+                      >
+                        <Send size={11} />
+                        {dispatchingId === row.id ? "Sending..." : "Dispatch Claim"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          downloadCsv(
+                            `/api/reconciliation/${row.id}/evidence-zip`,
+                            `PulseShelf_ProofPack_${row.poNumber}.zip`
+                          );
+                        }}
+                        className="btn-ghost inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] text-[#047857]"
+                      >
+                        <FileCheck2 size={12} /> ZIP
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          downloadCsv(
+                            `/api/reconciliation/${row.id}/claim-eml`,
+                            `PulseShelf_Claim_${row.poNumber}.eml`
+                          );
+                        }}
+                        className="btn-ghost rounded-lg px-2 py-1.5 text-[11px] text-slate-700"
+                        title="Download ready-to-send .EML claim email with Proof ZIP attached"
+                      >
+                        .EML
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+        </>
+      ) : activeView === "BANK_UTR" ? (
+        <div className="space-y-6">
+          {/* Multi-PO Bank Statement Importer (HDFC / ICICI / Axis / Kotak) */}
+          <form onSubmit={handleParseBankStatement} className="card-corp rounded-2xl p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-sm font-bold text-[#0B0F14]">
+                  Multi-PO Bank Statement Parser (1-to-Many NEFT / RTGS Match)
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Paste HDFC, ICICI, Axis, or Kotak statement lines (Date, Narration, UTR, Credit Amount) to auto-tie 1 bank credit against multiple POs.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={bankFormat}
+                  onChange={(e) =>
+                    setBankFormat(e.target.value as "HDFC" | "ICICI" | "AXIS" | "KOTAK" | "GENERIC")
+                  }
+                  className="rounded-xl border border-slate-300 bg-[#F7F8FA] px-3 py-1.5 text-xs font-semibold text-[#0B0F14]"
+                >
+                  <option value="HDFC">HDFC Bank</option>
+                  <option value="ICICI">ICICI Bank</option>
+                  <option value="AXIS">Axis Bank</option>
+                  <option value="KOTAK">Kotak Mahindra</option>
+                  <option value="GENERIC">Generic CSV</option>
+                </select>
+                <button
+                  disabled={parsingStmt}
+                  className="btn-primary rounded-xl px-4 py-1.5 text-xs disabled:opacity-50"
+                >
+                  {parsingStmt ? "Matching..." : "Parse & 1-to-Many Match"}
+                </button>
+              </div>
+            </div>
+            <textarea
+              rows={3}
+              value={stmtCsv}
+              onChange={(e) => setStmtCsv(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-[#F7F8FA] p-3 font-mono text-[11px] text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+            />
+          </form>
+          {/* Bank UTR KPI Strip */}
+          <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="card-gradient-border relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#047857] to-[#10B981]" />
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Total Bank Credited
+              </p>
+              <p className="font-mono mt-2 text-2xl font-extrabold tabular-nums text-[#047857] sm:text-3xl">
+                {formatInr(bankUtrData?.summary.totalBankCreditInr ?? 0)}
+              </p>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Across {bankUtrData?.summary.totalStatements ?? 0} NEFT/RTGS settlement(s)
+              </p>
+            </div>
+
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#047857] to-[#059669]" />
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Expected Net Payout
+              </p>
+              <p className="font-mono mt-2 text-2xl font-extrabold tabular-nums text-[#0B0F14] sm:text-3xl">
+                {formatInr(bankUtrData?.summary.totalExpectedInr ?? 0)}
+              </p>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Derived from linked payouts &amp; PO advices
+              </p>
+            </div>
+
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#E11D48] to-orange-500" />
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Short-Settled Gap
+              </p>
+              <p className="font-mono mt-2 text-2xl font-extrabold tabular-nums text-[#E11D48] sm:text-3xl">
+                {formatInr(bankUtrData?.summary.totalShortfallInr ?? 0)}
+              </p>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                {bankUtrData?.summary.shortSettledCount ?? 0} short-settled UTR(s)
+              </p>
+            </div>
+
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#059669] to-[#047857]" />
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                UTR Match Health
+              </p>
+              <p className="font-mono mt-2 text-2xl font-extrabold tabular-nums text-[#0B0F14] sm:text-3xl">
+                {bankUtrData?.summary.matchedCount ?? 0} Matched
+              </p>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                {bankUtrData?.summary.unmatchedCount ?? 0} unmatched awaiting PO/payout link
+              </p>
+            </div>
+          </div>
+
+          {/* Bank UTR Settlement Ledger */}
+          <div className="card-corp overflow-hidden rounded-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-3.5">
+              <div>
+                <h2 className="text-sm font-bold text-[#0B0F14]">
+                  Bank UTR vs. Portal Payout Reconciliation
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Verifies actual NEFT/IMPS credits against expected portal net settlements.
+                </p>
+              </div>
+              <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600">
+                {bankUtrData?.settlements.length ?? 0} UTR rows
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">UTR Number</th>
+                    <th className="px-4 py-3">Platform</th>
+                    <th className="px-4 py-3">Settlement Date</th>
+                    <th className="px-4 py-3">Matched POs</th>
+                    <th className="px-4 py-3 text-right">Expected INR</th>
+                    <th className="px-4 py-3 text-right">Bank Credited INR</th>
+                    <th className="px-4 py-3 text-right">Variance</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {(!bankUtrData || bankUtrData.settlements.length === 0) && (
+                    <tr>
+                      <td colSpan={8} className="px-6 py-10 text-center text-slate-500">
+                        No Bank UTR statements ingested yet. Upload a <span className="font-semibold text-[#0B0F14]">BANK_UTR</span> CSV via{" "}
+                        <Link href="/imports" className="font-semibold text-[#059669] underline">
+                          Imports &amp; R2 Vault
+                        </Link>{" "}
+                        or click &ldquo;Re-match Bank UTRs&rdquo;.
+                      </td>
+                    </tr>
+                  )}
+                  {(bankUtrData?.settlements ?? []).map((utr) => (
+                    <tr key={utr.id} className="transition hover:bg-slate-50/70">
+                      <td className="px-4 py-3.5 font-mono font-bold text-[#0B0F14]">
+                        {utr.utrNumber}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                          {utr.platform}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-slate-600">
+                        {utr.settlementDate}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {utr.matchedPoNumbers.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {utr.matchedPoNumbers.map((po) => (
+                              <span
+                                key={po}
+                                className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#059669]"
+                              >
+                                {po}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-amber-600">Unlinked UTR</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono tabular-nums text-slate-600">
+                        {formatInr(utr.expectedSettlementInr)}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-mono font-semibold tabular-nums text-[#0B0F14]">
+                        {formatInr(utr.bankCreditInr)}
+                      </td>
+                      <td
+                        className={`px-4 py-3.5 text-right font-mono font-bold tabular-nums ${
+                          utr.discrepancyInr > 0 ? "text-[#E11D48]" : "text-[#047857]"
+                        }`}
+                      >
+                        {utr.discrepancyInr > 0 ? `-${formatInr(utr.discrepancyInr)}` : "₹0"}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                            utr.status === "MATCHED"
+                              ? "border-emerald-200 bg-emerald-50 text-[#047857]"
+                              : utr.status === "SHORT_SETTLED"
+                                ? "border-rose-200 bg-rose-50 text-[#E11D48]"
+                                : "border-amber-200 bg-amber-50 text-amber-700"
+                          }`}
+                        >
+                          {utr.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Credit Note Reversal Lifecycle Pipeline */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {(cnData?.stageSummary ?? []).map((st) => (
+              <div key={st.stage} className="card-corp rounded-2xl p-4">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  {st.stage.replaceAll("_", " ")}
+                </p>
+                <p className="font-mono mt-1.5 text-xl font-extrabold text-[#0B0F14]">
+                  {formatInr(st.totalInr)}
+                </p>
+                <p className="mt-1 text-[11px] text-[#047857]">{st.count} claim(s)</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="card-corp overflow-hidden rounded-2xl">
+            <div className="border-b border-slate-200 bg-slate-50/70 px-5 py-3.5">
+              <h2 className="text-sm font-bold text-[#0B0F14]">
+                Credit Note (CN) Reversal Lifecycle Tracker
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Track won disputes from DN Raised → CN Promised → CN Issued → Tied in GSTR-2B.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">PO / DN Ref</th>
+                    <th className="px-4 py-3">Platform</th>
+                    <th className="px-4 py-3">SKU</th>
+                    <th className="px-4 py-3 text-right">Claim Amount</th>
+                    <th className="px-4 py-3">CN Lifecycle Stage</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {(cnData?.items ?? []).map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 font-mono font-bold text-[#0B0F14]">
+                        {item.poNumber}
+                        {item.debitNoteNumber && (
+                          <span className="ml-1.5 text-[10px] font-normal text-slate-500">
+                            ({item.debitNoteNumber})
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-slate-700">{item.platform}</td>
+                      <td className="px-4 py-3 text-slate-600">{item.sku}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-[#047857]">
+                        {formatInr(item.amountInr)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <select
+                          value={item.cnLifecycleStage}
+                          onChange={(e) => handleUpdateCnStage(item.id, e.target.value)}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0F14]"
+                        >
+                          <option value="DN_RAISED">DN Raised</option>
+                          <option value="DISPUTE_WON">Dispute Won</option>
+                          <option value="CN_PROMISED">CN Promised</option>
+                          <option value="CN_ISSUED">CN Issued</option>
+                          <option value="TIED_GSTR2B">Tied in GSTR-2B (Recovered)</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selected && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#0B0F14]/45 backdrop-blur-xs">
+          <div className="flex h-full w-full max-w-md flex-col justify-between overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="space-y-4">
+              <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-bold text-[#047857]">
+                      {selected.poNumber}
+                    </span>
+                    {selected.claimTicketId && (
+                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-[#059669]">
+                        {selected.claimTicketId}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="font-display mt-1 text-lg font-bold text-[#0B0F14]">
+                    {selected.issueType}
+                  </h3>
+                </div>
+                <button onClick={() => setSelected(null)}>
+                  <X size={18} className="text-slate-400 hover:text-slate-700" />
+                </button>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-[#F7F8FA] p-4 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">PO / Invoiced / GRN</span>
+                  <span className="font-mono font-semibold text-[#0B0F14]">
+                    {selected.poQty} / {selected.invoicedQty} / {selected.grnAcceptedQty}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Expected vs Actual Payout</span>
+                  <span className="font-mono font-semibold text-[#0B0F14]">
+                    {formatInr(selected.expectedPayoutInr)} vs {formatInr(selected.actualPayoutInr)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Claim Amount</span>
+                  <span className="font-mono font-bold text-[#047857]">{formatInr(selected.amountInr)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Default KAM Desk</span>
+                  <span className="font-mono text-[11px] text-[#047857]">
+                    {selected.kamEmail || data.kamDirectory?.[selected.platform] || "—"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["DISPUTE_SUBMITTED", "Dispute Submitted"],
+                    ["CLAIMS_SUSPENSE", "Claims Suspense"],
+                    ["RECOVERED", "Full Recovered"],
+                    ["DISPUTE_READY", "Dispute Ready"],
+                  ] as const
+                ).map(([st, label]) => (
+                  <button
+                    key={st}
+                    onClick={() =>
+                      updateStatus(selected.id, st, {
+                        ...(recoveryUtrInput ? { recoveryUtrNumber: recoveryUtrInput } : {}),
+                        ...(st === "RECOVERED" && recoveredAmtInput
+                          ? { recoveredAmountInr: Number(recoveredAmtInput) }
+                          : {}),
+                      })
+                    }
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+                      selected.status === st
+                        ? "border-[#10B981] bg-teal-50 text-[#047857]"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Warehouse POD / QC Photo / Packing Video Evidence Vault */}
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-[#F7F8FA] p-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 font-bold text-[#0B0F14]">
+                    <Paperclip size={13} className="text-[#047857]" />
+                    POD Scans, QC Photos &amp; Video Proof
+                  </p>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-[#047857]">
+                    {(selected.evidenceAttachments ?? []).length} in ZIP/.EML
+                  </span>
+                </div>
+
+                {(selected.evidenceAttachments ?? []).length > 0 && (
+                  <div className="space-y-1.5">
+                    {(selected.evidenceAttachments ?? []).map((att) => (
+                      <div
+                        key={att.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[#0B0F14]">
+                            {att.label}
+                          </p>
+                          <p className="truncate font-mono text-[10px] text-slate-500">
+                            {att.kind}
+                            {att.sha256 ? ` · sha256:${att.sha256.slice(0, 10)}` : ""}
+                            {att.videoUrl ? ` · ${att.videoUrl}` : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProof(selected.id, att.id)}
+                          className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          title="Remove attachment"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={proofKind}
+                    onChange={(e) =>
+                      setProofKind(e.target.value as "POD_SCAN" | "QC_PHOTO" | "PACKING_VIDEO")
+                    }
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#0B0F14]"
+                  >
+                    <option value="POD_SCAN">Signed POD Scan</option>
+                    <option value="QC_PHOTO">Carton QC Photo</option>
+                    <option value="PACKING_VIDEO">Packing Video Link</option>
+                  </select>
+                  <input
+                    placeholder="Label (e.g. Stamped POD)"
+                    value={proofLabel}
+                    onChange={(e) => setProofLabel(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] text-[#0B0F14] outline-none focus:border-[#059669]"
+                  />
+                </div>
+
+                {proofKind === "PACKING_VIDEO" ? (
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      placeholder="https://drive.google.com/... or CCTV link"
+                      value={proofVideoUrl}
+                      onChange={(e) => setProofVideoUrl(e.target.value)}
+                      className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] text-[#0B0F14] outline-none focus:border-[#059669]"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingProof || !proofVideoUrl.trim()}
+                      onClick={() => handleAttachProof(selected.id)}
+                      className="btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] disabled:opacity-40"
+                    >
+                      <Video size={12} /> {uploadingProof ? "Saving..." : "Attach URL"}
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-emerald-300 bg-white px-3 py-2 text-[11px] font-semibold text-[#047857] hover:bg-emerald-50/60">
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.webp"
+                      className="hidden"
+                      disabled={uploadingProof}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleAttachProof(selected.id, f);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                    <Paperclip size={12} />
+                    {uploadingProof
+                      ? "Uploading to Vault..."
+                      : "Upload Signed POD / QC Photo (PDF, PNG, JPG)"}
+                  </label>
+                )}
+              </div>
+
+              {/* 1-Click Automated Claim Dispatch */}
+              <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 text-xs">
+                <p className="font-bold text-[#0B0F14]">1-Click Claim + Proof ZIP Dispatch</p>
+                <input
+                  type="email"
+                  placeholder={data.kamDirectory?.[selected.platform] ?? "kam@platform.com"}
+                  value={kamEmail}
+                  onChange={(e) => setKamEmail(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[#0B0F14] outline-none focus:border-[#059669]"
+                />
+                <div className="flex gap-2">
+                  <input
+                    placeholder="Portal Ticket # (optional)"
+                    value={portalTicketId}
+                    onChange={(e) => setPortalTicketId(e.target.value)}
+                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[#0B0F14] outline-none focus:border-[#059669]"
+                  />
+                  <button
+                    type="button"
+                    disabled={dispatchingId === selected.id}
+                    onClick={() => handleDispatchClaim(selected, kamEmail)}
+                    className="btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] disabled:opacity-40"
+                  >
+                    <Mail size={12} /> {dispatchingId === selected.id ? "Sending..." : "Send + ZIP"}
+                  </button>
+                </div>
+                {kamEmail.trim() && (
+                  <button
+                    type="button"
+                    disabled={escalating}
+                    onClick={() => handleEscalate(selected.id)}
+                    className="btn-ghost w-full rounded-lg py-1.5 text-[11px] text-[#047857]"
+                  >
+                    {escalating ? "Sending..." : "Send Text-Only Escalation Note"}
+                  </button>
+                )}
+              </div>
+
+              {/* Partial Recovery / UTR Closure */}
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-[#F7F8FA] p-3.5 text-xs">
+                <p className="font-semibold text-[#0B0F14]">UTR Settlement / Partial Recovery</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    placeholder="Recovered INR"
+                    value={recoveredAmtInput}
+                    onChange={(e) => setRecoveredAmtInput(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[#0B0F14] outline-none focus:border-[#059669]"
+                  />
+                  <input
+                    placeholder="Bank UTR #"
+                    value={recoveryUtrInput}
+                    onChange={(e) => setRecoveryUtrInput(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[#0B0F14] outline-none focus:border-[#059669]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={!recoveredAmtInput}
+                  onClick={() =>
+                    updateStatus(selected.id, "PARTIAL_RECOVERED", {
+                      recoveredAmountInr: Number(recoveredAmtInput),
+                      ...(recoveryUtrInput ? { recoveryUtrNumber: recoveryUtrInput } : {}),
+                    })
+                  }
+                  className="btn-ghost w-full rounded-lg py-1.5 text-[11px] text-[#047857] disabled:opacity-40"
+                >
+                  Record Partial Recovery
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(
+                    `/api/reconciliation/${selected.id}/evidence-zip`,
+                    `PulseShelf_ProofPack_${selected.poNumber}.zip`
+                  )
+                }
+                className="btn-primary col-span-2 flex items-center justify-center gap-1.5 rounded-xl px-4 py-3 text-xs"
+              >
+                <FileCheck2 size={15} /> Proof Pack (.ZIP)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(
+                    `/api/reconciliation/${selected.id}/claim-eml`,
+                    `PulseShelf_Claim_${selected.poNumber}.eml`
+                  )
+                }
+                className="btn-ghost flex items-center justify-center gap-1 rounded-xl px-3 py-3 text-xs"
+              >
+                <Download size={14} className="text-[#047857]" /> .EML
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </WorkspacePageFrame>
+  );
+}
