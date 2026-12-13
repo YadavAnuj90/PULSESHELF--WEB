@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
+import { ArrowRight, Loader2, Lock, Mail } from "lucide-react";
 import AuthShell from "@/components/AuthShell";
 import Field from "@/components/Field";
 import { ApiClientError, apiFetch, saveToken } from "@/lib/api";
@@ -51,13 +51,12 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Welcome back"
-      badge="Executive Command Sign-In"
-      sub="Sign in to open your reconciliation ledger, shelf-life gatekeeper, and Tally exports."
+      sub="Log in to your PulseShelf workspace."
       footer={
         <>
           New to PulseShelf?{" "}
           <Link href="/signup" className="font-semibold text-[#047857] hover:underline">
-            Start a 14-day pilot
+            Start a free pilot
           </Link>
         </>
       }
@@ -68,7 +67,7 @@ export default function LoginPage() {
           name="email"
           type="email"
           autoComplete="email"
-          placeholder="founder@yourbrand.in"
+          placeholder="you@company.com"
           icon={<Mail size={16} />}
           error={errors.email}
         />
@@ -77,15 +76,11 @@ export default function LoginPage() {
           name="password"
           type="password"
           autoComplete="current-password"
-          placeholder="••••••••"
+          placeholder="Enter your password"
           icon={<Lock size={16} />}
           error={errors.password}
         />
-        <div className="flex items-center justify-between text-xs sm:text-sm">
-          <label className="flex cursor-pointer items-center gap-2 text-slate-600">
-            <input type="checkbox" name="remember" className="h-4 w-4 accent-[#059669]" />{" "}
-            Remember this browser
-          </label>
+        <div className="flex justify-end text-sm">
           <Link href="/forgot-password" className="font-semibold text-[#047857] hover:underline">
             Forgot password?
           </Link>
@@ -100,29 +95,17 @@ export default function LoginPage() {
           </p>
         )}
 
-        <button
-          disabled={loading}
-          className="btn-brand flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm disabled:opacity-60"
-        >
+        <button type="submit" disabled={loading} aria-busy={loading}>
           {loading ? (
-            <Loader2 size={18} className="animate-spin" />
+            <>
+              <Loader2 size={18} className="motion-safe:animate-spin" /> Logging in…
+            </>
           ) : (
             <>
-              Log in to Command Center <ArrowRight size={17} />
+              Log in <ArrowRight size={17} />
             </>
           )}
         </button>
-
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-[#F7F8FA] px-3.5 py-2.5 text-[11px] font-medium text-slate-600">
-          <ShieldCheck size={14} className="text-[#10B981]" />
-          4-Role RBAC · Multi-Brand Workspace Switching Protected
-        </div>
-        <p className="text-center text-xs text-slate-500">
-          Just want to preview?{" "}
-          <Link href="/#scanner" className="font-semibold text-[#059669] hover:underline">
-            Try 2-Min Free Scanner →
-          </Link>
-        </p>
       </form>
     </AuthShell>
   );

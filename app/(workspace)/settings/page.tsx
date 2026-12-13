@@ -488,7 +488,7 @@ export default function SettingsPage() {
 
   const pageMeta = {
     team: {
-      title: "Team & 4-Role RBAC",
+      title: "Team & permissions",
       subtitle:
         "Manage Founder, CA, Ops & Agency seats with strict COGS & margin masking",
     },

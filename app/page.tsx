@@ -1,37 +1,32 @@
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
-import Marquee from "@/components/Marquee";
-import Problem from "@/components/Problem";
-import HowItWorks from "@/components/HowItWorks";
+import EcosystemConstellation from "@/components/landing/EcosystemConstellation";
+import ExecutionFlowGraph from "@/components/landing/ExecutionFlowGraph";
+import AutonomousRadarPulse from "@/components/landing/AutonomousRadarPulse";
 import ServicesShowcase from "@/components/ServicesShowcase";
 import LeakageScanner from "@/components/LeakageScanner";
-import FeatureBento from "@/components/FeatureBento";
 import CompetitorCompare from "@/components/CompetitorCompare";
-import Audience from "@/components/Audience";
-import PricingSection from "@/components/PricingSection";
 import FaqSection from "@/components/FaqSection";
 import Scanner from "@/components/Scanner";
 import Footer from "@/components/Footer";
+import styles from "@/components/landing/home.module.css";
 
 export default function Page() {
   return (
-    <>
+    <div className={styles.page}>
       <Navbar />
       <main>
         <Hero />
-        <Marquee />
-        <Problem />
-        <HowItWorks />
         <ServicesShowcase />
         <LeakageScanner />
-        <FeatureBento />
+        <EcosystemConstellation />
+        <ExecutionFlowGraph />
+        <AutonomousRadarPulse />
         <CompetitorCompare />
-        <Audience />
-        <PricingSection />
         <FaqSection />
         <Scanner />
       </main>
       <Footer />
-    </>
+    </div>
   );
 }

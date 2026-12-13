@@ -3,49 +3,29 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowRight,
-  Building2,
-  Calculator,
-  CheckCircle2,
-  Loader2,
-  Lock,
-  Mail,
-  ShieldCheck,
-  Sparkles,
-  User,
-} from "lucide-react";
+import { ArrowRight, Building2, Calculator, Loader2, Lock, Mail, Sparkles, User } from "lucide-react";
 import AuthShell from "@/components/AuthShell";
 import Field from "@/components/Field";
 import { ApiClientError, apiFetch, saveToken } from "@/lib/api";
 import { isEmail, passwordStrength } from "@/lib/validate";
 
 const labels = ["Too weak", "Weak", "Okay", "Good", "Strong"];
-const colors = [
-  "bg-rose-500",
-  "bg-rose-500",
-  "bg-amber-500",
-  "bg-[#047857]",
-  "bg-[#10B981]",
-];
+const colors = ["bg-rose-500", "bg-rose-500", "bg-amber-500", "bg-[#047857]", "bg-[#10B981]"];
 
 const WORKSPACE_ROLES = [
   {
     value: "brand",
-    label: "D2C Brand / Founder",
-    desc: "Full reconciliation, P&L & Tally",
+    label: "Brand",
     icon: Sparkles,
   },
   {
     value: "ca",
-    label: "CA / Finance Lead",
-    desc: "GST vouchers, Sec 52 & audit",
+    label: "CA / Finance",
     icon: Calculator,
   },
   {
     value: "agency",
-    label: "Q-Comm Agency",
-    desc: "1-to-20 brand ops cockpit",
+    label: "Agency",
     icon: Building2,
   },
 ] as const;
@@ -112,8 +92,7 @@ export default function SignupPage() {
   return (
     <AuthShell
       title="Create your workspace"
-      badge="14-Day Free Pilot · Clean LIVE Mode"
-      sub="Provision an isolated quick-commerce finance vault and receive your @ingest.pulseshelf.in email instantly."
+      sub="Start your free 14-day pilot. No credit card required."
       footer={
         <>
           Already have an account?{" "}
@@ -134,9 +113,11 @@ export default function SignupPage() {
             error={errors.name}
           />
           <Field
-            label="Brand or Firm name"
+            label="Brand or firm"
+            autoComplete="organization"
+            error={errors.brandName}
             name="brandName"
-            placeholder="NutriPulse Foods / CA Firm"
+            placeholder="Your company"
             icon={<Building2 size={15} />}
           />
         </div>
@@ -146,68 +127,37 @@ export default function SignupPage() {
           name="email"
           type="email"
           autoComplete="email"
-          placeholder="aarav@nutripulse.in"
+          placeholder="you@company.com"
           icon={<Mail size={15} />}
           error={errors.email}
         />
 
-        {/* Visual Role Cards + Accessible Select Sync */}
-        <div>
-          <label htmlFor="role" className="mb-1.5 block text-xs font-semibold tracking-wide text-[#0B0F14]">
-            Workspace profile (I am a…)
-          </label>
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            {WORKSPACE_ROLES.map((opt) => {
-              const Icon = opt.icon;
-              const active = role === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setRole(opt.value)}
-                  className={`relative flex h-full flex-col items-start rounded-xl border p-3 text-left transition ${
-                    active
-                      ? "border-[#059669] bg-emerald-50/70 ring-2 ring-[#059669]/15"
-                      : "border-slate-200 bg-[#F7F8FA] hover:border-slate-300 hover:bg-white"
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-lg ${
-                        active ? "bg-[#059669] text-white" : "bg-white text-[#047857] shadow-2xs"
-                      }`}
-                    >
-                      <Icon size={14} />
-                    </span>
-                    {active && <CheckCircle2 size={15} className="text-[#047857]" />}
-                  </div>
-                  <span className="mt-2 text-xs font-bold text-[#0B0F14]">{opt.label}</span>
-                  <span className="mt-0.5 text-[10px] leading-tight text-slate-500">{opt.desc}</span>
-                </button>
-              );
-            })}
+        <fieldset>
+          <legend className="mb-1.5 text-[13px] font-semibold">Workspace type</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {WORKSPACE_ROLES.map(({ value, label, icon: Icon }) => (
+              <label key={value} className="relative cursor-pointer">
+                <input
+                  type="radio"
+                  name="role"
+                  value={value}
+                  checked={role === value}
+                  onChange={() => setRole(value)}
+                  className="peer sr-only"
+                />
+                <span className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-1 py-2.5 text-center text-xs font-semibold text-slate-600 hover:border-emerald-400 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600 peer-focus-visible:ring-offset-2">
+                  <Icon size={17} />
+                  {label}
+                </span>
+              </label>
+            ))}
           </div>
-          <select
-            id="role"
-            name="role"
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            aria-label="I am a…"
-            className="sr-only"
-          >
-            <option value="" disabled>
-              Select workspace type
-            </option>
-            <option value="brand">D2C Brand / Founder</option>
-            <option value="ca">Chartered Accountant / Finance Lead</option>
-            <option value="agency">Q-Comm Growth Agency (Multi-Brand)</option>
-          </select>
           {errors.role && (
             <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
               {errors.role}
             </p>
           )}
-        </div>
+        </fieldset>
 
         <div>
           <Field
@@ -215,38 +165,40 @@ export default function SignupPage() {
             name="password"
             type="password"
             autoComplete="new-password"
-            placeholder="At least 8 characters with letters & numbers"
+            placeholder="Create a password"
+            aria-describedby="password-requirements"
             icon={<Lock size={15} />}
             value={pw}
             onChange={(e) => setPw(e.target.value)}
             error={errors.password}
           />
+          <div
+            id="password-requirements"
+            className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600"
+          >
+            {[
+              [hasMinLen, "8+ characters"],
+              [hasLetter, "Letter"],
+              [hasNumber, "Number"],
+            ].map(([met, rule]) => (
+              <span key={String(rule)} className={met ? "font-medium text-emerald-700" : undefined}>
+                {met ? "✓" : "○"} {rule}
+              </span>
+            ))}
+            {pw && (
+              <span className="ml-auto font-semibold" aria-live="polite">
+                {labels[strength]}
+              </span>
+            )}
+          </div>
           {pw && (
-            <div className="mt-2 space-y-1.5">
-              <div className="flex gap-1.5">
-                {[0, 1, 2, 3].map((i) => (
-                  <span
-                    key={i}
-                    className={`h-1 flex-1 rounded-full transition-colors ${
-                      i < strength ? colors[strength] : "bg-slate-200"
-                    }`}
-                  />
-                ))}
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-slate-600">{labels[strength]}</span>
-                <div className="flex items-center gap-2 font-medium">
-                  <span className={hasMinLen ? "text-[#047857]" : "text-slate-400"}>
-                    {hasMinLen ? "✓" : "○"} 8+ chars
-                  </span>
-                  <span className={hasLetter ? "text-[#047857]" : "text-slate-400"}>
-                    {hasLetter ? "✓" : "○"} Letter
-                  </span>
-                  <span className={hasNumber ? "text-[#047857]" : "text-slate-400"}>
-                    {hasNumber ? "✓" : "○"} Number
-                  </span>
-                </div>
-              </div>
+            <div className="mt-2 flex gap-1" aria-hidden>
+              {[0, 1, 2, 3].map((i) => (
+                <span
+                  key={i}
+                  className={`h-1 flex-1 rounded-full ${i < strength ? colors[strength] : "bg-slate-200"}`}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -282,23 +234,17 @@ export default function SignupPage() {
           </p>
         )}
 
-        <button
-          disabled={loading}
-          className="btn-brand flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm disabled:opacity-60"
-        >
+        <button type="submit" disabled={loading} aria-busy={loading}>
           {loading ? (
-            <Loader2 size={18} className="animate-spin" />
+            <>
+              <Loader2 size={18} className="motion-safe:animate-spin" /> Creating workspace…
+            </>
           ) : (
             <>
               Create workspace <ArrowRight size={17} />
             </>
           )}
         </button>
-
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-[#F7F8FA] px-3.5 py-2.5 text-[11px] font-medium text-slate-600">
-          <ShieldCheck size={14} className="shrink-0 text-[#10B981]" />
-          Zero credit card · Instant @ingest email · Clean LIVE mode
-        </div>
       </form>
     </AuthShell>
   );

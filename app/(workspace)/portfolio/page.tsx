@@ -156,8 +156,8 @@ export default function PortfolioHqPage() {
   if (loading && !data) {
     return (
       <WorkspacePageFrame
-        title="1-to-20 Brand Agency Portfolio HQ"
-        subtitle="Consolidated Cross-Brand Leakage, Recovery Win-Rate, Ad-Waste & Executive Client Reports"
+        title="Portfolio"
+        subtitle="Claims and recovery across your workspaces"
       >
         <WorkspaceSectionLoader label="Aggregating Multi-Brand Portfolio Telemetry..." />
       </WorkspacePageFrame>
@@ -168,8 +168,8 @@ export default function PortfolioHqPage() {
 
   return (
     <WorkspacePageFrame
-      title="1-to-20 Brand Agency Portfolio HQ"
-      subtitle="Consolidated Cross-Brand Leakage, Recovery Win-Rate, Ad-Waste & Executive Client Reports"
+      title="Portfolio"
+      subtitle="Claims and recovery across your workspaces"
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <input

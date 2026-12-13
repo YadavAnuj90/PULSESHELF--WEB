@@ -554,7 +554,7 @@ export default function ProfitabilityPage() {
 
   const pageMeta = {
     pnl: {
-      title: "True SKU P&L Waterfall",
+      title: "SKU profitability",
       subtitle:
         "Gross Sales → Commissions → Ad Spend → GRN/RTV Leakage → COGS → Breakeven ACOS Guardrail",
     },

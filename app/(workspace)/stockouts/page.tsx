@@ -644,7 +644,7 @@ export default function StockoutsSimulatorPage() {
 
   const pageMeta = {
     allocator: {
-      title: "PO & Shelf-Life Gate",
+      title: "Orders & shelf life",
       subtitle:
         "Prioritize PO fill-rate by net margin, enforce 60–75% shelf-life gates & export ASN PDFs",
     },

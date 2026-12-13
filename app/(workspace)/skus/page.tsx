@@ -294,8 +294,8 @@ export default function SkusPage() {
   if ((loading && !data) || !me || !data) {
     return (
       <WorkspacePageFrame
-        title="SKU, COGS & Supply Model Master"
-        subtitle="Map internal SKUs, GST slabs (0–28%), COGS, and Outright vs. SOR defaults"
+        title="SKU master"
+        subtitle="Manage product costs, tax rates and supply models"
       >
         <WorkspaceSectionLoader label="Loading SKU & Supply Master..." />
       </WorkspacePageFrame>
@@ -304,8 +304,8 @@ export default function SkusPage() {
 
   return (
     <WorkspacePageFrame
-      title="SKU, COGS & Supply Model Master"
-      subtitle="Map internal SKUs, GST slabs (0–28%), COGS, and Outright vs. SOR defaults"
+      title="SKU master"
+      subtitle="Manage product costs, tax rates and supply models"
       actions={
         <div className="flex flex-wrap gap-2">
           <button

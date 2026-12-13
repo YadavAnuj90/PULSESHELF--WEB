@@ -4,8 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Minus, ShieldCheck, X } from "lucide-react";
 import { COMPETITOR_ROWS, type CompetitorRow } from "@/lib/data";
-import { SectionHead } from "./Problem";
-import Reveal from "./Reveal";
 
 const PILLARS: Array<"ALL" | CompetitorRow["pillar"]> = [
   "ALL",
@@ -20,29 +18,20 @@ export default function CompetitorCompare() {
   const [pillarFilter, setPillarFilter] = useState<"ALL" | CompetitorRow["pillar"]>("ALL");
 
   const visibleRows =
-    pillarFilter === "ALL"
-      ? COMPETITOR_ROWS
-      : COMPETITOR_ROWS.filter((r) => r.pillar === pillarFilter);
+    pillarFilter === "ALL" ? COMPETITOR_ROWS : COMPETITOR_ROWS.filter((r) => r.pillar === pillarFilter);
 
   return (
-    <section id="compare" className="bg-white py-16 md:py-20">
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
-        <SectionHead
-          eyebrow="Why Brands Switch · 12-Capability Matrix"
-          title={
-            <>
-              Outperforms <span className="text-gradient">EasyEcom, Unicommerce &amp; Cointab</span> out of the box
-            </>
-          }
-          sub="Legacy OMS suites demand 6-week migrations; generic reconcilers leave your CA manually untangling GSTR-2B, Sec 52 TCS, Dock QC, and Breakeven ACOS."
-        />
-
-        {/* Interactive Pillar Filter Strip */}
+    <section id="compare" className="bg-[#f5f9f7] px-4 py-12 sm:px-8">
+      <details className="mx-auto max-w-[1160px]">
+        <summary className="mx-auto w-fit cursor-pointer text-sm font-semibold text-emerald-800">
+          Compare PulseShelf with other tools
+        </summary>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
           {PILLARS.map((pillar) => (
             <button
               key={pillar}
               type="button"
+              aria-pressed={pillarFilter === pillar}
               onClick={() => setPillarFilter(pillar)}
               className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                 pillarFilter === pillar
@@ -55,7 +44,7 @@ export default function CompetitorCompare() {
           ))}
         </div>
 
-        <Reveal delay={90} className="card-gradient-border mt-6 overflow-hidden rounded-2xl">
+        <div className="card-gradient-border mt-6 overflow-hidden rounded-2xl">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[740px] border-collapse text-left text-sm">
               <thead>
@@ -119,19 +108,25 @@ export default function CompetitorCompare() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-gradient-to-r from-slate-50 via-emerald-50/40 to-teal-50/40 px-6 py-4 text-xs">
             <span className="inline-flex items-center gap-2 font-medium text-[#0B0F14]">
               <ShieldCheck size={16} className="text-[#047857]" />
-              <strong>12/12 Full-Stack Quick-Commerce Coverage</strong> — live in 2 minutes with sample CSV templates.
+              <strong>Explore the scanner</strong> with sample payout data.
             </span>
             <div className="flex flex-wrap items-center gap-2.5">
-              <a href="#scanner" className="btn-ghost rounded-xl px-3.5 py-2 text-xs font-semibold text-[#047857]">
+              <a
+                href="#scanner"
+                className="btn-ghost rounded-xl px-3.5 py-2 text-xs font-semibold text-[#047857]"
+              >
                 Run Free Portal Scan
               </a>
-              <Link href="/signup" className="btn-brand inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold">
+              <Link
+                href="/signup"
+                className="btn-brand inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
+              >
                 Start 14-Day Pilot <ArrowRight size={13} />
               </Link>
             </div>
           </div>
-        </Reveal>
-      </div>
+        </div>
+      </details>
     </section>
   );
 }

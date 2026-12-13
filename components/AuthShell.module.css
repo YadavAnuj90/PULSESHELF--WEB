@@ -1,0 +1,107 @@
+.shell {
+  display: grid;
+  min-height: 100svh;
+  color: #082d28;
+  background: white;
+}
+
+.shell form input:not([type="checkbox"], [type="radio"]) {
+  background: white;
+  min-height: 46px;
+  font-size: 16px;
+  padding-block: 10px;
+}
+
+.shell form label[for] {
+  font-size: 13px;
+  letter-spacing: normal;
+  color: #173731;
+}
+
+.shell form button,
+.shell input[type="checkbox"] {
+  cursor: pointer;
+}
+
+.shell form > button[type="submit"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  background: #047857;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 999px;
+  box-shadow: 0 5px 12px #0478571a;
+}
+
+.shell form > button[type="submit"]:hover {
+  background: #065f46;
+}
+.shell form > button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.art {
+  display: none;
+}
+
+@media (width >= 64rem) {
+  .shell {
+    grid-template-columns: 1fr 1fr;
+  }
+  .art {
+    position: sticky;
+    top: 16px;
+    margin: 16px 16px 16px 0;
+    height: calc(100svh - 32px);
+    min-height: 580px;
+    display: grid;
+    align-items: center;
+    isolation: isolate;
+    border-radius: 30px;
+    overflow: hidden;
+    color: white;
+    background:
+      radial-gradient(ellipse 66% 48% at 50% 58%, #0b6050, transparent),
+      linear-gradient(145deg, #0a3c34, #041f1c 70%);
+  }
+
+  .art::before {
+    position: absolute;
+    inset: 0;
+    content: "";
+    background: radial-gradient(#a7f3d030 1px, transparent 1.2px) center / 20px 20px;
+    mask-image: linear-gradient(transparent, black 48%, transparent);
+  }
+}
+
+.diagram {
+  width: 100%;
+  max-height: 49svh;
+  margin: 1.25rem auto 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flow {
+    animation: trace 3s linear infinite;
+  }
+  .float {
+    animation: hover 5s ease-in-out infinite;
+  }
+}
+
+@keyframes trace {
+  to {
+    stroke-dashoffset: -82;
+  }
+}
+@keyframes hover {
+  50% {
+    transform: translateY(-7px);
+  }
+}

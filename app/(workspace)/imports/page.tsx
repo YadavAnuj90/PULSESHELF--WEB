@@ -453,8 +453,8 @@ export default function ImportsPage() {
   if ((loading && !data) || !me || !data) {
     return (
       <WorkspacePageFrame
-        title="Imports & Immutable Archive Hub"
-        subtitle="Safeguard #1 · Real CSV/XLSX/PDF parsers, fuzzy column mapping & 1-click Re-parse"
+        title="Imports & vault"
+        subtitle="Upload files and review previous imports"
       >
         <WorkspaceSectionLoader label="Loading Imports & Archive Hub..." />
       </WorkspacePageFrame>
@@ -463,8 +463,8 @@ export default function ImportsPage() {
 
   return (
     <WorkspacePageFrame
-      title="Imports & Immutable Archive Hub"
-      subtitle="Safeguard #1 · Real CSV/XLSX/PDF parsers, fuzzy column mapping & 1-click Re-parse"
+      title="Imports & vault"
+      subtitle="Upload files and review previous imports"
       actions={
         <Link
           href="/reconciliation"

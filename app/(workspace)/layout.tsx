@@ -1,3 +1,4 @@
+import "./workspace.css";
 import { WorkspaceProvider } from "@/components/WorkspaceProvider";
 
 export default function WorkspaceLayout({

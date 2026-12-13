@@ -1,0 +1,225 @@
+.page {
+  color: #102b29;
+  --forest: #082d28;
+}
+
+.page section {
+  scroll-margin-top: 78px;
+}
+.page button {
+  cursor: pointer;
+}
+.page :global(.btn-brand),
+.primary {
+  background: #047857;
+  color: white;
+  border-radius: 999px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px #0478571c;
+}
+
+.page :global(.btn-brand):hover,
+.primary:hover {
+  background: #065f46;
+}
+.page :global(.btn-outline) {
+  border-radius: 999px;
+}
+.page :global(.card-corp),
+.page :global(.card-gradient-border) {
+  background: white;
+  border: 1px solid #dbe7e3;
+  box-shadow: 0 8px 24px #082d2808;
+  transform: none;
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 58% 96% at 86% 65%, #a4f0d6 0%, #dcfaed 50%, transparent 97%),
+    linear-gradient(116deg, #fff 5%, #f4fcf8 55%, #eafff7);
+}
+
+.hero::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: radial-gradient(#0a5c4224 0.8px, transparent 1px) 0 0 / 18px 18px;
+  mask-image: linear-gradient(105deg, transparent 35%, black);
+}
+
+.hero h1 {
+  font-size: clamp(2.5rem, 6.1vw, 5.3rem);
+  line-height: 1.05;
+  letter-spacing: -0.065em;
+  color: #082d28;
+}
+
+.hero em,
+.page section header h2 span {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-style: italic;
+  font-size: 1.08em;
+  letter-spacing: -0.055em;
+  color: #047857;
+}
+
+.kicker,
+.channels p {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  color: #047857;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  gap: 0.55rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem 1.45rem;
+  font-size: 0.9rem;
+  transition: background 0.2s;
+}
+
+.secondary {
+  border: 1px solid #cdded6;
+  border-radius: 999px;
+  background: white;
+  font-weight: 600;
+}
+
+.secondary:hover {
+  background: #ecfdf5;
+}
+
+.preview {
+  position: relative;
+  width: min(88%, 500px);
+  margin: 0 auto 2rem;
+  padding: clamp(1rem, 2vw, 1.9rem);
+  background: white;
+  border-radius: 26px;
+  box-shadow:
+    0 0 0 8px #ffffff63,
+    0 30px 68px -14px #063e3240,
+    0 4px 10px #065f460d;
+}
+
+.claim {
+  position: absolute;
+  bottom: -54px;
+  right: -7%;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  border-radius: 18px;
+  background: linear-gradient(112deg, #07322d, #075647);
+  box-shadow: 0 14px 28px #083f3033;
+  padding: 0.9rem 1.25rem;
+  color: white;
+}
+
+.channels {
+  max-width: 1240px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2.65rem 2rem;
+  font-size: clamp(1.25rem, 2vw, 1.85rem);
+  font-family: var(--font-inter), sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+}
+
+.channels p {
+  color: #526962;
+  font-size: 0.65rem;
+}
+.channels > span:nth-last-child(-n + 2) {
+  font-size: 0.79em;
+}
+.page section header h2 {
+  color: #082d28;
+  letter-spacing: -0.045em;
+}
+.page section header p:first-child {
+  font-family: inherit;
+  font-size: 11px;
+}
+.page section header p:first-child span {
+  display: none;
+}
+
+@media (width < 64rem) {
+  .hero h1 {
+    font-size: clamp(2.55rem, 11vw, 4.6rem);
+  }
+  .preview {
+    width: min(98%, 500px);
+  }
+  .channels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    text-align: center;
+    padding: 2rem 0.75rem;
+  }
+  .channels p {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  .claim {
+    right: -2%;
+  }
+}
+
+@media (width < 40rem) {
+  .primary,
+  .secondary {
+    padding: 0.85rem 0.8rem;
+    font-size: 0.8rem;
+    gap: 0.3rem;
+  }
+  .claim {
+    padding: 0.6rem 0.85rem;
+  }
+  .hero > svg {
+    top: 37%;
+    height: 65%;
+  }
+  .channels {
+    gap: 0.85rem;
+  }
+}
+
+@media (width < 23rem) {
+  .primary,
+  .secondary {
+    width: 100%;
+  }
+  .channels {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html):has(.page) {
+    scroll-behavior: auto;
+  }
+  .page *,
+  .page *::before,
+  .page *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

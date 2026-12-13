@@ -348,8 +348,8 @@ export default function TaxMatcherPage() {
 
   return (
     <WorkspacePageFrame
-      title="GST & 26AS Statutory Matcher"
-      subtitle="GSTR-2B 18% Input ITC • Section 52 0.5% TCS Cash Ledger • Section 194-O 0.1% TDS Verification"
+      title="GST & Form 26AS"
+      subtitle="Match GST and income tax records"
       actions={
         !forbidden && (
           <div className="flex flex-wrap items-center gap-2">

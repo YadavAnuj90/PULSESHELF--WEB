@@ -48,7 +48,7 @@ export function CommandPalette({
     () => [
       {
         id: "dashboard",
-        label: "Command Center",
+        label: "Dashboard",
         hint: "/dashboard · KPIs, Onboarding & Urgent SLA Queue",
         group: "Navigate",
         href: "/dashboard",
@@ -104,7 +104,7 @@ export function CommandPalette({
       },
       {
         id: "portfolio",
-        label: "1-to-20 Multi-Brand Portfolio HQ",
+        label: "Portfolio",
         hint: "/portfolio · Consolidated Agency & CFO Cockpit",
         group: "Navigate",
         href: "/portfolio",
@@ -121,8 +121,8 @@ export function CommandPalette({
       {
         id: "toggle-theme",
         label: darkMode
-          ? "Switch to Executive FinOps Light Mode"
-          : "Switch to Obsidian Neon Dark Mode",
+          ? "Switch to light mode"
+          : "Switch to dark mode",
         hint: "Toggle workspace surface theme",
         group: "Quick Actions",
         onRun: onToggleDark,
@@ -190,15 +190,15 @@ export function CommandPalette({
         <div className="flex items-center gap-2.5 border-b border-slate-200 px-4 py-3">
           <Search size={16} className="shrink-0 text-slate-400" />
           <input
-            autoFocus
+            autoFocus aria-label="Search pages and actions"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to page, reconciliation, Bank UTRs, GSTR-2B, or toggle theme..."
+            placeholder="Search pages and actions"
             className="w-full bg-transparent text-sm text-[#0B0F14] outline-none placeholder:text-slate-400"
           />
           <button
             type="button"
-            onClick={onClose}
+            onClick={onClose} aria-label="Close search"
             className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-[#0B0F14]"
           >
             <X size={15} />

@@ -28,11 +28,14 @@ export default function Field({ label, error, icon, type = "text", id, ...rest }
           id={fid}
           type={isPw && show ? "text" : type}
           aria-invalid={!!error}
-          aria-describedby={error ? `${fid}-err` : undefined}
+
           className={`w-full rounded-xl border bg-[#F7F8FA] py-3 text-sm text-[#0B0F14] outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-[#059669] focus:bg-white focus:ring-4 focus:ring-[#059669]/12 ${
             error ? "border-rose-500 bg-rose-50/40" : "border-slate-300"
           } ${icon ? "pl-10" : "pl-4"} ${isPw ? "pr-11" : "pr-4"}`}
           {...rest}
+          aria-describedby={
+            [rest["aria-describedby"], error && `${fid}-err`].filter(Boolean).join(" ") || undefined
+          }
         />
         {isPw && (
           <button

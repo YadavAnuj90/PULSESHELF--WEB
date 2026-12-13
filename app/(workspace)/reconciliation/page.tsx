@@ -610,7 +610,7 @@ export default function ReconciliationPage() {
 
   const pageMeta = {
     CLAIMS: {
-      title: "Disputes & Claims OS",
+      title: "Disputes & claims",
       subtitle:
         "Dual-Track Outright & SOR 3-Way Match · 1-Click KAM Claims Dispatch · Section 52 TCS",
     },
