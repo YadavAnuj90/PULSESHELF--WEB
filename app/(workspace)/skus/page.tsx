@@ -23,7 +23,7 @@ import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi } from "@/lib/ap
 
 type SupplyModel = "OUTRIGHT" | "SOR";
 type GstSlab = 0 | 5 | 12 | 18 | 28;
-type QCommPlatform = "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+type QCommPlatform = "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
 
 interface SkuItem {
   id: string;
@@ -119,6 +119,7 @@ export default function SkusPage() {
   const [blinkitId, setBlinkitId] = useState("");
   const [zeptoId, setZeptoId] = useState("");
   const [instamartId, setInstamartId] = useState("");
+  const [bbId,setBbId]=useState("");
   const [minutesId, setMinutesId] = useState("");
 
   const loadAll = useCallback(async () => {
@@ -160,7 +161,7 @@ export default function SkusPage() {
     setBlinkitId("");
     setZeptoId("");
     setInstamartId("");
-    setMinutesId("");
+    setMinutesId("");setBbId("");
     setFormError("");
     setShowSkuModal(true);
   }
@@ -182,7 +183,7 @@ export default function SkusPage() {
     setBlinkitId(findMap("Blinkit"));
     setZeptoId(findMap("Zepto"));
     setInstamartId(findMap("Instamart"));
-    setMinutesId(findMap("Minutes"));
+    setMinutesId(findMap("Minutes"));setBbId(findMap("BigBasket"));
     setFormError("");
     setShowSkuModal(true);
   }
@@ -197,7 +198,7 @@ export default function SkusPage() {
         ["Blinkit", blinkitId],
         ["Zepto", zeptoId],
         ["Instamart", instamartId],
-        ["Minutes", minutesId],
+        ["Minutes", minutesId],["BigBasket",bbId],
       ] as [QCommPlatform, string][]
     )
       .filter(([, id]) => id.trim().length > 0)
@@ -732,6 +733,15 @@ export default function SkusPage() {
                   value={minutesId}
                   onChange={(e) => setMinutesId(e.target.value)}
                   placeholder="FM-33108"
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">BigBasket ID</label>
+                <input
+                  value={bbId}
+                  onChange={(e) => setBbId(e.target.value)}
+                  placeholder="BB-33108"
                   className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
                 />
               </div>

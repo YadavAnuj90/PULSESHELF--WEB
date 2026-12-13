@@ -35,6 +35,8 @@ import { apiFetch, clearToken, saveToken } from "@/lib/api";
 import { dispatchTabChange } from "@/lib/use-tab-sync";
 import { CommandPalette } from "./pulseshelf/CommandPalette";
 import Logo from "./Logo";
+import DeskTools from "./DeskTools"
+import {Files,Landmark,ListChecks,ChartSpline,SlidersHorizontal,Warehouse,MapPin} from "lucide-react"
 
 export interface ShellOrganization {
   id: string;
@@ -94,7 +96,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     ],
   },
   {
-    label: "Finance",
+    label: "Revenue assurance",
     items: [
       {
         href: "/reconciliation",
@@ -102,11 +104,16 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         icon: GitCompareArrows,
         roles: null,
         children: [
-          { label: "Disputes & Claims", tab: "claims", href: "/reconciliation?tab=claims" },
+          { label: "Exception ledger", tab: "claims", href: "/reconciliation?tab=claims" },
           { label: "Bank UTR Match", tab: "bank-utr", href: "/reconciliation?tab=bank-utr" },
           { label: "CN Reversals", tab: "cn-lifecycle", href: "/reconciliation?tab=cn-lifecycle" },
         ],
       },
+      { href: "/claims",label:"Claims desk",icon:Files,roles:null },
+      { href: "/actions", label: "Action centre", icon: ListChecks, roles: ["founder", "ca"] },
+    ],
+  },
+  {label:"Finance",items:[
       {
         href: "/profitability",
         label: "Margin & Ads",
@@ -120,13 +127,16 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
           { label: "Ad-Pause Rules", tab: "adguard", href: "/profitability?tab=adguard" },
         ],
       },
-      { href: "/imports", label: "Imports & Vault", icon: FileSpreadsheet, roles: null },
+      { href: "/margins", label: "Profit intelligence", icon: ChartSpline, roles: ["founder", "ca"] },
+      { href: "/finance", label: "Finance desk", icon: Landmark, roles: ["founder", "ca"] },
       { href: "/tax", label: "GST & 26AS Tax", icon: Scale, roles: ["founder", "ca"] },
     ],
   },
   {
     label: "Supply & Ops",
     items: [
+      { href: "/market", label: "Market intelligence", icon: MapPin, roles: ["founder", "ca"] },
+      { href: "/supply", label: "Supply desk", icon: Warehouse, roles: ["founder", "ca", "ops"] },
       { href: "/skus", label: "SKU Master", icon: Boxes, roles: null },
       {
         href: "/stockouts",
@@ -145,8 +155,10 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     ],
   },
   {
-    label: "Governance",
+    label: "Workspace",
     items: [
+      { href: "/imports", label: "Imports & Vault", icon: FileSpreadsheet, roles: null },
+      { href:"/enterprise",label:"Control room",icon:SlidersHorizontal,roles:null },
       {
         href: "/settings",
         label: "Settings",
@@ -509,7 +521,7 @@ export default function AppShell({
               <ul className="space-y-0.5">
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
-                  const active = pathname === item.href;
+                  const active = pathname === item.href || pathname.startsWith(item.href+"/");
                   const hasChildren = Boolean(item.children && item.children.length > 0);
                   const isExpanded = openModule === item.href;
 
@@ -659,7 +671,7 @@ export default function AppShell({
   );
 
   return (
-    <div className="workspace-mesh flex min-h-screen text-[#0B0F14]">
+    <div className="workspace-mesh flex min-h-screen text-[#0B0F14]"><a href="#workspace-content" className="sr-only focus:not-sr-only focus:absolute focus:z-[90] focus:bg-white focus:p-3">Skip to workspace</a>
       {mobileOpen && (
         <button
           type="button"
@@ -879,7 +891,8 @@ export default function AppShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 space-y-5 px-3 py-4 sm:px-6 sm:py-6 xl:px-8">
+        <main id="workspace-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 space-y-5 px-3 py-4 sm:px-6 sm:py-6 xl:px-8">
+          <DeskTools role={user.role}/>
           {children}
         </main>
       </div>
@@ -930,7 +943,7 @@ export default function AppShell({
           </form>
         </div>
       )}
-      <CommandPalette
+      <CommandPalette role={user.role}
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
         darkMode={darkMode}

@@ -1,6 +1,6 @@
 export interface SampleLeakItem {
   id: string;
-  platform: "Blinkit" | "Zepto" | "Instamart";
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
   poNumber: string;
   sku: string;
   model: "OUTRIGHT" | "SOR";

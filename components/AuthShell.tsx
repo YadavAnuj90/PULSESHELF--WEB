@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import Logo from "./Logo";
-import AuthIllustration from "./AuthIllustration";
+import PayoutView, { Lines } from "./PayoutView";
 import styles from "./AuthShell.module.css";
 
 export default function AuthShell({
@@ -57,19 +57,15 @@ export default function AuthShell({
         </footer>
       </div>
       <aside className={styles.art}>
-        <div className="relative mx-auto w-full max-w-[720px] text-center">
-          <p className="text-[11px] font-semibold tracking-[.2em] text-emerald-200 uppercase">
-            Quick-commerce finance
-          </p>
-          <h2 className="font-display mt-5 text-[clamp(2.65rem,4.3vw,4.8rem)] leading-[1.06] font-bold tracking-[-.055em]">
+        <Lines />
+        <div className="authPitch">
+          <p>QUICK-COMMERCE FINANCE</p>
+          <h2>
             Every payout.
             <br />
-            <em className="font-serif text-[1.1em] font-normal text-emerald-200">Accounted for.</em>
+            <em>Accounted for.</em>
           </h2>
-          <AuthIllustration />
-          <p className="mx-auto max-w-[420px] px-5 text-base leading-relaxed text-balance text-emerald-50/85">
-            Follow each order from warehouse dispatch to the deposit in your bank.
-          </p>
+          <PayoutView />
         </div>
       </aside>
     </main>

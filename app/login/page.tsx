@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Lock, Mail } from "lucide-react";
@@ -11,6 +11,9 @@ import { isEmail } from "@/lib/validate";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [expired,expire]=useState(false);useEffect(()=>expire(new URLSearchParams(location.search).get("session")==="expired"),[])
+  const [sso, setSso] = useState(false);
+  useEffect(() => setSso(new URLSearchParams(location.search).get("sso") === "complete"), []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -21,19 +24,24 @@ export default function LoginPage() {
     const email = String(f.get("email") ?? "").trim();
     const password = String(f.get("password") ?? "");
 
+    const finish = new URLSearchParams(location.search).get("sso") === "complete";
+    const code = String(f.get("code") || "");
     const er: Record<string, string> = {};
-    if (!isEmail(email)) er.email = "Enter a valid work email.";
-    if (password.length < 8) er.password = "Password must be at least 8 characters.";
+    if (!finish && !isEmail(email)) er.email = "Enter a valid work email.";
+    if (!finish && password.length < 8) er.password = "Password must be at least 8 characters.";
     setErrors(er);
     setServerError("");
     if (Object.keys(er).length > 0) return;
 
     setLoading(true);
     try {
-      const res = await apiFetch<{ ok: true; token: string }>("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
+      const res = await apiFetch<{ ok: true; token: string }>(
+        finish ? "/api/auth/sso/finish" : "/api/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify(finish ? { code } : { email, password, code }),
+        },
+      );
       saveToken(res.token);
       router.push("/dashboard");
     } catch (err) {
@@ -61,31 +69,59 @@ export default function LoginPage() {
         </>
       }
     >
+      {expired&&<p role="status" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Your session has ended. Log in to continue.</p>}
       <form onSubmit={onSubmit} noValidate className="space-y-5">
-        <Field
-          label="Work email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          placeholder="you@company.com"
-          icon={<Mail size={16} />}
-          error={errors.email}
-        />
-        <Field
-          label="Password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          placeholder="Enter your password"
-          icon={<Lock size={16} />}
-          error={errors.password}
-        />
-        <div className="flex justify-end text-sm">
-          <Link href="/forgot-password" className="font-semibold text-[#047857] hover:underline">
-            Forgot password?
-          </Link>
-        </div>
-
+        {sso ? (
+          <p>Company identity verified. Enter your code if enabled, then sign in.</p>
+        ) : (
+          <>
+            <Field
+              label="Work email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@company.com"
+              icon={<Mail size={16} />}
+              error={errors.email}
+            />
+            <Field
+              label="Password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              icon={<Lock size={16} />}
+              error={errors.password}
+            />
+            <div className="flex justify-end text-sm">
+              <Link
+                href="/forgot-password"
+                className="font-semibold text-[#047857] hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+          </>
+        )}{" "}
+        <label className="grid gap-1 text-sm font-medium">
+          Authenticator or recovery code if enabled
+          <input className="rounded-xl border p-3" autoComplete="one-time-code" name="code" />
+        </label>
+        <button
+          type="button"
+          className="text-sm text-emerald-800 underline"
+          onClick={async () => {
+            try {
+              location.assign(
+                (await apiFetch<{ url: string }>("/api/auth/sso/start", { method: "POST" })).url,
+              );
+            } catch (e) {
+              setServerError(e instanceof Error ? e.message : "Company sign-in unavailable");
+            }
+          }}
+        >
+          Sign in with company SSO
+        </button>
         {serverError && (
           <p
             role="alert"
@@ -94,7 +130,6 @@ export default function LoginPage() {
             {serverError}
           </p>
         )}
-
         <button type="submit" disabled={loading} aria-busy={loading}>
           {loading ? (
             <>

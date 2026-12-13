@@ -1,4 +1,5 @@
 "use client";
+import {reportPath} from "@/components/ReportDates"
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,12 +20,7 @@ import {
   WorkspacePageFrame,
   WorkspaceSectionLoader,
 } from "@/components/WorkspaceProvider";
-import {
-  ApiClientError,
-  cachedApiFetch,
-  getCachedApi,
-  getStoredToken,
-} from "@/lib/api";
+import { ApiClientError, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 
 interface PortfolioBrand {
   id: string;
@@ -80,7 +76,7 @@ function formatInr(n: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(Math.round(n));
 }
 
@@ -88,9 +84,9 @@ export default function PortfolioHqPage() {
   const router = useRouter();
   const { workspaceEpoch, switchOrganization } = useWorkspace();
   const [data, setData] = useState<PortfolioPayload | null>(() =>
-    getCachedApi<PortfolioPayload>("/api/workspace/portfolio")
+    getCachedApi<PortfolioPayload>(reportPath("/api/workspace/portfolio")),
   );
-  const [loading, setLoading] = useState(() => !getCachedApi("/api/workspace/portfolio"));
+  const [loading, setLoading] = useState(() => !getCachedApi(reportPath("/api/workspace/portfolio")));
   const [refreshing, setRefreshing] = useState(false);
   const [agencyName, setAgencyName] = useState("PulseShelf Agency Advisory");
   const [downloadingOrgId, setDownloadingOrgId] = useState<string | null>(null);
@@ -100,7 +96,7 @@ export default function PortfolioHqPage() {
     async (manual = false) => {
       if (manual) setRefreshing(true);
       try {
-        const res = await cachedApiFetch<PortfolioPayload>("/api/workspace/portfolio");
+        const res = await cachedApiFetch<PortfolioPayload>(reportPath("/api/workspace/portfolio"));
         setData(res);
       } catch (err) {
         if (err instanceof ApiClientError && err.status === 401) return;
@@ -109,7 +105,7 @@ export default function PortfolioHqPage() {
         setRefreshing(false);
       }
     },
-    [workspaceEpoch]
+    [workspaceEpoch],
   );
 
   useEffect(() => {
@@ -120,16 +116,11 @@ export default function PortfolioHqPage() {
     const token = getStoredToken();
     setDownloadingOrgId(brand.id);
     try {
-      const qs = agencyName.trim()
-        ? `?agencyName=${encodeURIComponent(agencyName.trim())}`
-        : "";
-      const res = await fetch(
-        `/api/workspace/portfolio/${brand.id}/executive-pdf${qs}`,
-        {
-          credentials: "include",
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        }
-      );
+      const qs = agencyName.trim() ? `?agencyName=${encodeURIComponent(agencyName.trim())}` : "";
+      const res = await fetch(`/api/workspace/portfolio/${brand.id}/executive-pdf${qs}`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) return;
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -155,10 +146,7 @@ export default function PortfolioHqPage() {
 
   if (loading && !data) {
     return (
-      <WorkspacePageFrame
-        title="Portfolio"
-        subtitle="Claims and recovery across your workspaces"
-      >
+      <WorkspacePageFrame title="Portfolio" subtitle="Claims and recovery across your workspaces">
         <WorkspaceSectionLoader label="Aggregating Multi-Brand Portfolio Telemetry..." />
       </WorkspacePageFrame>
     );
@@ -185,7 +173,9 @@ export default function PortfolioHqPage() {
             onClick={() => loadPortfolio(true)}
             className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 text-[#047857] ${refreshing ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-[#047857] ${refreshing ? "animate-spin" : ""}`}
+            />
             Refresh Rollup
           </button>
         </div>
@@ -204,7 +194,8 @@ export default function PortfolioHqPage() {
             </span>
           </div>
           <p className="font-display mt-3 text-2xl font-bold text-[#0B0F14] tabular-nums sm:text-[26px]">
-            {data.totalBrands} <span className="text-sm font-medium text-slate-500">/ 20 slots</span>
+            {data.totalBrands}{" "}
+            <span className="text-sm font-medium text-slate-500">/ 20 slots</span>
           </p>
           <p className="mt-2 text-xs text-slate-500">
             {data.totalSkus.toLocaleString("en-IN")} total SKUs tracked across Q-Comm
@@ -385,7 +376,8 @@ export default function PortfolioHqPage() {
                           {formatInr(b.unclaimedTaxCashInr)}
                         </span>
                         <div className="text-[10px] text-slate-400">
-                          {b.taxCompliancePct}% GST · {formatInr(b.commissionOverchargeInr ?? 0)} drift
+                          {b.taxCompliancePct}% GST · {formatInr(b.commissionOverchargeInr ?? 0)}{" "}
+                          drift
                         </div>
                       </div>
                     ) : (
@@ -429,17 +421,20 @@ export default function PortfolioHqPage() {
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div>
             <h2 className="text-sm font-bold text-[#0B0F14]">
-              Cross-Portfolio Urgent SLA &amp; OOS Action Queue ({data.crossBrandUrgentQueue.length})
+              Cross-Portfolio Urgent SLA &amp; OOS Action Queue ({data.crossBrandUrgentQueue.length}
+              )
             </h2>
             <p className="text-xs text-slate-500">
-              Highest-priority expiring claims &amp; stockout ad-bleed alerts across all client brands
+              Highest-priority expiring claims &amp; stockout ad-bleed alerts across all client
+              brands
             </p>
           </div>
         </div>
 
         {data.crossBrandUrgentQueue.length === 0 ? (
           <div className="flex items-center justify-center gap-2 p-8 text-xs font-medium text-[#047857]">
-            <CheckCircle2 size={16} /> Zero critical SLA or OOS stockout emergencies across your portfolio.
+            <CheckCircle2 size={16} /> Zero critical SLA or OOS stockout emergencies across your
+            portfolio.
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
@@ -456,7 +451,11 @@ export default function PortfolioHqPage() {
                         : "border-amber-200 bg-amber-50 text-amber-700"
                     }`}
                   >
-                    {item.kind === "DARK_STORE_OOS" ? <AlertTriangle size={10} /> : <Clock size={10} />}
+                    {item.kind === "DARK_STORE_OOS" ? (
+                      <AlertTriangle size={10} />
+                    ) : (
+                      <Clock size={10} />
+                    )}
                     {item.kind === "DARK_STORE_OOS" ? "OOS BLEED" : `${item.deadlineHours}h SLA`}
                   </span>
                   <div>
@@ -482,7 +481,7 @@ export default function PortfolioHqPage() {
                     onClick={() =>
                       handleSwitchAndGo(
                         item.brandId,
-                        item.kind === "DARK_STORE_OOS" ? "/stockouts" : "/reconciliation"
+                        item.kind === "DARK_STORE_OOS" ? "/stockouts" : "/reconciliation",
                       )
                     }
                     className="btn-ghost inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] text-[#0B0F14]"

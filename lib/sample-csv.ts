@@ -7,7 +7,7 @@ export type ImportDocType =
   | "BANK_UTR"
   | "SOR_STOCK";
 
-export type ImportPlatform = "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+export type ImportPlatform = "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
 
 export function triggerCsvDownload(fileName: string, csvContent: string): void {
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -25,7 +25,7 @@ const PLATFORM_PO_PREFIX: Record<ImportPlatform, string> = {
   Blinkit: "BL-PO",
   Zepto: "ZP-PO",
   Instamart: "SW-PO",
-  Minutes: "FM-PO",
+  Minutes: "FM-PO",BigBasket:"BB-PO",
 };
 
 export function buildImportSampleCsv(

@@ -33,7 +33,7 @@ import {
 } from "@/lib/api";
 
 type FilingType = "GSTR_2B" | "GSTR_8" | "FORM_26AS";
-type PlatformName = "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+type PlatformName = "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
 
 interface StatutoryComparisonRow {
   platform: PlatformName;
@@ -842,7 +842,7 @@ export default function TaxMatcherPage() {
                         <option value="Blinkit">Blinkit</option>
                         <option value="Zepto">Zepto</option>
                         <option value="Instamart">Instamart</option>
-                        <option value="Minutes">Minutes</option>
+                        <option value="Minutes">Minutes</option><option value="BigBasket">BigBasket</option>
                       </select>
                     </div>
                     <div>

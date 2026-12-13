@@ -1,20 +1,12 @@
 "use client";
+import ReportDates from "./ReportDates"
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { Loader2 } from "lucide-react";
-import AppShell, {
-  type ShellOrganization,
-  type ShellUser,
-} from "@/components/AppShell";
+import AppShell, { type ShellOrganization, type ShellUser } from "@/components/AppShell";
 import {
   ApiClientError,
   apiFetch,
@@ -26,6 +18,7 @@ import {
 } from "@/lib/api";
 
 export interface WorkspaceMeResponse {
+  rbac?: { canExportTally: boolean; effectiveRole?: string };
   user: ShellUser;
   activeOrganization: ShellOrganization;
   organizations: ShellOrganization[];
@@ -44,12 +37,15 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 const WORKSPACE_ROUTES = [
   "/dashboard",
-  "/portfolio",
+  "/portfolio","/claims","/actions","/enterprise","/market",
   "/imports",
   "/reconciliation",
   "/profitability",
+  "/margins",
+  "/finance",
   "/skus",
   "/stockouts",
+  "/supply",
   "/tax",
   "/settings",
 ];
@@ -57,7 +53,7 @@ const WORKSPACE_ROUTES = [
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [me, setMe] = useState<WorkspaceMeResponse | null>(() =>
-    getCachedApi<WorkspaceMeResponse>("/api/auth/me")
+    getCachedApi<WorkspaceMeResponse>("/api/auth/me"),
   );
   const [loadingMe, setLoadingMe] = useState<boolean>(() => !getCachedApi("/api/auth/me"));
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
@@ -72,7 +68,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (err instanceof ApiClientError && err.status === 401) {
         clearToken();
         setMe(null);
-        router.replace("/login");
+        router.replace("/login?session=expired");
       }
     } finally {
       setLoadingMe(false);
@@ -102,18 +98,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const switchOrganization = useCallback(
     async (organizationId: string) => {
-      const res = await apiFetch<{ ok: true; token: string }>(
-        "/api/workspace/switch",
-        {
-          method: "POST",
-          body: JSON.stringify({ organizationId }),
-        }
-      );
+      const res = await apiFetch<{ ok: true; token: string }>("/api/workspace/switch", {
+        method: "POST",
+        body: JSON.stringify({ organizationId }),
+      });
       saveToken(res.token);
       await loadMe();
       setWorkspaceEpoch((e) => e + 1);
     },
-    [loadMe]
+    [loadMe],
   );
 
   const setHeaderMeta = useCallback((title: string, subtitle?: string) => {
@@ -124,7 +117,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   if (loadingMe && !me) {
     return (
       <div className="flex min-h-screen items-center justify-center gap-3 bg-[#F7F8FA] text-[#0B0F14]/80">
-        <Loader2 className="animate-spin text-[#059669]" size={22} /> Loading PulseShelf Workspace...
+        <Loader2 className="animate-spin text-[#059669]" size={22} /> Loading PulseShelf
+        Workspace...
       </div>
     );
   }
@@ -154,7 +148,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       <AppShell
         title={headerTitle ?? me.activeOrganization.name}
         subtitle={headerSubtitle}
-        user={me.user}
+        user={{ ...me.user, role: me.rbac?.effectiveRole ?? me.user.role }}
         activeOrganization={me.activeOrganization}
         organizations={me.organizations}
         onSwitchOrganization={switchOrganization}
@@ -198,6 +192,7 @@ export function WorkspacePageFrame({
 
   return (
     <>
+      <ReportDates/>
       {actions && slot ? createPortal(actions, slot) : null}
       {children}
     </>
@@ -206,7 +201,7 @@ export function WorkspacePageFrame({
 
 export function WorkspaceSectionLoader({ label }: { label: string }) {
   return (
-    <div className="flex min-h-[52vh] items-center justify-center gap-3 text-sm font-medium text-slate-600">
+    <div role="status" className="flex min-h-[52vh] items-center justify-center gap-3 text-sm font-medium text-slate-600">
       <Loader2 className="animate-spin text-[#059669]" size={20} />
       <span>{label}</span>
     </div>

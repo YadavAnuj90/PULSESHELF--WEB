@@ -34,7 +34,7 @@
   color: white;
   font-size: 14px;
   font-weight: 600;
-  border-radius: 999px;
+  border-radius: 10px;
   box-shadow: 0 5px 12px #0478571a;
 }
 
@@ -50,58 +50,27 @@
   display: none;
 }
 
-@media (width >= 64rem) {
+.shell form input:not([type="checkbox"], [type="radio"]) {
+  border-radius: 10px;
+}
+.shell h1 {
+  font-family: var(--font-inter);
+  color: var(--pine);
+  font-weight: 620;
+}
+@media (min-width: 1024px) {
   .shell {
     grid-template-columns: 1fr 1fr;
   }
   .art {
-    position: sticky;
-    top: 16px;
-    margin: 16px 16px 16px 0;
-    height: calc(100svh - 32px);
-    min-height: 580px;
     display: grid;
-    align-items: center;
+    position: sticky;
     isolation: isolate;
-    border-radius: 30px;
     overflow: hidden;
+    top: 0;
+    height: 100svh;
+    place-items: center;
+    background: radial-gradient(ellipse at 60% 65%, #166853, #072f29 75%);
     color: white;
-    background:
-      radial-gradient(ellipse 66% 48% at 50% 58%, #0b6050, transparent),
-      linear-gradient(145deg, #0a3c34, #041f1c 70%);
-  }
-
-  .art::before {
-    position: absolute;
-    inset: 0;
-    content: "";
-    background: radial-gradient(#a7f3d030 1px, transparent 1.2px) center / 20px 20px;
-    mask-image: linear-gradient(transparent, black 48%, transparent);
-  }
-}
-
-.diagram {
-  width: 100%;
-  max-height: 49svh;
-  margin: 1.25rem auto 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .flow {
-    animation: trace 3s linear infinite;
-  }
-  .float {
-    animation: hover 5s ease-in-out infinite;
-  }
-}
-
-@keyframes trace {
-  to {
-    stroke-dashoffset: -82;
-  }
-}
-@keyframes hover {
-  50% {
-    transform: translateY(-7px);
   }
 }

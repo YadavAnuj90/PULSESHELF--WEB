@@ -124,7 +124,7 @@ interface ErpSyncLogRecord {
 
 interface RateCardRecord {
   id: string;
-  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
   categoryOrSku: string;
   commissionPct: number;
   handlingFeePerUnitInr: number;
@@ -190,7 +190,7 @@ export default function SettingsPage() {
   const [rateCards, setRateCards] = useState<RateCardRecord[]>(() =>
     getCachedApi<{ ok: true; rateCards: RateCardRecord[] }>("/api/rate-cards")?.rateCards ?? []
   );
-  const [rcPlatform, setRcPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes">("Blinkit");
+  const [rcPlatform, setRcPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket">("Blinkit");
   const [rcCategory, setRcCategory] = useState("DEFAULT");
   const [rcCommission, setRcCommission] = useState("19");
   const [rcCreditDays, setRcCreditDays] = useState("15");
@@ -559,14 +559,15 @@ export default function SettingsPage() {
 
             <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-[#F7F8FA]">
               {members.map((m) => (
-                <div key={m.userId} className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
+                <div key={m.userId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs [overflow-wrap:anywhere]">
                   <div>
                     <p className="font-semibold text-[#0B0F14]">{m.name}</p>
                     <p className="text-slate-500">{m.email}</p>
                   </div>
                   <select
-                    value={m.role}
+                    aria-label={"Workspace role for "+m.name} value={m.role}
                     onChange={async (e) => {
+                      if(!window.confirm("Change the workspace role for "+m.name+"?"))return
                       await apiFetch(`/api/team/members/${m.userId}/role`, {
                         method: "PATCH",
                         body: JSON.stringify({ role: e.target.value }),
@@ -626,7 +627,7 @@ export default function SettingsPage() {
               <input
                 required
                 type="email"
-                value={inviteEmail}
+                aria-label="Invite email" value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="ca@firm.in"
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
@@ -635,7 +636,7 @@ export default function SettingsPage() {
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">RBAC Role</label>
               <select
-                value={inviteRole}
+                aria-label="Invite role" value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as typeof inviteRole)}
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
               >
@@ -865,7 +866,7 @@ export default function SettingsPage() {
                   <option value="Blinkit">Blinkit</option>
                   <option value="Zepto">Zepto</option>
                   <option value="Instamart">Instamart</option>
-                  <option value="Minutes">Minutes</option>
+                  <option value="Minutes">Minutes</option><option value="BigBasket">BigBasket</option>
                 </select>
               </div>
               <div>
@@ -1467,7 +1468,7 @@ export default function SettingsPage() {
                 Active Connections ({erpConnections.length})
               </h2>
               <p className="text-xs text-slate-500">
-                1-click push balanced journals to Zoho/Tally or sync master catalog from Unicommerce/Shopify
+                Review accounting connections here. Manage automated imports in the Data Centre on Imports.
               </p>
 
               <div className="mt-4 space-y-3">
@@ -1532,12 +1533,13 @@ export default function SettingsPage() {
                               setSyncingErpId(c.id);
                               try {
                                 if (isAccounting) {
-                                  const res = await apiFetch<{
+ if(!confirm("Send the full settlement journal to "+c.label+" now? Check previous postings first. Repeating a posting may duplicate entries."))return;
+ const res = await apiFetch<{
                                     ok: true;
                                     syncLog: ErpSyncLogRecord;
                                   }>(`/api/connectors/${c.id}/push-vouchers`, {
                                     method: "POST",
-                                    body: JSON.stringify({ voucherMode: "SETTLEMENT_JOURNAL" }),
+                                    body: JSON.stringify({ voucherMode: "SETTLEMENT_JOURNAL",livePush:true }),
                                   });
                                   setBanner(
                                     `${c.provider}: Pushed ${res.syncLog.recordsAffected} journal line(s) (${res.syncLog.status} · Ref ${res.syncLog.externalRef}).`
@@ -1545,18 +1547,12 @@ export default function SettingsPage() {
                                 } else {
                                   const res = await apiFetch<{
                                     ok: true;
-                                    createdCount: number;
-                                    updatedCount: number;
-                                  }>(`/api/connectors/${c.id}/sync-catalog`, {
-                                    method: "POST",
-                                    body: JSON.stringify({}),
-                                  });
-                                  setBanner(
-                                    `${c.provider}: Synced OMS catalog (${res.createdCount} created, ${res.updatedCount} updated).`
-                                  );
-                                }
+ingestedCount:number;
+ }>(`/api/connectors/${c.id}/run`,{method:"POST",body:"{}"});
+ setBanner(`${c.provider}: Sync complete. ${res.ingestedCount} new batches or catalog updates.`);
+ }
                                 await loadAll();
-                              } finally {
+                              } catch(e){setBanner(e instanceof Error?e.message:"Sync failed")}finally {
                                 setSyncingErpId(null);
                               }
                             }}
@@ -1567,7 +1563,7 @@ export default function SettingsPage() {
                               ? "Syncing..."
                               : isAccounting
                                 ? "Push Vouchers"
-                                : "Sync Catalog"}
+                                : "Sync now"}
                           </button>
                           <button
                             type="button"

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {Lines} from "./PayoutView"
 import Logo from "./Logo";
 
 export default function StatusPage({
@@ -13,8 +14,8 @@ export default function StatusPage({
   children?: React.ReactNode;
 }) {
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-white px-6 text-center text-slate-900">
-      <div className="bg-grid-light absolute inset-0" />
+    <main className="relative flex min-h-screen flex-col items-center justify-center isolate overflow-hidden bg-[#effaf4] px-6 text-center text-slate-900">
+      <Lines/>
       <div className="relative">
         <Link href="/" className="mb-12 inline-block" aria-label="PulseShelf home">
           <Logo theme="light" />

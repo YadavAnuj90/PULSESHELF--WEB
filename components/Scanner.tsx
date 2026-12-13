@@ -51,10 +51,9 @@ export default function Scanner() {
         {leadId ? (
           <div className="flex flex-col items-center rounded-2xl bg-white p-10 text-center text-[#0B0F14] shadow-2xl">
             <CheckCircle2 size={44} className="text-[#10B981]" />
-            <p className="font-display mt-4 text-2xl font-bold text-[#0B0F14]">Pilot audit booked</p>
+            <p className="font-display mt-4 text-2xl font-bold text-[#0B0F14]">Pilot request received</p>
             <p className="mt-2 text-sm text-slate-600">
-              Request ID <span className="font-mono font-semibold text-[#047857]">{leadId}</span>. We&apos;ll
-              reach out within one business day.
+              Request ID <span className="font-mono font-semibold text-[#047857]">{leadId}</span>. Keep this reference for your records.
             </p>
             <Link href="/signup" className="btn-brand mt-6 rounded-xl px-5 py-3 text-sm">
               Create workspace now

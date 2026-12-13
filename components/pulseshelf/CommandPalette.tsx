@@ -29,13 +29,13 @@ interface CommandItem {
   icon: React.ComponentType<{ size?: number; className?: string }>;
 }
 
-export function CommandPalette({
+export function CommandPalette({role,
   open,
   onClose,
   darkMode,
   onToggleDark,
 }: {
-  open: boolean;
+  role:string;open: boolean;
   onClose: () => void;
   darkMode: boolean;
   onToggleDark: () => void;
@@ -46,6 +46,7 @@ export function CommandPalette({
 
   const items: CommandItem[] = useMemo(
     () => [
+      ...[["enterprise","Control room","Security and support"],["claims","Claims desk","Evidence and disputes"],["help","Help centre","Guides and onboarding"],["finance","Finance desk","Invoices and receivables"],["margins","Profit intelligence","Contribution and costs"],["actions","Action centre","Copilot and approvals"],["market","Market intelligence","Stores and campaigns"],["supply","Supply desk","Stock and batches"]].filter(([key])=>["founder","ca"].includes(role)||["enterprise","claims","help"].includes(key)||role==="ops"&&key==="supply").map(([id,label,hint])=>({id,label,hint,group:"Navigate" as const,href:"/"+id,icon:LayoutDashboard})),
       {
         id: "dashboard",
         label: "Dashboard",
@@ -129,7 +130,7 @@ export function CommandPalette({
         icon: darkMode ? Sun : Moon,
       },
     ],
-    [darkMode, onToggleDark]
+    [darkMode, onToggleDark,role]
   );
 
   const filtered = useMemo(() => {

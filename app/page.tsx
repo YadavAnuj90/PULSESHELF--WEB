@@ -1,32 +1,64 @@
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
-import EcosystemConstellation from "@/components/landing/EcosystemConstellation";
-import ExecutionFlowGraph from "@/components/landing/ExecutionFlowGraph";
-import AutonomousRadarPulse from "@/components/landing/AutonomousRadarPulse";
-import ServicesShowcase from "@/components/ServicesShowcase";
-import LeakageScanner from "@/components/LeakageScanner";
-import CompetitorCompare from "@/components/CompetitorCompare";
-import FaqSection from "@/components/FaqSection";
-import Scanner from "@/components/Scanner";
 import Footer from "@/components/Footer";
-import styles from "@/components/landing/home.module.css";
-
-export default function Page() {
+import { Tour, Journey, Directory, Assurance, Checks } from "@/components/Journey";
+import LeakageScanner from "@/components/LeakageScanner";
+import Opportunity from "@/components/Opportunity";
+import Scanner from "@/components/Scanner";
+import CompetitorCompare from "@/components/CompetitorCompare";
+import Link from "next/link";
+export const metadata = { alternates: { canonical: "/" } };
+export default function Home() {
   return (
-    <div className={styles.page}>
+    <>
       <Navbar />
-      <main>
+      <main className="studio">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "SoftwareApplication",
+              name: "PulseShelf",
+              applicationCategory: "FinanceApplication",
+              operatingSystem: "Web",
+              description: "Reconcile quick-commerce orders, receipts and payouts in India.",
+            }),
+          }}
+        />
         <Hero />
-        <ServicesShowcase />
+        <Checks />
         <LeakageScanner />
-        <EcosystemConstellation />
-        <ExecutionFlowGraph />
-        <AutonomousRadarPulse />
+        <Tour />
+        <Journey />
+        <section className="blockSpace wrap" id="ecosystem">
+          <div className="kicker">Integrations</div>
+          <h2>
+            From the marketplace <em>to your books.</em>
+          </h2>
+          <Directory kind="integrations" />
+        </section>
+        <Opportunity />
+        <section className="blockSpace wrap">
+          <div className="kicker">Solutions</div>
+          <h2>
+            One record. <em>Different perspectives.</em>
+          </h2>
+          <Directory kind="solutions" />
+        </section>
         <CompetitorCompare />
-        <FaqSection />
+        <Assurance />
+        <section className="priceLine">
+          <div className="wrap">
+            <h3>Start with a 14-day pilot.</h3>
+            <Link href="/pricing" className="psBtn outlined">
+              Compare plans ↗
+            </Link>
+          </div>
+        </section>
         <Scanner />
       </main>
       <Footer />
-    </div>
+    </>
   );
 }

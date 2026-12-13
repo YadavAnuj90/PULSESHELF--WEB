@@ -3,7 +3,7 @@ export interface ReconciliationRow {
   id: string;
   batchId: string;
   sourceRowNumber: number;
-  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
   poNumber: string;
   debitNoteNumber?: string;
   sku: string;
@@ -18,6 +18,7 @@ export interface ReconciliationRow {
   expectedPayoutInr: number;
   actualPayoutInr: number;
   amountInr: number;
+  outstandingInr?: number;
   deadlineHours: number;
   parserVersion: string;
   status: "OPEN" | "DISPUTE_READY" | "DISPUTE_SUBMITTED" | "CLAIMS_SUSPENSE" | "RECOVERED";
@@ -44,6 +45,7 @@ export interface WorkspaceOverview {
   };
   kpis: {
     recoverableInr: number;
+    missingCosts?:string[];
     openDisputes: number;
     urgentDeadlines: number;
     section52TcsInr: number;

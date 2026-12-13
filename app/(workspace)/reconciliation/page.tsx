@@ -27,13 +27,7 @@ import {
   WorkspacePageFrame,
   WorkspaceSectionLoader,
 } from "@/components/WorkspaceProvider";
-import {
-  ApiClientError,
-  apiFetch,
-  cachedApiFetch,
-  getCachedApi,
-  getStoredToken,
-} from "@/lib/api";
+import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 import { useTabSync } from "@/lib/use-tab-sync";
 
 const RECON_TABS = ["CLAIMS", "BANK_UTR", "CN_LIFECYCLE"] as const;
@@ -44,10 +38,34 @@ const RECON_TAB_ALIASES: Record<string, (typeof RECON_TABS)[number]> = {
 };
 
 interface ReconciliationRow {
+  outstandingInr?: number;
+  reviewReason?: string;
+  sourceBatches?: string[];
+  financials?: {
+    writtenOffPaisa: number;
+    recoveredPaisa: number;
+    outstandingPaisa: number;
+    explanation: string;
+  };
+  history?: Array<{
+    revision: number;
+    at: string;
+    actor: string;
+    reason: string;
+    outstandingPaisa: number;
+  }>;
+  allocationLedger?: Array<{
+    id: string;
+    amountPaisa: number;
+    referenceNumber: string;
+    entryType: string;
+    reverses?: string;
+  }>;
+
   id: string;
   batchId: string;
   sourceRowNumber: number;
-  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
   poNumber: string;
   debitNoteNumber?: string;
   sku: string;
@@ -105,15 +123,13 @@ interface ReconResponse {
     openCount: number;
     urgentCount: number;
   };
-  agingBuckets?: Record<
-    "0-7d" | "8-15d" | "16-30d" | "30d+",
-    { count: number; amountInr: number }
-  >;
+  agingBuckets?: Record<"0-7d" | "8-15d" | "16-30d" | "30d+", { count: number; amountInr: number }>;
   funnel?: {
     openInr: number;
     disputeReadyInr: number;
     disputeSubmittedInr: number;
     claimsSuspenseInr: number;
+    partialOpenInr: number;
     partialRecoveredInr: number;
     recoveredInr: number;
     writtenOffInr: number;
@@ -149,7 +165,7 @@ function formatInr(n: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(n);
 }
 
@@ -227,10 +243,10 @@ export default function ReconciliationPage() {
   const [activeView, setActiveView] = useState<"CLAIMS" | "BANK_UTR" | "CN_LIFECYCLE">("CLAIMS");
   useTabSync("/reconciliation", RECON_TABS, setActiveView, RECON_TAB_ALIASES);
   const [data, setData] = useState<ReconResponse | null>(() =>
-    getCachedApi<ReconResponse>("/api/reconciliation")
+    getCachedApi<ReconResponse>("/api/reconciliation"),
   );
   const [bankUtrData, setBankUtrData] = useState<BankUtrResponse | null>(() =>
-    getCachedApi<BankUtrResponse>("/api/reconciliation/bank-utrs")
+    getCachedApi<BankUtrResponse>("/api/reconciliation/bank-utrs"),
   );
   const [cnData, setCnData] = useState<{
     stageSummary: Array<{ stage: string; count: number; totalInr: number }>;
@@ -248,31 +264,25 @@ export default function ReconciliationPage() {
     }>;
   } | null>(null);
   const [matchingUtrs, setMatchingUtrs] = useState(false);
-  const [bankFormat, setBankFormat] = useState<"HDFC" | "ICICI" | "AXIS" | "KOTAK" | "GENERIC">("HDFC");
-  const [stmtCsv, setStmtCsv] = useState(
-    "Date,Narration,UTR,Credit Amount\n2026-12-10,NEFT CR-BLINKIT HANDS ON TRADES,UTR-HDFC-MULTI01,250000\n2026-12-10,RTGS CR-ZEPTO KIRANAKART,UTR-ICIC-MULTI02,138000"
+  const [bankFormat, setBankFormat] = useState<"HDFC" | "ICICI" | "AXIS" | "KOTAK" | "GENERIC">(
+    "HDFC",
   );
+  const [stmtCsv, setStmtCsv] = useState("");
   const [parsingStmt, setParsingStmt] = useState(false);
   const [voucherSummary, setVoucherSummary] = useState<ExportSummaryResponse | null>(() =>
-    getCachedApi<ExportSummaryResponse>("/api/reconciliation/export/summary")
+    getCachedApi<ExportSummaryResponse>("/api/reconciliation/export/summary"),
   );
-  const [loading, setLoading] = useState<boolean>(
-    () => !getCachedApi("/api/reconciliation")
-  );
+  const [loading, setLoading] = useState<boolean>(() => !getCachedApi("/api/reconciliation"));
   const [runningMatch, setRunningMatch] = useState(false);
-  const [runningNudges, setRunningNudges] = useState(false);
-  const [dispatchingId, setDispatchingId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [matchBanner, setMatchBanner] = useState("");
+  const [channel, setChannel] = useState("ALL");
   const [modelTab, setModelTab] = useState<"ALL" | "OUTRIGHT" | "SOR">("ALL");
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<ReconciliationRow | null>(null);
-  const [kamEmail, setKamEmail] = useState("");
-  const [portalTicketId, setPortalTicketId] = useState("");
   const [recoveredAmtInput, setRecoveredAmtInput] = useState("");
   const [recoveryUtrInput, setRecoveryUtrInput] = useState("");
-  const [escalating, setEscalating] = useState(false);
   const [proofKind, setProofKind] = useState<"POD_SCAN" | "QC_PHOTO" | "PACKING_VIDEO">("POD_SCAN");
   const [proofLabel, setProofLabel] = useState("");
   const [proofVideoUrl, setProofVideoUrl] = useState("");
@@ -280,18 +290,17 @@ export default function ReconciliationPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const qs = modelTab === "ALL" ? "" : `?model=${modelTab}`;
+      const qs =
+        modelTab === "ALL" && channel === "ALL" ? "" : `?model=${modelTab}&platform=${channel}`;
       const recUrl = `/api/reconciliation${qs}`;
       const cachedRec = getCachedApi<ReconResponse>(recUrl);
       if (cachedRec) setData(cachedRec);
       const [recRes, sumRes, utrRes, cnRes] = await Promise.all([
         cachedApiFetch<ReconResponse>(recUrl),
         cachedApiFetch<ExportSummaryResponse>("/api/reconciliation/export/summary").catch(
-          () => null
+          () => null,
         ),
-        cachedApiFetch<BankUtrResponse>("/api/reconciliation/bank-utrs").catch(
-          () => null
-        ),
+        cachedApiFetch<BankUtrResponse>("/api/reconciliation/bank-utrs").catch(() => null),
         cachedApiFetch<{
           ok: true;
           stageSummary: Array<{ stage: string; count: number; totalInr: number }>;
@@ -310,6 +319,7 @@ export default function ReconciliationPage() {
         }>("/api/reconciliation/cn-lifecycle").catch(() => null),
       ]);
       setData(recRes);
+      setSelected((prev) => (prev ? (recRes.items.find((r) => r.id === prev.id) ?? null) : null));
       setVoucherSummary(sumRes);
       if (utrRes) setBankUtrData(utrRes);
       if (cnRes) setCnData(cnRes);
@@ -320,9 +330,10 @@ export default function ReconciliationPage() {
     } finally {
       setLoading(false);
     }
-  }, [modelTab, workspaceEpoch]);
+  }, [modelTab, channel, workspaceEpoch]);
 
   useEffect(() => {
+    setSelectedIds([]);
     loadAll();
   }, [loadAll]);
 
@@ -332,15 +343,15 @@ export default function ReconciliationPage() {
     try {
       const res = await apiFetch<BankUtrResponse & { processedCount: number }>(
         "/api/reconciliation/bank-utrs/match",
-        { method: "POST" }
+        { method: "POST" },
       );
       setBankUtrData(res);
       setMatchBanner(
-        `Matched ${res.processedCount} Bank UTR statement(s) — ${res.summary.shortSettledCount} short-settled (${formatInr(res.summary.totalShortfallInr)} gap).`
+        `Matched ${res.processedCount} Bank UTR statement(s) — ${res.summary.shortSettledCount} short-settled (${formatInr(res.summary.totalShortfallInr)} gap).`,
       );
     } catch (err) {
       setMatchBanner(
-        err instanceof Error ? err.message : "Failed to re-match Bank UTR statements."
+        err instanceof Error ? err.message : "Failed to re-match Bank UTR statements.",
       );
     } finally {
       setMatchingUtrs(false);
@@ -360,12 +371,10 @@ export default function ReconciliationPage() {
       });
       setBankUtrData(res);
       setMatchBanner(
-        `Parsed ${res.parsedCount} ${bankFormat} bank credit(s) — ${res.multiPoMatchedCount} multi-PO 1-to-Many batch match(es) linked.`
+        `Parsed ${res.parsedCount} ${bankFormat} bank credit(s) — ${res.multiPoMatchedCount} multi-PO 1-to-Many batch match(es) linked.`,
       );
     } catch (err) {
-      setMatchBanner(
-        err instanceof Error ? err.message : "Failed to parse bank statement."
-      );
+      setMatchBanner(err instanceof Error ? err.message : "Failed to parse bank statement.");
     } finally {
       setParsingStmt(false);
     }
@@ -380,9 +389,7 @@ export default function ReconciliationPage() {
       setMatchBanner(`Updated Credit Note reversal stage → ${stage}.`);
       await loadAll();
     } catch (err) {
-      setMatchBanner(
-        err instanceof Error ? err.message : "Could not update CN stage."
-      );
+      setMatchBanner(err instanceof Error ? err.message : "Could not update CN stage.");
     }
   }
 
@@ -418,13 +425,11 @@ export default function ReconciliationPage() {
       setProofVideoUrl("");
       if (json.item) setSelected(json.item);
       setMatchBanner(
-        "Warehouse proof attached — automatically bundled into Proof Pack ZIP & .EML."
+        "Warehouse proof attached — automatically bundled into Proof Pack ZIP & .EML.",
       );
       await loadAll();
     } catch (err) {
-      setMatchBanner(
-        err instanceof Error ? err.message : "Failed to attach warehouse proof."
-      );
+      setMatchBanner(err instanceof Error ? err.message : "Failed to attach warehouse proof.");
     } finally {
       setUploadingProof(false);
     }
@@ -434,7 +439,7 @@ export default function ReconciliationPage() {
     try {
       const res = await apiFetch<{ ok: true; item: ReconciliationRow }>(
         `/api/reconciliation/${claimId}/evidence-files/${attachmentId}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
       if (res.item) setSelected(res.item);
       await loadAll();
@@ -459,74 +464,68 @@ export default function ReconciliationPage() {
     URL.revokeObjectURL(url);
   }
 
-  async function updateStatus(
-    id: string,
-    status: ReconciliationRow["status"],
-    extra?: { recoveredAmountInr?: number; recoveryUtrNumber?: string }
-  ) {
-    const res = await apiFetch<{ ok: true; item: ReconciliationRow }>(
-      `/api/reconciliation/${id}/status`,
-      { method: "PATCH", body: JSON.stringify({ status, ...extra }) }
-    );
-    setSelected(res.item);
-    await loadAll();
-  }
-
-  async function handleDispatchClaim(
-    row: ReconciliationRow,
-    customEmail?: string
-  ) {
-    setDispatchingId(row.id);
+  const [posting, setPosting] = useState(false);
+  const [postingError, setPostingError] = useState("");
+  useEffect(() => {
+    setPostingError("");
+    setRecoveredAmtInput("");
+    setRecoveryUtrInput("");
+  }, [selected?.id]);
+  async function correctEntry(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selected || posting) return;
+    const form = e.currentTarget,
+      values = new FormData(form);
+    const reverses = String(values.get("target") || "");
+    const referenceNumber = String(values.get("reference") || "").trim();
+    const note = String(values.get("note") || "").trim();
+    const amount = String(values.get("amount") || "");
+    if (!reverses && !/^\d+(\.\d{1,2})?$/.test(amount)) {
+      setPostingError("Enter a positive adjustment in INR or select a posting to reverse.");
+      return;
+    }
+    setPosting(true);
+    setPostingError("");
     try {
-      const res = await apiFetch<{
-        ok: true;
-        item: ReconciliationRow;
-        claimTicketId: string;
-        kamEmail: string;
-        attachmentName: string;
-        emailDelivery: { driver: string };
-      }>(`/api/reconciliation/${row.id}/dispatch-claim`, {
+      const previous = JSON.stringify([selected.id, reverses, amount, referenceNumber, note]);
+      if (form.dataset.previous !== previous) {
+        form.dataset.key = crypto.randomUUID();
+        form.dataset.previous = previous;
+      }
+      await apiFetch("/api/reconciliation/" + selected.id + "/corrections", {
         method: "POST",
         body: JSON.stringify({
-          kamEmail:
-            customEmail?.trim() ||
-            row.kamEmail ||
-            data?.kamDirectory?.[row.platform] ||
-            "",
-          portalTicketId: portalTicketId.trim() || row.portalTicketId || undefined,
+          idempotencyKey: form.dataset.key,
+          referenceNumber,
+          note,
+          ...(reverses ? { reverses } : { amountPaisa: Math.round(Number(amount) * 100) }),
         }),
       });
-      if (selected?.id === row.id) setSelected(res.item);
-      setMatchBanner(
-        `Claim ${res.claimTicketId} + Proof ZIP dispatched to ${res.kamEmail} (${res.emailDelivery.driver}).`
-      );
+      form.reset();
+      delete form.dataset.previous;
       await loadAll();
+    } catch (err) {
+      setPostingError(err instanceof Error ? err.message : "Unable to post correction");
     } finally {
-      setDispatchingId(null);
+      setPosting(false);
     }
   }
 
-  async function handleRunNudges() {
-    setRunningNudges(true);
+  async function updateStatus(
+    id: string,
+    status: ReconciliationRow["status"],
+    extra?: { recoveredAmountInr?: number; recoveryUtrNumber?: string },
+  ) {
     try {
-      const res = await apiFetch<{
-        ok: true;
-        nudgedCount: number;
-        critical24hCount: number;
-        d3Count: number;
-        d7Count: number;
-      }>("/api/reconciliation/run-nudges", {
-        method: "POST",
-        body: JSON.stringify({ minDaysSinceSubmit: 3, includeUrgent24h: true }),
-      });
-      setMatchBanner(
-        res.nudgedCount > 0
-          ? `Dispatched ${res.nudgedCount} SLA reminders (${res.critical24hCount} <24h urgent, ${res.d3Count} D+3, ${res.d7Count} D+7 escalations).`
-          : "All open disputes are inside healthy SLA thresholds — 0 nudges required."
+      setPostingError("");
+      const res = await apiFetch<{ ok: true; item: ReconciliationRow }>(
+        `/api/reconciliation/${id}/status`,
+        { method: "PATCH", body: JSON.stringify({ status, ...extra }) },
       );
+      setSelected(res.item);
       await loadAll();
-    } finally {
-      setRunningNudges(false);
+    } catch (err) {
+      setPostingError(err instanceof Error ? err.message : "Status update failed");
     }
   }
 
@@ -539,39 +538,13 @@ export default function ReconciliationPage() {
         {
           method: "POST",
           body: JSON.stringify({ ids: selectedIds, status }),
-        }
+        },
       );
       setMatchBanner(`Updated ${res.updatedCount} selected claims to ${status}.`);
       setSelectedIds([]);
       await loadAll();
     } finally {
       setBulkBusy(false);
-    }
-  }
-
-  async function handleEscalate(id: string) {
-    if (!kamEmail.trim()) return;
-    setEscalating(true);
-    try {
-      const res = await apiFetch<{
-        ok: true;
-        item: ReconciliationRow;
-        claimTicketId?: string;
-        emailDelivery: { driver: string };
-      }>(`/api/reconciliation/${id}/escalate`, {
-        method: "POST",
-        body: JSON.stringify({
-          kamEmail: kamEmail.trim(),
-          portalTicketId: portalTicketId.trim() || undefined,
-        }),
-      });
-      setSelected(res.item);
-      setMatchBanner(
-        `Escalated ${res.item.poNumber}${res.claimTicketId ? ` [${res.claimTicketId}]` : ""} to ${kamEmail.trim()} (${res.emailDelivery.driver}).`
-      );
-      await loadAll();
-    } finally {
-      setEscalating(false);
     }
   }
 
@@ -582,11 +555,17 @@ export default function ReconciliationPage() {
       const res = await apiFetch<{
         ok: true;
         matchedExceptions: number;
+        missingGrns: { poNumber: string; platform: string }[];
+        review: number;
+        unchanged: number;
         outrightAnalyzed: number;
         sorAnalyzed: number;
       }>("/api/reconciliation/run", { method: "POST" });
       setMatchBanner(
-        `Cross-batch engine analyzed ${res.outrightAnalyzed} Outright POs & ${res.sorAnalyzed} SOR snapshots — ${res.matchedExceptions} exceptions matched.`
+        `Cross-batch engine analyzed ${res.outrightAnalyzed} Outright POs & ${res.sorAnalyzed} SOR snapshots — ${res.matchedExceptions} exceptions matched. ${res.unchanged} unchanged, ${res.review} need review. Missing GRNs (${res.missingGrns.length}) ${res.missingGrns
+          .slice(0, 5)
+          .map((x) => x.platform + " " + x.poNumber)
+          .join(", ")}`,
       );
       await loadAll();
     } finally {
@@ -604,7 +583,7 @@ export default function ReconciliationPage() {
         r.sku.toLowerCase().includes(q) ||
         r.internalSku.toLowerCase().includes(q) ||
         r.issueType.toLowerCase().includes(q) ||
-        (r.claimTicketId ?? "").toLowerCase().includes(q)
+        (r.claimTicketId ?? "").toLowerCase().includes(q),
     );
   }, [data, search]);
 
@@ -612,7 +591,7 @@ export default function ReconciliationPage() {
     CLAIMS: {
       title: "Disputes & claims",
       subtitle:
-        "Dual-Track Outright & SOR 3-Way Match · 1-Click KAM Claims Dispatch · Section 52 TCS",
+        "Dual-Track Outright & SOR 3-Way Match · Claim approval and recovery · Section 52 TCS",
     },
     BANK_UTR: {
       title: "Bank UTR & Statement Match",
@@ -637,17 +616,27 @@ export default function ReconciliationPage() {
   const funnelStages = [
     { label: "Open Leakage", amount: data.funnel?.openInr ?? 0, color: "bg-[#E11D48]" },
     { label: "Dispute Ready", amount: data.funnel?.disputeReadyInr ?? 0, color: "bg-[#047857]" },
-    { label: "Claim Submitted", amount: data.funnel?.disputeSubmittedInr ?? 0, color: "bg-[#059669]" },
-    { label: "Claims Suspense", amount: data.funnel?.claimsSuspenseInr ?? 0, color: "bg-amber-500" },
     {
-      label: "Recovered Cash",
-      amount: (data.funnel?.recoveredInr ?? 0) + (data.funnel?.partialRecoveredInr ?? 0),
+      label: "Claim Submitted",
+      amount: data.funnel?.disputeSubmittedInr ?? 0,
+      color: "bg-[#059669]",
+    },
+    {
+      label: "Claims Suspense",
+      amount: data.funnel?.claimsSuspenseInr ?? 0,
+      color: "bg-amber-500",
+    },
+    { label: "Partial balance", amount: data.funnel?.partialOpenInr ?? 0, color: "bg-sky-500" },
+    { label: "Written off", amount: data.recoveryStats?.writeOffInr ?? 0, color: "bg-slate-500" },
+    {
+      label: "Recovered",
+      amount: data.recoveryStats?.totalRecoveredInr ?? 0,
       color: "bg-[#047857]",
     },
   ];
   const funnelTotal = Math.max(
     1,
-    funnelStages.reduce((s, f) => s + f.amount, 0)
+    funnelStages.reduce((s, f) => s + f.amount, 0),
   );
 
   return (
@@ -656,6 +645,7 @@ export default function ReconciliationPage() {
       subtitle={pageMeta.subtitle}
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/claims" className="btn-ghost rounded-xl px-4 py-2 text-xs text-emerald-800">Claims desk</Link><Link href="/reconciliation/investigate" className="btn-ghost rounded-xl px-4 py-2 text-xs text-emerald-800">Investigate &amp; agreements</Link>
           {activeView === "BANK_UTR" && (
             <button
               type="button"
@@ -669,20 +659,14 @@ export default function ReconciliationPage() {
           )}
           <button
             type="button"
-            disabled={runningNudges}
-            onClick={handleRunNudges}
-            className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs disabled:opacity-50"
-          >
-            <BellRing size={13} className="text-[#E11D48]" />
-            {runningNudges ? "Nudging..." : "Run SLA Nudges"}
-          </button>
-          <button
-            type="button"
             disabled={runningMatch}
             onClick={runCrossBatchMatch}
             className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs disabled:opacity-50"
           >
-            <RefreshCw size={13} className={runningMatch ? "animate-spin text-[#047857]" : "text-[#047857]"} />
+            <RefreshCw
+              size={13}
+              className={runningMatch ? "animate-spin text-[#047857]" : "text-[#047857]"}
+            />
             {runningMatch ? "Matching..." : "Run 3-Way Match"}
           </button>
           <button
@@ -690,7 +674,7 @@ export default function ReconciliationPage() {
             onClick={() =>
               downloadCsv(
                 "/api/reconciliation/export/tally-xml",
-                `PulseShelf_TallyPrime_${me.activeOrganization.slug}.xml`
+                `PulseShelf_TallyPrime_${me.activeOrganization.slug}.xml`,
               )
             }
             className="btn-ghost hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:inline-flex"
@@ -702,7 +686,7 @@ export default function ReconciliationPage() {
             onClick={() =>
               downloadCsv(
                 "/api/reconciliation/export/recovery-xml",
-                `PulseShelf_Recovery_Reversal_${me.activeOrganization.slug}.xml`
+                `PulseShelf_Recovery_Reversal_${me.activeOrganization.slug}.xml`,
               )
             }
             className="btn-ghost hidden items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs text-[#047857] xl:inline-flex"
@@ -714,7 +698,7 @@ export default function ReconciliationPage() {
             onClick={() =>
               downloadCsv(
                 "/api/reconciliation/export/tally",
-                `PulseShelf_Tally_Sec52_${me.activeOrganization.slug}.csv`
+                `PulseShelf_Tally_Sec52_${me.activeOrganization.slug}.csv`,
               )
             }
             className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
@@ -729,7 +713,10 @@ export default function ReconciliationPage() {
           <span className="flex items-center gap-2">
             <CheckCircle2 size={15} /> {matchBanner}
           </span>
-          <button onClick={() => setMatchBanner("")} className="text-slate-400 hover:text-slate-700">
+          <button
+            onClick={() => setMatchBanner("")}
+            className="text-slate-400 hover:text-slate-700"
+          >
             <X size={14} />
           </button>
         </div>
@@ -737,406 +724,413 @@ export default function ReconciliationPage() {
 
       {activeView === "CLAIMS" ? (
         <>
-      {/* Pantone KPI Strip */}
-      <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="card-gradient-border relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#047857] to-[#10B981]" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Total Recoverable
-            </p>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-[#047857]">
-              <ShieldCheck size={16} />
-            </span>
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold text-[#047857] tabular-nums sm:text-[26px]">
-            {formatInr(data.summary.totalRecoverableInr)}
-          </p>
-          <div className="mt-3 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500">{data.summary.openCount} active claims</span>
-            <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-[#E11D48]">
-              {data.summary.urgentCount} urgent &lt;24h
-            </span>
-          </div>
-        </div>
+          {/* Pantone KPI Strip */}
+          <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="card-gradient-border relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#047857] to-[#10B981]" />
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Total Recoverable
+                </p>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-[#047857]">
+                  <ShieldCheck size={16} />
+                </span>
+              </div>
+              <p className="font-display mt-3 text-2xl font-bold text-[#047857] tabular-nums sm:text-[26px]">
+                {formatInr(data.summary.totalRecoverableInr)}
+              </p>
+              <div className="mt-3 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500">{data.summary.openCount} active claims</span>
+                <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-[#E11D48]">
+                  {data.summary.urgentCount} urgent &lt;24h
+                </span>
+              </div>
+            </div>
 
-        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Outright PO Leakage
-            </p>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#047857]">
-              <AlertTriangle size={16} />
-            </span>
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold text-[#0B0F14] tabular-nums sm:text-[26px]">
-            {formatInr(data.summary.outrightLeakageInr)}
-          </p>
-          <p className="mt-3 text-[11px] text-slate-500">
-            Double RTVs, GRN short-receipt &amp; partial POs
-          </p>
-        </div>
-
-        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              SOR Shrinkage / Unpaid
-            </p>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#059669]">
-              <TrendingUp size={16} />
-            </span>
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold text-[#047857] tabular-nums sm:text-[26px]">
-            {formatInr(data.summary.sorLeakageInr)}
-          </p>
-          <p className="mt-3 text-[11px] text-slate-500">
-            Unaccounted dark-store closing stock variances
-          </p>
-        </div>
-
-        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-amber-500" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Claims Suspense &amp; SLA
-            </p>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <Clock size={16} />
-            </span>
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold text-amber-700 tabular-nums sm:text-[26px]">
-            {formatInr(data.summary.suspenseInr)}
-          </p>
-          <div className="mt-3 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500">
-              D+3: {data.slaAlerts?.staleD3Count ?? 0} · D+7: {data.slaAlerts?.staleD7Count ?? 0}
-            </span>
-            <span className="font-bold text-[#047857]">
-              {data.recoveryStats?.recoveryRatePct ?? 0}% win rate
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Recovery Funnel Pipeline & Dispute Reason Mix */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="card-corp rounded-2xl p-5 lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[#0B0F14]">
-                Recovery Cash Funnel (Open → Disputed → Settled)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Real-time stage progression across PO disputes, KAM tickets &amp; UTR settlements
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Outright PO Leakage
+                </p>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#047857]">
+                  <AlertTriangle size={16} />
+                </span>
+              </div>
+              <p className="font-display mt-3 text-2xl font-bold text-[#0B0F14] tabular-nums sm:text-[26px]">
+                {formatInr(data.summary.outrightLeakageInr)}
+              </p>
+              <p className="mt-3 text-[11px] text-slate-500">
+                Double RTVs, GRN short-receipt &amp; partial POs
               </p>
             </div>
-            <span className="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-[#047857]">
-              Recovered: {formatInr(data.recoveryStats?.totalRecoveredInr ?? 0)}
-            </span>
-          </div>
 
-          <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
-            {funnelStages
-              .filter((s) => s.amount > 0)
-              .map((stage) => (
-                <div
-                  key={stage.label}
-                  style={{ width: `${Math.max(4, (stage.amount / funnelTotal) * 100)}%` }}
-                  title={`${stage.label}: ${formatInr(stage.amount)}`}
-                  className={`${stage.color} h-full transition-all`}
-                />
-              ))}
-          </div>
-
-          <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-            {funnelStages.map((s) => (
-              <div
-                key={s.label}
-                className="rounded-xl border border-slate-100 bg-slate-50/75 px-3 py-2"
-              >
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-slate-500">
-                  <span className={`h-2 w-2 rounded-full ${s.color}`} />
-                  {s.label}
-                </div>
-                <p className="mt-1 font-mono text-xs font-bold text-[#0B0F14]">
-                  {formatInr(s.amount)}
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  SOR Shrinkage / Unpaid
                 </p>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#059669]">
+                  <TrendingUp size={16} />
+                </span>
               </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Aging & Reason Card */}
-        <div className="card-corp rounded-2xl p-5">
-          <h2 className="text-sm font-bold text-[#0B0F14]">Leakage by Dispute Reason</h2>
-          <p className="text-xs text-slate-500">Active claim exposure &amp; recovery</p>
-          <div className="mt-3 space-y-2 text-xs">
-            {(data.byReason ?? [])
-              .filter((r) => r.count > 0)
-              .map((r) => (
-                <div
-                  key={r.reason}
-                  className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2"
-                >
-                  <div>
-                    <span className="font-mono text-[11px] font-bold text-[#0B0F14]">
-                      {r.reason}
-                    </span>
-                    <span className="ml-2 text-[10px] text-slate-400">{r.count} cases</span>
-                  </div>
-                  <span className="font-mono font-bold text-[#E11D48]">
-                    {formatInr(r.openInr)}
-                  </span>
-                </div>
-              ))}
-            {(!data.byReason || data.byReason.every((r) => r.count === 0)) && (
-              <p className="py-4 text-center text-xs text-slate-400">
-                No active leakage categories yet.
+              <p className="font-display mt-3 text-2xl font-bold text-[#047857] tabular-nums sm:text-[26px]">
+                {formatInr(data.summary.sorLeakageInr)}
               </p>
-            )}
-          </div>
-        </div>
-      </div>
+              <p className="mt-3 text-[11px] text-slate-500">
+                Unaccounted dark-store closing stock variances
+              </p>
+            </div>
 
-      {/* Accounting Voucher Strip */}
-      {voucherSummary && (
-        <div className="card-corp flex flex-wrap items-center justify-between gap-4 rounded-2xl border-emerald-200/80 bg-gradient-to-r from-white via-emerald-50/40 to-teal-50/40 px-5 py-3.5 text-xs">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#047857]">
-              {voucherSummary.balanced ? "Dr === Cr BALANCED" : "UNBALANCED"}
-            </span>
-            <span className="text-slate-600">
-              Slabs:{" "}
-              <strong className="text-[#0B0F14]">
-                {voucherSummary.slabBreakdown
-                  .map((s) => `${s.gstSlab}% (${formatInr(s.taxableInr)})`)
-                  .join(" · ") || "—"}
-              </strong>
-            </span>
-            <span className="text-slate-600">
-              CGST+SGST: {formatInr(voucherSummary.totals.outputCgstInr + voucherSummary.totals.outputSgstInr)} · IGST:{" "}
-              {formatInr(voucherSummary.totals.outputIgstInr)}
-            </span>
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-amber-500" />
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Claims Suspense &amp; SLA
+                </p>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                  <Clock size={16} />
+                </span>
+              </div>
+              <p className="font-display mt-3 text-2xl font-bold text-amber-700 tabular-nums sm:text-[26px]">
+                {formatInr(data.summary.suspenseInr)}
+              </p>
+              <div className="mt-3 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500">
+                  D+3: {data.slaAlerts?.staleD3Count ?? 0} · D+7:{" "}
+                  {data.slaAlerts?.staleD7Count ?? 0}
+                </span>
+                <span className="font-bold text-[#047857]">
+                  {data.recoveryStats?.recoveryRatePct ?? 0}% win rate
+                </span>
+              </div>
+            </div>
           </div>
-          <div className="font-mono text-[11px] font-medium text-slate-700">
-            Sec 52 TCS: <span className="font-semibold text-[#047857]">{formatInr(voucherSummary.totals.sec52TcsInr)}</span> · 194-O TDS:{" "}
-            <span className="font-semibold text-[#047857]">{formatInr(voucherSummary.totals.tds194OInr)}</span>
+
+          {/* Recovery Funnel Pipeline & Dispute Reason Mix */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="card-corp rounded-2xl p-5 lg:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-[#0B0F14]">
+                    Recovery Breakdown (Open → Disputed → Settled)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Real-time stage progression across PO disputes, KAM tickets &amp; UTR
+                    settlements
+                  </p>
+                </div>
+                <span className="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-bold text-[#047857]">
+                  Recovered: {formatInr(data.recoveryStats?.totalRecoveredInr ?? 0)}
+                </span>
+              </div>
+
+              <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                {funnelStages
+                  .filter((s) => s.amount > 0)
+                  .map((stage) => (
+                    <div
+                      key={stage.label}
+                      style={{ width: `${Math.max(4, (stage.amount / funnelTotal) * 100)}%` }}
+                      title={`${stage.label}: ${formatInr(stage.amount)}`}
+                      className={`${stage.color} h-full transition-all`}
+                    />
+                  ))}
+              </div>
+
+              <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                {funnelStages.map((s) => (
+                  <div
+                    key={s.label}
+                    className="rounded-xl border border-slate-100 bg-slate-50/75 px-3 py-2"
+                  >
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-slate-500">
+                      <span className={`h-2 w-2 rounded-full ${s.color}`} />
+                      {s.label}
+                    </div>
+                    <p className="mt-1 font-mono text-xs font-bold text-[#0B0F14]">
+                      {formatInr(s.amount)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Aging & Reason Card */}
+            <div className="card-corp rounded-2xl p-5">
+              <h2 className="text-sm font-bold text-[#0B0F14]">Leakage by Dispute Reason</h2>
+              <p className="text-xs text-slate-500">Active claim exposure &amp; recovery</p>
+              <div className="mt-3 space-y-2 text-xs">
+                {(data.byReason ?? [])
+                  .filter((r) => r.count > 0)
+                  .map((r) => (
+                    <div
+                      key={r.reason}
+                      className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2"
+                    >
+                      <div>
+                        <span className="font-mono text-[11px] font-bold text-[#0B0F14]">
+                          {r.reason}
+                        </span>
+                        <span className="ml-2 text-[10px] text-slate-400">{r.count} cases</span>
+                      </div>
+                      <span className="font-mono font-bold text-[#E11D48]">
+                        {formatInr(r.openInr)}
+                      </span>
+                    </div>
+                  ))}
+                {(!data.byReason || data.byReason.every((r) => r.count === 0)) && (
+                  <p className="py-4 text-center text-xs text-slate-400">
+                    No active leakage categories yet.
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
 
-      {/* Filter + Bulk Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              ["ALL", "All Exceptions"],
-              ["OUTRIGHT", "Outright PO Track"],
-              ["SOR", "SOR Inventory Track"],
-            ] as const
-          ).map(([val, label]) => (
-            <button
-              key={val}
-              type="button"
-              onClick={() => setModelTab(val)}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                modelTab === val
-                  ? "bg-gradient-to-r from-[#0B0F14] via-[#047857] to-[#059669] text-white shadow-sm"
-                  : "border border-slate-200 bg-white text-slate-600 hover:border-[#059669]/40 hover:text-[#0B0F14]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {selectedIds.length > 0 && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs">
-              <span className="font-bold text-[#0B0F14]">{selectedIds.length} selected</span>
-              <button
-                disabled={bulkBusy}
-                onClick={() => handleBulkStatus("DISPUTE_SUBMITTED")}
-                className="rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-semibold text-white"
-              >
-                Mark Submitted
-              </button>
-              <button
-                disabled={bulkBusy}
-                onClick={() => handleBulkStatus("RECOVERED")}
-                className="rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-semibold text-white"
-              >
-                Mark Recovered
-              </button>
+          {/* Accounting Voucher Strip */}
+          {voucherSummary && (
+            <div className="card-corp flex flex-wrap items-center justify-between gap-4 rounded-2xl border-emerald-200/80 bg-gradient-to-r from-white via-emerald-50/40 to-teal-50/40 px-5 py-3.5 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#047857]">
+                  {voucherSummary.balanced ? "Dr === Cr BALANCED" : "UNBALANCED"}
+                </span>
+                <span className="text-slate-600">
+                  Slabs:{" "}
+                  <strong className="text-[#0B0F14]">
+                    {voucherSummary.slabBreakdown
+                      .map((s) => `${s.gstSlab}% (${formatInr(s.taxableInr)})`)
+                      .join(" · ") || "—"}
+                  </strong>
+                </span>
+                <span className="text-slate-600">
+                  CGST+SGST:{" "}
+                  {formatInr(
+                    voucherSummary.totals.outputCgstInr + voucherSummary.totals.outputSgstInr,
+                  )}{" "}
+                  · IGST: {formatInr(voucherSummary.totals.outputIgstInr)}
+                </span>
+              </div>
+              <div className="font-mono text-[11px] font-medium text-slate-700">
+                Sec 52 TCS:{" "}
+                <span className="font-semibold text-[#047857]">
+                  {formatInr(voucherSummary.totals.sec52TcsInr)}
+                </span>{" "}
+                · 194-O TDS:{" "}
+                <span className="font-semibold text-[#047857]">
+                  {formatInr(voucherSummary.totals.tds194OInr)}
+                </span>
+              </div>
             </div>
           )}
 
-          <div className="relative w-64">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search PO, SKU, CLM ticket..."
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-8 text-xs text-[#0B0F14] outline-none focus:border-[#059669]"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="card-corp overflow-hidden rounded-2xl">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="w-8 px-4 py-3.5">
-                  <input
-                    type="checkbox"
-                    checked={
-                      filteredItems.length > 0 &&
-                      selectedIds.length === filteredItems.length
-                    }
-                    onChange={(e) =>
-                      setSelectedIds(
-                        e.target.checked ? filteredItems.map((r) => r.id) : []
-                      )
-                    }
-                  />
-                </th>
-                <th className="px-3 py-3.5">PO / Ticket</th>
-                <th className="px-3 py-3.5">Channel &amp; Track</th>
-                <th className="px-3 py-3.5">Variance &amp; SKU</th>
-                <th className="px-3 py-3.5">Status &amp; SLA</th>
-                <th className="px-3 py-3.5 text-right">Claim</th>
-                <th className="px-4 py-3.5 text-right">Dispatch &amp; Proof</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredItems.map((row) => (
-                <tr
-                  key={row.id}
-                  onClick={() => setSelected(row)}
-                  className="cursor-pointer transition hover:bg-emerald-50/35"
+          {/* Filter + Bulk Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  ["ALL", "All Exceptions"],
+                  ["OUTRIGHT", "Outright PO Track"],
+                  ["SOR", "SOR Inventory Track"],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setModelTab(val)}
+                  className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                    modelTab === val
+                      ? "bg-gradient-to-r from-[#0B0F14] via-[#047857] to-[#059669] text-white shadow-sm"
+                      : "border border-slate-200 bg-white text-slate-600 hover:border-[#059669]/40 hover:text-[#0B0F14]"
+                  }`}
                 >
-                  <td
-                    className="px-4 py-4"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.includes(row.id)}
-                      onChange={(e) =>
-                        setSelectedIds((prev) =>
-                          e.target.checked
-                            ? [...prev, row.id]
-                            : prev.filter((x) => x !== row.id)
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-4">
-                    <p className="font-mono font-bold text-[#0B0F14]">{row.poNumber}</p>
-                    {row.claimTicketId ? (
-                      <p className="font-mono text-[10px] font-bold text-[#059669]">
-                        {row.claimTicketId}
-                      </p>
-                    ) : row.debitNoteNumber ? (
-                      <p className="font-mono text-[10px] font-medium text-amber-700">
-                        {row.debitNoteNumber}
-                      </p>
-                    ) : null}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-4">
-                    <span className="mr-1.5 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-[#0B0F14]">
-                      {row.platform}
-                    </span>
-                    <span
-                      className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                        row.model === "SOR"
-                          ? "bg-emerald-50 text-[#059669]"
-                          : "bg-teal-50 text-[#047857]"
-                      }`}
-                    >
-                      {row.model}
-                    </span>
-                  </td>
-                  <td className="px-3 py-4">
-                    <p className="font-semibold text-[#0B0F14]">{row.issueType}</p>
-                    <p className="text-[11px] text-slate-500">{row.sku}</p>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-4">
-                    <div className="flex flex-col items-start gap-1">
-                      <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusPill(row.status)}`}
-                      >
-                        {row.status.replaceAll("_", " ")}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
-                          row.deadlineHours <= 24 ? "text-[#E11D48]" : "text-amber-700"
-                        }`}
-                      >
-                        <Clock size={10} /> {row.deadlineHours}h left
-                        {(row.nudgeCount ?? 0) > 0 ? ` · ${row.nudgeCount} nudges` : ""}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-4 text-right font-mono font-bold text-[#0B0F14]">
-                    {formatInr(row.amountInr)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-4 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={dispatchingId === row.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDispatchClaim(row);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#0B0F14] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#047857] disabled:opacity-50"
-                        title="Send 1-click claim email with attached Proof ZIP to platform KAM desk"
-                      >
-                        <Send size={11} />
-                        {dispatchingId === row.id ? "Sending..." : "Dispatch Claim"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          downloadCsv(
-                            `/api/reconciliation/${row.id}/evidence-zip`,
-                            `PulseShelf_ProofPack_${row.poNumber}.zip`
-                          );
-                        }}
-                        className="btn-ghost inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] text-[#047857]"
-                      >
-                        <FileCheck2 size={12} /> ZIP
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          downloadCsv(
-                            `/api/reconciliation/${row.id}/claim-eml`,
-                            `PulseShelf_Claim_${row.poNumber}.eml`
-                          );
-                        }}
-                        className="btn-ghost rounded-lg px-2 py-1.5 text-[11px] text-slate-700"
-                        title="Download ready-to-send .EML claim email with Proof ZIP attached"
-                      >
-                        .EML
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                  {label}
+                </button>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value)}
+                aria-label="Marketplace"
+                className="rounded-lg border bg-white p-2 text-xs"
+              >
+                <option value="ALL">All marketplaces</option>
+                {["Blinkit", "Zepto", "Instamart", "Minutes","BigBasket"].map((p) => (
+                  <option key={p} value={p}>
+                    {p === "Minutes" ? "Flipkart Minutes" : p}
+                  </option>
+                ))}
+              </select>
+              {selectedIds.length > 0 && (
+                <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs">
+                  <span className="font-bold text-[#0B0F14]">{selectedIds.length} selected</span>
+                  <button
+                    disabled={bulkBusy}
+                    onClick={() => handleBulkStatus("DISPUTE_SUBMITTED")}
+                    className="rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-semibold text-white"
+                  >
+                    Mark Submitted
+                  </button>
+                  <button
+                    disabled={bulkBusy}
+                    onClick={() => handleBulkStatus("RECOVERED")}
+                    className="rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-semibold text-white"
+                  >
+                    Mark Recovered
+                  </button>
+                </div>
+              )}
+
+              <div className="relative w-64">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search PO, SKU, CLM ticket..."
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-8 text-xs text-[#0B0F14] outline-none focus:border-[#059669]"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Table */}
+          <div className="card-corp overflow-hidden rounded-2xl">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[860px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="w-8 px-4 py-3.5">
+                      <input
+                        type="checkbox"
+                        checked={
+                          filteredItems.length > 0 && selectedIds.length === filteredItems.length
+                        }
+                        onChange={(e) =>
+                          setSelectedIds(e.target.checked ? filteredItems.map((r) => r.id) : [])
+                        }
+                      />
+                    </th>
+                    <th className="px-3 py-3.5">PO / Ticket</th>
+                    <th className="px-3 py-3.5">Channel &amp; Track</th>
+                    <th className="px-3 py-3.5">Variance &amp; SKU</th>
+                    <th className="px-3 py-3.5">Status &amp; SLA</th>
+                    <th className="px-3 py-3.5 text-right">Outstanding</th>
+                    <th className="px-4 py-3.5 text-right">Dispatch &amp; Proof</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredItems.map((row) => (
+                    <tr
+                      key={row.id}
+                      onClick={() => setSelected(row)}
+                      className="cursor-pointer transition hover:bg-emerald-50/35"
+                    >
+                      <td className="px-4 py-4" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(row.id)}
+                          onChange={(e) =>
+                            setSelectedIds((prev) =>
+                              e.target.checked
+                                ? [...prev, row.id]
+                                : prev.filter((x) => x !== row.id),
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-4">
+                        <p className="font-mono font-bold text-[#0B0F14]">{row.poNumber}</p>
+                        {row.claimTicketId ? (
+                          <p className="font-mono text-[10px] font-bold text-[#059669]">
+                            {row.claimTicketId}
+                          </p>
+                        ) : row.debitNoteNumber ? (
+                          <p className="font-mono text-[10px] font-medium text-amber-700">
+                            {row.debitNoteNumber}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-4">
+                        <span className="mr-1.5 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-[#0B0F14]">
+                          {row.platform}
+                        </span>
+                        <span
+                          className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                            row.model === "SOR"
+                              ? "bg-emerald-50 text-[#059669]"
+                              : "bg-teal-50 text-[#047857]"
+                          }`}
+                        >
+                          {row.model}
+                        </span>
+                      </td>
+                      <td className="px-3 py-4">
+                        <p className="font-semibold text-[#0B0F14]">{row.issueType}</p>
+                        <p className="text-[11px] text-slate-500">{row.sku}</p>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-4">
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusPill(row.status)}`}
+                          >
+                            {row.status.replaceAll("_", " ")}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
+                              row.deadlineHours <= 24 ? "text-[#E11D48]" : "text-amber-700"
+                            }`}
+                          >
+                            <Clock size={10} />{" "}
+                            {row.deadlineHours ? row.deadlineHours + "h left" : "Expired"}
+                            {(row.nudgeCount ?? 0) > 0 ? ` · ${row.nudgeCount} nudges` : ""}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-4 text-right font-mono font-bold text-[#0B0F14]">
+                        {formatInr(row.outstandingInr ?? row.amountInr)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+<Link className="btn-primary rounded-lg px-3 py-2 text-xs" href={"/claims?case="+encodeURIComponent(row.id)} onClick={e=>e.stopPropagation()}>Claims desk</Link>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              downloadCsv(
+                                `/api/reconciliation/${row.id}/evidence-zip`,
+                                `PulseShelf_ProofPack_${row.poNumber}.zip`,
+                              );
+                            }}
+                            className="btn-ghost inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] text-[#047857]"
+                          >
+                            <FileCheck2 size={12} /> ZIP
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              downloadCsv(
+                                `/api/reconciliation/${row.id}/claim-eml`,
+                                `PulseShelf_Claim_${row.poNumber}.eml`,
+                              );
+                            }}
+                            className="btn-ghost rounded-lg px-2 py-1.5 text-[11px] text-slate-700"
+                            title="Download ready-to-send .EML claim email with Proof ZIP attached"
+                          >
+                            .EML
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </>
       ) : activeView === "BANK_UTR" ? (
         <div className="space-y-6">
@@ -1148,7 +1142,8 @@ export default function ReconciliationPage() {
                   Multi-PO Bank Statement Parser (1-to-Many NEFT / RTGS Match)
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Paste HDFC, ICICI, Axis, or Kotak statement lines (Date, Narration, UTR, Credit Amount) to auto-tie 1 bank credit against multiple POs.
+                  Paste HDFC, ICICI, Axis, or Kotak statement lines (Date, Narration, UTR, Credit
+                  Amount) to auto-tie 1 bank credit against multiple POs.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1268,7 +1263,8 @@ export default function ReconciliationPage() {
                   {(!bankUtrData || bankUtrData.settlements.length === 0) && (
                     <tr>
                       <td colSpan={8} className="px-6 py-10 text-center text-slate-500">
-                        No Bank UTR statements ingested yet. Upload a <span className="font-semibold text-[#0B0F14]">BANK_UTR</span> CSV via{" "}
+                        No Bank UTR statements ingested yet. Upload a{" "}
+                        <span className="font-semibold text-[#0B0F14]">BANK_UTR</span> CSV via{" "}
                         <Link href="/imports" className="font-semibold text-[#059669] underline">
                           Imports &amp; R2 Vault
                         </Link>{" "}
@@ -1286,9 +1282,7 @@ export default function ReconciliationPage() {
                           {utr.platform}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-slate-600">
-                        {utr.settlementDate}
-                      </td>
+                      <td className="px-4 py-3.5 font-mono text-slate-600">{utr.settlementDate}</td>
                       <td className="px-4 py-3.5">
                         {utr.matchedPoNumbers.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
@@ -1431,7 +1425,7 @@ export default function ReconciliationPage() {
                   </div>
                   <h3 className="font-display mt-1 text-lg font-bold text-[#0B0F14]">
                     {selected.issueType}
-                  </h3>
+                  </h3><Link className="text-xs font-semibold text-emerald-800 underline" href={"/reconciliation/investigate?case="+encodeURIComponent(selected.id)}>Investigate source documents</Link>
                 </div>
                 <button onClick={() => setSelected(null)}>
                   <X size={18} className="text-slate-400 hover:text-slate-700" />
@@ -1453,7 +1447,9 @@ export default function ReconciliationPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Claim Amount</span>
-                  <span className="font-mono font-bold text-[#047857]">{formatInr(selected.amountInr)}</span>
+                  <span className="font-mono font-bold text-[#047857]">
+                    {formatInr(selected.amountInr)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Default KAM Desk</span>
@@ -1463,13 +1459,102 @@ export default function ReconciliationPage() {
                 </div>
               </div>
 
+              <section
+                className="space-y-2 rounded-xl border border-emerald-200 bg-white p-4 text-xs"
+                key={selected.id}
+              >
+                <div className="flex justify-between font-semibold">
+                  <span>Outstanding</span>
+                  <span>{formatInr(selected.outstandingInr ?? selected.amountInr)}</span>
+                </div>
+                {selected.financials && (
+                  <>
+                    <p>
+                      Recovered {formatInr(selected.financials.recoveredPaisa / 100)} · Written off{" "}
+                      {formatInr(selected.financials.writtenOffPaisa / 100)}
+                    </p>
+                    <p className="text-slate-500">{selected.financials.explanation}</p>
+                  </>
+                )}
+                {selected.reviewReason && <p className="text-amber-800">{selected.reviewReason}</p>}
+                <details>
+                  <summary className="cursor-pointer font-medium">
+                    Case history and postings
+                  </summary>
+                  <p className="my-2 break-all">
+                    Sources {(selected.sourceBatches ?? [selected.batchId]).join(", ")}
+                  </p>
+                  {selected.history?.map((h) => (
+                    <p className="py-1" key={h.revision}>
+                      v{h.revision} · {new Date(h.at).toLocaleString("en-IN")} · {h.actor} ·{" "}
+                      {h.reason} · {formatInr(h.outstandingPaisa / 100)} open
+                    </p>
+                  ))}
+                  {selected.allocationLedger?.map((a) => (
+                    <p className="py-1 font-mono" key={a.id}>
+                      {a.entryType} · {a.referenceNumber} · {formatInr(a.amountPaisa / 100)}
+                    </p>
+                  ))}
+                  {me?.rbac?.canExportTally && (
+                    <form onSubmit={correctEntry} className="mt-3 grid gap-2">
+                      <select
+                        name="target"
+                        className="w-full rounded border p-2"
+                        aria-label="Correction type"
+                      >
+                        <option value="">Add a recovery adjustment</option>
+                        {selected.allocationLedger
+                          ?.filter(
+                            (a) =>
+                              !a.reverses &&
+                              !selected.allocationLedger?.some((b) => b.reverses === a.id),
+                          )
+                          .map((a) => (
+                            <option key={a.id} value={a.id}>
+                              Reverse {a.referenceNumber} · {formatInr(a.amountPaisa / 100)}
+                            </option>
+                          ))}
+                      </select>
+                      <input
+                        className="rounded border p-2"
+                        name="amount"
+                        placeholder="Adjustment INR (leave blank for reversal)"
+                        inputMode="decimal"
+                      />
+                      <input
+                        className="rounded border p-2"
+                        name="reference"
+                        required
+                        minLength={2}
+                        placeholder="Correction reference"
+                      />
+                      <input
+                        className="rounded border p-2"
+                        name="note"
+                        required
+                        minLength={3}
+                        placeholder="Reason for correction"
+                      />
+                      <button className="rounded bg-emerald-800 p-2 text-white" disabled={posting}>
+                        Post correction
+                      </button>
+                    </form>
+                  )}
+                </details>
+                {postingError && (
+                  <p role="alert" className="text-rose-700">
+                    {postingError}
+                  </p>
+                )}
+              </section>
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
                     ["DISPUTE_SUBMITTED", "Dispute Submitted"],
                     ["CLAIMS_SUSPENSE", "Claims Suspense"],
-                    ["RECOVERED", "Full Recovered"],
+                    ["RECOVERED", "Mark fully recovered"],
                     ["DISPUTE_READY", "Dispute Ready"],
+                    ["AUTO_WRITTEN_OFF", "Write off remainder"],
                   ] as const
                 ).map(([st, label]) => (
                   <button
@@ -1477,9 +1562,6 @@ export default function ReconciliationPage() {
                     onClick={() =>
                       updateStatus(selected.id, st, {
                         ...(recoveryUtrInput ? { recoveryUtrNumber: recoveryUtrInput } : {}),
-                        ...(st === "RECOVERED" && recoveredAmtInput
-                          ? { recoveredAmountInr: Number(recoveredAmtInput) }
-                          : {}),
                       })
                     }
                     className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
@@ -1513,9 +1595,7 @@ export default function ReconciliationPage() {
                         className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-[#0B0F14]">
-                            {att.label}
-                          </p>
+                          <p className="truncate font-semibold text-[#0B0F14]">{att.label}</p>
                           <p className="truncate font-mono text-[10px] text-slate-500">
                             {att.kind}
                             {att.sha256 ? ` · sha256:${att.sha256.slice(0, 10)}` : ""}
@@ -1594,47 +1674,10 @@ export default function ReconciliationPage() {
                 )}
               </div>
 
-              {/* 1-Click Automated Claim Dispatch */}
-              <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 text-xs">
-                <p className="font-bold text-[#0B0F14]">1-Click Claim + Proof ZIP Dispatch</p>
-                <input
-                  type="email"
-                  placeholder={data.kamDirectory?.[selected.platform] ?? "kam@platform.com"}
-                  value={kamEmail}
-                  onChange={(e) => setKamEmail(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[#0B0F14] outline-none focus:border-[#059669]"
-                />
-                <div className="flex gap-2">
-                  <input
-                    placeholder="Portal Ticket # (optional)"
-                    value={portalTicketId}
-                    onChange={(e) => setPortalTicketId(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[#0B0F14] outline-none focus:border-[#059669]"
-                  />
-                  <button
-                    type="button"
-                    disabled={dispatchingId === selected.id}
-                    onClick={() => handleDispatchClaim(selected, kamEmail)}
-                    className="btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] disabled:opacity-40"
-                  >
-                    <Mail size={12} /> {dispatchingId === selected.id ? "Sending..." : "Send + ZIP"}
-                  </button>
-                </div>
-                {kamEmail.trim() && (
-                  <button
-                    type="button"
-                    disabled={escalating}
-                    onClick={() => handleEscalate(selected.id)}
-                    className="btn-ghost w-full rounded-lg py-1.5 text-[11px] text-[#047857]"
-                  >
-                    {escalating ? "Sending..." : "Send Text-Only Escalation Note"}
-                  </button>
-                )}
-              </div>
-
+<Link href={"/claims?case="+encodeURIComponent(selected.id)} className="btn-primary inline-flex rounded-lg p-3 text-xs">Manage evidence approval, submission and verified recovery</Link>
               {/* Partial Recovery / UTR Closure */}
               <div className="space-y-2 rounded-xl border border-slate-200 bg-[#F7F8FA] p-3.5 text-xs">
-                <p className="font-semibold text-[#0B0F14]">UTR Settlement / Partial Recovery</p>
+                <p className="font-semibold text-[#0B0F14]">Cumulative recovery to date (INR)</p>
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="number"
@@ -1672,7 +1715,7 @@ export default function ReconciliationPage() {
                 onClick={() =>
                   downloadCsv(
                     `/api/reconciliation/${selected.id}/evidence-zip`,
-                    `PulseShelf_ProofPack_${selected.poNumber}.zip`
+                    `PulseShelf_ProofPack_${selected.poNumber}.zip`,
                   )
                 }
                 className="btn-primary col-span-2 flex items-center justify-center gap-1.5 rounded-xl px-4 py-3 text-xs"
@@ -1684,7 +1727,7 @@ export default function ReconciliationPage() {
                 onClick={() =>
                   downloadCsv(
                     `/api/reconciliation/${selected.id}/claim-eml`,
-                    `PulseShelf_Claim_${selected.poNumber}.eml`
+                    `PulseShelf_Claim_${selected.poNumber}.eml`,
                   )
                 }
                 className="btn-ghost flex items-center justify-center gap-1 rounded-xl px-3 py-3 text-xs"

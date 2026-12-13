@@ -148,3 +148,462 @@ html.dark .workspace-mesh :is(.text-slate-500, .text-slate-600) {
     transition: none !important;
   }
 }
+
+/* Operational surfaces */
+.workspace-mesh {
+  --surface: #fff;
+  --heading: #102f2b;
+  --mute: #536961;
+  --focus: #077658;
+  --soft: #e4f6ed;
+  --faint: #f5f9f7;
+  --panel-border: #dbe6e2;
+  --corner: 14px;
+  background: #f4f7f6;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  letter-spacing: -0.008em;
+  color: var(--heading);
+}
+html.dark .workspace-mesh {
+  --surface: #102926;
+  --heading: #effaf7;
+  --mute: #bbd4cc;
+  --focus: #73e9bc;
+  --soft: #164739;
+  --faint: #14322e;
+  --panel-border: #294b46;
+  color: var(--heading);
+}
+.workspace-mesh .workspace-sidebar {
+  background: linear-gradient(165deg, #093932, #072b26 48%, #052620);
+}
+.workspace-sidebar .ps-mark > span {
+  font-size: 21px;
+  letter-spacing: -0.05em;
+}
+.workspace-sidebar nav > div > p {
+  color: #a0c5bc;
+  font-size: 10px;
+  letter-spacing: 0.13em;
+}
+.workspace-sidebar nav > div > ul > li > :is(a, button) {
+  border-radius: 8px;
+  min-height: 38px;
+  color: #d4e8e2;
+  font-weight: 470;
+  letter-spacing: -0.01em;
+}
+.workspace-sidebar nav > div > ul > li > :is(a, button):hover {
+  background: #ffffff12;
+  color: white;
+}
+.workspace-sidebar nav > div > ul > li > :is(a, button).bg-emerald-200 {
+  background: #18594b;
+  color: #e8fff4;
+  box-shadow: inset 3px 0 #54dba7;
+  font-weight: 600;
+}
+.workspace-sidebar nav > div > ul > li > .bg-emerald-200 svg {
+  color: #79e8bc;
+}
+.workspace-sidebar nav > div > ul ul a {
+  color: #b7d8cf;
+}
+.workspace-sidebar nav > div > ul ul a[aria-current="page"] {
+  color: #83edc5;
+}
+.workspace-mesh header.sticky {
+  background: var(--surface);
+  border-color: var(--panel-border);
+  box-shadow: none;
+}
+.workspace-mesh header h1 {
+  font-family: inherit;
+  letter-spacing: -0.035em;
+  font-weight: 620;
+}
+.workspace-mesh main {
+  max-width: 1560px;
+}
+.workspace-mesh main :is(.card-corp, .glass, .card-gradient-border, .app-card-accent) {
+  border-radius: var(--corner);
+  box-shadow:
+    0 1px 2px #00302106,
+    0 5px 15px -11px #0b352e0d;
+  border-color: var(--panel-border);
+}
+.workspace-mesh main .card-corp:is(section, article) {
+  padding: clamp(16px, 1.55vw, 26px);
+}
+.workspace-mesh main :is(h2, h3) {
+  font-family: inherit;
+  font-weight: 620;
+  letter-spacing: -0.027em;
+  line-height: 1.35;
+}
+.workspace-mesh main h2.font-semibold {
+  font-size: 16px;
+}
+.workspace-mesh main :is(.text-slate-500, .workspace-note) {
+  color: var(--mute);
+}
+.workspace-mesh
+  main
+  :is(.btn-ghost, .btn-primary, .btn-outline, button.border.rounded-lg, button.bg-emerald-800) {
+  min-height: 36px;
+  border-radius: 8px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+.workspace-mesh main :is(button, a)[aria-pressed="true"]:not(.workspace-row) {
+  background: #066a51;
+  color: white;
+  border-color: #066a51;
+  box-shadow: none;
+}
+.workspace-mesh
+  main
+  :is(input, textarea, select):not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"],
+    [type="hidden"],
+    [type="submit"],
+    .sr-only
+  ) {
+  max-width: 100%;
+  border-radius: 8px;
+  border-color: var(--panel-border);
+  background-color: var(--surface);
+  color: var(--heading);
+  min-height: 36px;
+}
+.workspace-mesh main :is(input, textarea, select):focus-visible {
+  border-color: var(--focus);
+  outline: 2px solid var(--soft);
+}
+.workspace-mesh main :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: #007c5a;
+}
+.workspace-mesh main input[type="file"] {
+  max-width: 100%;
+  font-size: 13px;
+  cursor: pointer;
+}
+.workspace-mesh main input[type="file"]::file-selector-button {
+  font-weight: 550;
+  background: var(--soft);
+  color: var(--focus);
+  border-radius: 7px;
+  padding: 8px 12px;
+  margin-right: 10px;
+  border: 0;
+  cursor: pointer;
+}
+.workspace-mesh main :is(button, a) {
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: 0.14s;
+}
+.workspace-mesh main button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.workspace-mesh main :is(table, td) {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.008em;
+}
+.workspace-mesh main table thead th {
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--faint);
+  color: var(--mute);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  line-height: 1.45;
+  border-bottom: 1px solid var(--panel-border);
+  padding-block: 12px;
+}
+.workspace-mesh main table tbody td {
+  padding-block: 14px;
+  border-color: var(--panel-border);
+  vertical-align: middle;
+}
+.workspace-mesh main table tbody tr {
+  border-color: var(--panel-border);
+}
+.workspace-mesh main table tbody tr:hover {
+  background: var(--faint);
+}
+html.dense .workspace-mesh main :is(table tbody td, table thead th) {
+  padding-block: 6px;
+  font-size: 12px;
+}
+.workspace-mesh main :is(.overflow-auto, .overflow-x-auto):has(table) {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+  scrollbar-color: #afc6bc transparent;
+}
+.workspace-mesh main [role="alert"]:not(:empty) {
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.workspace-mesh .overviewMetrics > a {
+  border-radius: var(--corner);
+  min-height: 148px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.workspace-mesh .overviewMetrics > a p.font-display {
+  font-family: inherit;
+  font-weight: 610;
+  letter-spacing: -0.047em;
+  font-size: clamp(21px, 2vw, 32px);
+  line-height: 1.18;
+}
+.workspace-mesh .overviewMetrics > a:not(:first-child) div > svg:first-child {
+  background: var(--soft);
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+}
+.workspace-mesh .overviewMetrics > a:hover {
+  box-shadow: 0 6px 20px -10px #07443233;
+}
+.workspace-mesh .overviewCharts section h2 {
+  font-size: 17px;
+}
+.workspace-mesh .overviewCharts .workspace-row {
+  border-bottom: 1px solid var(--panel-border);
+  border-radius: 5px;
+}
+.workspace-mesh main .onboardPanel {
+  background: linear-gradient(105deg, var(--surface), var(--soft));
+  padding: 24px;
+}
+.workspace-mesh main .onboardPanel h2 {
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  margin-block: 8px;
+}
+.deskTools,
+.deskTools button,
+.datesPanel > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--mute);
+  font-weight: 470;
+}
+.deskTools strong {
+  font-weight: 580;
+  color: var(--heading);
+}
+.deskTools > button:first-of-type {
+  margin-left: auto;
+}
+.deskTools button,
+.datesPanel > summary {
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--panel-border);
+  font-size: 12px;
+  min-height: 34px;
+}
+.deskTools button:hover,
+.datesPanel summary:hover {
+  color: var(--focus);
+  border-color: #83c0a7;
+}
+.deskTools dialog {
+  margin: 0 0 0 auto;
+  width: min(400px, 94vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  color: var(--heading);
+  background: var(--surface);
+  box-shadow: -10px 0 40px #00181115;
+}
+.deskTools dialog::backdrop {
+  background: #001e1a55;
+}
+.deskTools dialog > div {
+  padding: 36px 26px;
+}
+.deskTools form {
+  float: right;
+}
+.deskTools small {
+  letter-spacing: 0.12em;
+  color: var(--focus);
+  font-weight: 630;
+}
+.deskTools h2 {
+  font-size: 24px;
+  margin-top: 12px;
+}
+.deskTools p {
+  line-height: 1.75;
+  font-size: 15px;
+  color: var(--mute);
+  margin: 24px 0;
+}
+.deskTools a {
+  border-top: 1px solid var(--panel-border);
+  padding: 16px 0;
+  color: var(--focus);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.datesPanel > summary {
+  width: fit-content;
+  color: var(--heading);
+  font-weight: 580;
+}
+.datesPanel summary span {
+  color: var(--mute);
+  font-weight: 450;
+}
+.datesPanel > summary:after {
+  content: "⌄";
+  color: var(--focus);
+  transform: translateY(-2px);
+}
+.datesPanel[open] summary {
+  margin-bottom: 10px;
+}
+.datesPanel[open] summary:after {
+  transform: rotate(180deg);
+}
+.workspace-mesh main:has(.datesPanel) .deskTools {
+  margin-bottom: 10px;
+}
+@media (max-width: 740px) {
+  .workspace-mesh header.sticky:has(#workspace-header-actions:not(:empty)) {
+    position: relative;
+  }
+  .deskTools {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .deskTools button span {
+    display: none;
+  }
+  .deskTools button {
+    padding-inline: 8px;
+  }
+  .deskTools strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .workspace-mesh .overviewMetrics > a {
+    padding: 15px;
+    min-height: 143px;
+  }
+  .workspace-mesh .overviewMetrics > a:not(:first-child) div > svg:first-child {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    background: none;
+  }
+  .workspace-mesh main :is(button, a).border.rounded-lg {
+    min-height: 40px;
+  }
+  .workspace-mesh
+    main
+    :is(.grid, .flex)
+    > :is(.card-corp, .glass, .rounded-xl, .rounded-2xl, fieldset, section) {
+    min-width: 0;
+  }
+  .workspace-mesh main fieldset {
+    min-width: 0;
+  }
+  .workspace-mesh main :is(input, select, textarea):focus {
+    font-size: 16px;
+  }
+  .workspace-mesh main :is(pre, code) {
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+  .workspace-mesh main :is(.flex-wrap) > :is(label, input, select, button) {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .workspace-mesh main .onboardPanel {
+    padding: 18px;
+  }
+  .workspace-sidebar nav > div > ul > li > :is(a, button) {
+    min-height: 44px;
+  }
+}
+
+.workspace-mesh main .viewRail {
+  display: flex;
+  overflow-x: auto;
+  gap: 4px;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--panel-border);
+}
+.workspace-mesh main .viewRail > button[aria-pressed] {
+  color: var(--muted);
+  font-weight: 550;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 13px 16px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.workspace-mesh main .viewRail > button[aria-pressed]:hover {
+  background: var(--subtle);
+}
+.workspace-mesh main .viewRail > button[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+  background: var(--subtle);
+}
+.workspace-mesh .deskMetrics > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workspace-mesh .deskMetrics > div > div:first-child:before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin: 0 8px 2px 0;
+  background: var(--accent);
+}
+.workspace-mesh .deskMetrics strong {
+  display: block;
+  letter-spacing: -0.03em;
+  font-size: clamp(18px, 1.65vw, 25px);
+  margin-top: 6px;
+}
+.workspace-mesh main .deskEmpty {
+  text-align: center;
+  padding: 44px 16px;
+  background: var(--subtle);
+  color: var(--muted);
+  border: 1px dashed var(--panel-border);
+  border-radius: 12px;
+}
+html:not(.dark) .workspace-mesh header.sticky button[aria-label="Search workspace"] {
+  color: #475e58;
+}
+html:not(.dark) .workspace-mesh main [class~="text-[#059669]"] {
+  color: #007653;
+}
+html:not(.dark) .workspace-mesh main [class~="text-[#E11D48]"] {
+  color: #ba123b;
+}

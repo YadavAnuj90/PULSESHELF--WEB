@@ -1,8 +1,22 @@
 import Link from "next/link";
-import { ArrowUpRight, Clock, CircleCheck, Landmark, MapPin, Megaphone, Wallet } from "lucide-react";
+import {
+  ArrowUpRight,
+  Clock,
+  CircleCheck,
+  Landmark,
+  MapPin,
+  Megaphone,
+  Wallet,
+} from "lucide-react";
 import type { ChannelStat, ReconciliationRow, WorkspaceOverview } from "./types";
 
-const channelColors = { Blinkit: "#0e9474", Zepto: "#8172d5", Instamart: "#ef9851", Minutes: "#468acb" };
+const channelColors = {
+  Blinkit: "#0e9474",
+  Zepto: "#8172d5",
+  Instamart: "#ef9851",
+  BigBasket:"#168730",
+  Minutes: "#468acb",
+};
 
 export function Overview({
   data,
@@ -50,10 +64,10 @@ export function Overview({
   const selected = channels.find((row) => row.platform === channel);
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-[1.25fr_1fr_1fr_1fr]">
+      <div className="overviewMetrics grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-[1.25fr_1fr_1fr_1fr]">
         <Link
           className="band-navy-aurora relative isolate min-w-0 overflow-hidden rounded-2xl p-3 text-white sm:p-4 xl:p-5"
-          href="/reconciliation"
+          href="/reconciliation?tab=claims"
         >
           <svg
             aria-hidden
@@ -69,7 +83,8 @@ export function Overview({
             ))}
           </svg>
           <div className="flex items-center gap-2 text-xs xl:text-sm font-semibold text-emerald-100">
-            <Wallet size={18} /> Open claims <ArrowUpRight size={17} className="ml-auto hidden sm:block" />
+            <Wallet size={18} /> Open claims{" "}
+            <ArrowUpRight size={17} className="ml-auto hidden sm:block" />
           </div>
           <p className="font-display mt-5 text-lg font-bold tracking-tight wrap-anywhere sm:text-2xl xl:text-3xl">
             {formatInr(k.recoverableInr)}
@@ -96,7 +111,7 @@ export function Overview({
           </Link>
         ))}
       </div>
-      <div className="grid gap-5 xl:grid-cols-[1.13fr_1fr]">
+      <div className="overviewCharts grid gap-5 xl:grid-cols-[1.13fr_1fr]">
         <section className="card-corp min-w-0 rounded-2xl p-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-base font-bold">Claims by channel</h2>
@@ -186,7 +201,7 @@ export function Overview({
         <section className="card-corp min-w-0 rounded-2xl p-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-base font-bold">Dispute deadlines</h2>
-            <Link className="workspace-action text-xs font-semibold" href="/reconciliation">
+            <Link className="workspace-action text-xs font-semibold" href="/reconciliation?tab=claims">
               View all →
             </Link>
           </div>
@@ -220,7 +235,7 @@ export function Overview({
                   </span>
                 </span>
                 <span className="text-right text-sm font-semibold">
-                  {formatInr(item.amountInr)}
+                  {formatInr(item.outstandingInr ?? item.amountInr)}
                   <span
                     className={`mt-1 flex items-center justify-end gap-1 text-xs font-medium ${item.deadlineHours <= 24 ? "text-rose-600" : "workspace-note"}`}
                   >

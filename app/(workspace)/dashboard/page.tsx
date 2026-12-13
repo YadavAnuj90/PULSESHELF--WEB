@@ -1,4 +1,5 @@
 "use client";
+import {reportPath} from "@/components/ReportDates"
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -19,14 +20,18 @@ import {
 } from "lucide-react";
 import type { ReconciliationRow, WorkspaceOverview } from "./types";
 import { Overview } from "./Overview";
-import { useWorkspace, WorkspacePageFrame, WorkspaceSectionLoader } from "@/components/WorkspaceProvider";
+import {
+  useWorkspace,
+  WorkspacePageFrame,
+  WorkspaceSectionLoader,
+} from "@/components/WorkspaceProvider";
 import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 
 function formatInr(n: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(n);
 }
 
@@ -77,10 +82,10 @@ export default function DashboardPage() {
   const { workspaceEpoch, reloadMe, switchOrganization } = useWorkspace();
 
   const [data, setData] = useState<WorkspaceOverview | null>(() =>
-    getCachedApi<WorkspaceOverview>("/api/workspace/overview"),
+    getCachedApi<WorkspaceOverview>(reportPath("/api/workspace/overview")),
   );
   const [portfolio, setPortfolio] = useState<PortfolioResponse | null>(() =>
-    getCachedApi<PortfolioResponse>("/api/workspace/portfolio"),
+    getCachedApi<PortfolioResponse>(reportPath("/api/workspace/portfolio")),
   );
   const [posture, setPosture] = useState<PostureSnapshot>({
     taxGapInr: null,
@@ -89,36 +94,40 @@ export default function DashboardPage() {
     recoveryRatePct: null,
     connectorsCount: 0,
   });
-  const [loading, setLoading] = useState<boolean>(() => !getCachedApi("/api/workspace/overview"));
+  const [loading, setLoading] = useState<boolean>(() => !getCachedApi(reportPath("/api/workspace/overview")));
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [channelFilter, setChannelFilter] = useState<"ALL" | "Blinkit" | "Zepto" | "Instamart" | "Minutes">(
+  const [query,setQuery]=useState("")
+  const [order,sortBy]=useState("original")
+  const [channelFilter, setChannelFilter] = useState<
+    "ALL" | "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket"
+  >("ALL");
+  const [trackFilter, setTrackFilter] = useState<"ALL" | "OUTRIGHT" | "SOR" | "CLAIMS_SUSPENSE">(
     "ALL",
   );
-  const [trackFilter, setTrackFilter] = useState<"ALL" | "OUTRIGHT" | "SOR" | "CLAIMS_SUSPENSE">("ALL");
   const [selectedRow, setSelectedRow] = useState<ReconciliationRow | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   useEffect(() => {
     setSelectedRow(null);
     setChannelFilter("ALL");
-    setTrackFilter("ALL");
+    setTrackFilter("ALL");setQuery("");sortBy("original")
   }, [workspaceEpoch]);
 
   const loadOverview = useCallback(async () => {
     try {
       const [res, portRes, taxRes, driftRes, reconRes, connRes] = await Promise.all([
-        cachedApiFetch<WorkspaceOverview>("/api/workspace/overview"),
-        cachedApiFetch<PortfolioResponse>("/api/workspace/portfolio").catch(() => null),
+        cachedApiFetch<WorkspaceOverview>(reportPath("/api/workspace/overview")),
+        cachedApiFetch<PortfolioResponse>(reportPath("/api/workspace/portfolio")).catch(() => null),
         cachedApiFetch<{
           summary: { totalUnclaimedStatutoryCashInr: number; complianceScorePct: number };
         }>("/api/tax/reconcile").catch(() => null),
         cachedApiFetch<{ summary: { totalOverchargeRecoverableInr: number } }>(
           "/api/rate-cards/drift-audit",
         ).catch(() => null),
-        cachedApiFetch<{ recoveryStats?: { recoveryRatePct: number } }>("/api/reconciliation").catch(
-          () => null,
-        ),
+        cachedApiFetch<{ recoveryStats?: { recoveryRatePct: number } }>(
+          "/api/reconciliation",
+        ).catch(() => null),
         cachedApiFetch<{ connections: unknown[] }>("/api/connectors").catch(() => null),
       ]);
       setData(res);
@@ -153,17 +162,16 @@ export default function DashboardPage() {
   async function handleQuickUpload(file: File) {
     setUploading(true);
     try {
-      const platform = file.name.toLowerCase().includes("zepto")
-        ? "Zepto"
-        : file.name.toLowerCase().includes("instamart")
-          ? "Instamart"
-          : "Blinkit";
-      const docType = file.name.toLowerCase().endsWith(".pdf") ? "DEBIT_NOTE" : "GRN";
-
+      const name=file.name.toLowerCase().replace(/[^a-z0-9]+/g," ");
+ const platforms=[["Blinkit",/blinkit/],["Zepto",/zepto/],["Instamart",/instamart|swiggy/],["Minutes",/minutes|flipkart/],["BigBasket",/big ?basket/]] as const;
+ const types=[["PO",/\b(po|purchase order)\b/],["GRN",/\b(grn|goods receipt)\b/],["PAYOUT",/\b(payout|settlement)\b/],["DEBIT_NOTE",/\b(dn|debit note)\b/],["CREDIT_NOTE",/\b(cn|credit note)\b/]] as const;
+ const matches=platforms.filter(([,re])=>re.test(name)),docs=types.filter(([,re])=>re.test(name));
+ if(matches.length!==1||docs.length!==1)throw new Error("Use Imports to confirm this file’s platform and report type.");
+ const platform=matches[0][0],docType=docs[0][0];
       const fd = new FormData();
       fd.append("file", file);
       fd.append("platform", platform);
-      fd.append("docType", docType);
+      fd.append("docType", docType);fd.append("autoReconcile","true");
       fd.append("fileName", file.name);
 
       await apiFetch("/api/imports/upload", {
@@ -171,7 +179,7 @@ export default function DashboardPage() {
         body: fd,
       });
       await loadOverview();
-    } finally {
+    }catch(e){setError(e instanceof Error?e.message:"Upload failed")} finally {
       setUploading(false);
     }
   }
@@ -195,10 +203,13 @@ export default function DashboardPage() {
   async function handleStatusChange(id: string, status: ReconciliationRow["status"]) {
     setUpdatingStatus(true);
     try {
-      const res = await apiFetch<{ ok: true; item: ReconciliationRow }>(`/api/reconciliation/${id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
+      const res = await apiFetch<{ ok: true; item: ReconciliationRow }>(
+        `/api/reconciliation/${id}/status`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        },
+      );
       setSelectedRow(res.item);
       await loadOverview();
     } finally {
@@ -238,7 +249,9 @@ export default function DashboardPage() {
   const netPct = data.kpis.netContributionPct ?? null;
   const netInr = data.kpis.netContributionInr ?? null;
   const isCleanLiveWorkspace =
-    data.activeOrganization.workspaceMode !== "SANDBOX" && skuCount === 0 && data.exceptions.length === 0;
+    data.activeOrganization.workspaceMode !== "SANDBOX" &&
+    skuCount === 0 &&
+    data.exceptions.length === 0;
 
   async function handleLoadSandbox() {
     await apiFetch("/api/workspace/sandbox", {
@@ -250,6 +263,7 @@ export default function DashboardPage() {
   }
 
   const filteredExceptions = data.exceptions.filter((row) => {
+    if(query.trim()&&![row.poNumber,row.sku,row.internalSku,row.debitNoteNumber,row.issueType,row.id].join(" ").toLowerCase().includes(query.trim().toLowerCase()))return false
     if (channelFilter !== "ALL" && row.platform !== channelFilter) return false;
     if (trackFilter === "OUTRIGHT" && row.model !== "OUTRIGHT") return false;
     if (trackFilter === "SOR" && row.model !== "SOR") return false;
@@ -257,6 +271,8 @@ export default function DashboardPage() {
     return true;
   });
 
+  if(order==="due")filteredExceptions.sort((a,b)=>a.deadlineHours-b.deadlineHours)
+  if(order==="balance")filteredExceptions.sort((a,b)=>(b.outstandingInr??b.amountInr)-(a.outstandingInr??a.amountInr))
   const channelStats = data.channelBreakdown ?? [];
   const setup = data.onboardingChecklist;
 
@@ -297,26 +313,27 @@ export default function DashboardPage() {
     >
       {/* Clean Live Onboarding Banner */}
       {isCleanLiveWorkspace && (
-        <div className="card-gradient-border flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-white via-emerald-50/40 to-teal-50/40 p-5">
+        <div className="onboardPanel card-gradient-border flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-white via-emerald-50/40 to-teal-50/40 p-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-[#059669]">Get started</p>
             <h2 className="font-display mt-1 text-lg font-bold text-[#0B0F14]">
-              Import your first settlement
+              Start with your first settlement
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              Upload orders, receipts or payout files, or explore a sample workspace.
+              Map your SKUs, then bring in order, receipt and payout files.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
+            <Link href="/skus" className="btn-ghost rounded-xl px-4 py-2 text-xs">Set up SKUs</Link>
             <Link href="/imports" className="btn-primary rounded-xl px-4 py-2 text-xs">
-              Upload Portal Files →
+              Import files →
             </Link>
             <button
               type="button"
-              onClick={handleLoadSandbox}
+              onClick={()=>{if(window.confirm("Load sample data into this workspace?"))void handleLoadSandbox()}}
               className="btn-ghost rounded-xl px-4 py-2 text-xs"
             >
-              Load sample workspace
+              Explore sample workspace
             </button>
           </div>
         </div>
@@ -336,8 +353,10 @@ export default function DashboardPage() {
         >
           <AlertTriangle size={18} className="shrink-0 text-amber-600" />
           <span className="min-w-48 flex-1">
-            <strong>{formatInr(data.kpis.adWasteBleedDailyInr ?? 0)}/day in ad spend at risk</strong> ·{" "}
-            {data.kpis.oosClustersCount ?? 0} clusters with low or no stock
+            <strong>
+              {formatInr(data.kpis.adWasteBleedDailyInr ?? 0)}/day in ad spend at risk
+            </strong>{" "}
+            · {data.kpis.oosClustersCount ?? 0} clusters with low or no stock
           </span>
           <span className="inline-flex items-center gap-1 text-xs font-semibold">
             Review stockouts <ArrowUpRight size={14} />
@@ -346,7 +365,10 @@ export default function DashboardPage() {
       )}
 
       {setup && setup.completedCount < setup.totalSteps && (
-        <details className="workspace-disclosure card-corp rounded-2xl p-5" open={isCleanLiveWorkspace}>
+        <details
+          className="workspace-disclosure card-corp rounded-2xl p-5"
+          open={isCleanLiveWorkspace}
+        >
           <summary className="flex items-center gap-3">
             <span className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-2">
               <strong className="text-sm">Workspace setup</strong>
@@ -381,7 +403,10 @@ export default function DashboardPage() {
                   {step.completed ? (
                     <CheckCircle2 size={15} className="shrink-0 text-[#047857]" />
                   ) : (
-                    <Circle size={15} className="shrink-0 text-slate-300 group-hover:text-[#059669]" />
+                    <Circle
+                      size={15}
+                      className="shrink-0 text-slate-300 group-hover:text-[#059669]"
+                    />
                   )}
                 </div>
                 <div className="mt-2">
@@ -408,8 +433,8 @@ export default function DashboardPage() {
             <span className="flex flex-1 flex-wrap items-center gap-x-6 gap-y-1">
               <strong className="text-sm">Portfolio · {portfolio.totalBrands} workspaces</strong>
               <span className="workspace-note text-xs">
-                {formatInr(portfolio.totalRecoverableInr)} in open claims · {portfolio.totalUrgentDeadlines}{" "}
-                urgent
+                {formatInr(portfolio.totalRecoverableInr)} in open claims ·{" "}
+                {portfolio.totalUrgentDeadlines} urgent
               </span>
             </span>
             <ChevronDown size={17} />
@@ -437,7 +462,9 @@ export default function DashboardPage() {
                     <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600">
                       {b.workspaceMode} · {b.effectiveRole}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono text-slate-700">{b.skuCount}</td>
+                    <td className="px-3 py-2.5 text-right font-mono text-slate-700">
+                      {b.skuCount}
+                    </td>
                     <td className="px-3 py-2.5 text-right font-mono font-semibold text-[#047857]">
                       {formatInr(b.recoverableInr)} ({b.openDisputes})
                     </td>
@@ -462,7 +489,7 @@ export default function DashboardPage() {
       {/* Top Channel Filter Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          {(["ALL", "Blinkit", "Zepto", "Instamart", "Minutes"] as const).map((plat) => (
+          {(["ALL", "Blinkit", "Zepto", "Instamart", "Minutes","BigBasket"] as const).map((plat) => (
             <button
               key={plat}
               type="button"
@@ -474,12 +501,12 @@ export default function DashboardPage() {
                   : "border border-slate-200 bg-white text-slate-600 hover:border-[#059669]/40 hover:text-[#0B0F14]"
               }`}
             >
-              {plat === "ALL" ? "All Channels" : plat}
+              {plat === "ALL" ? "All channels" : plat}
             </button>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-          <span>Current 30 days</span>
+          <span>{filteredExceptions.length} exceptions</span>
           <span>·</span>
           <Link href="/imports" className="font-semibold text-[#047857] hover:underline">
             Imports ({data.kpis.archivedBatchesCount ?? 0} batches) →
@@ -491,9 +518,11 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 workspace-tint px-6 py-4">
           <div>
             <h2 className="font-display text-base font-bold text-[#0B0F14]">
-              Dual-Track 3-Way Reconciliation Ledger
+              Exception ledger
             </h2>
-            <p className="text-xs text-slate-500">Select a row to review quantities, payouts and evidence.</p>
+            <p className="text-xs text-slate-500">
+              Select a row to review quantities, payouts and evidence.
+            </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {(
@@ -521,7 +550,10 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+        <input aria-label="Search exceptions" type="search" value={query} onChange={e=>setQuery(e.target.value)} className="min-w-0 flex-1 basis-52 rounded-lg border border-slate-200 px-3 py-2" placeholder="Search PO, SKU, issue or debit note"/>
+        <select aria-label="Sort exceptions" value={order} onChange={e=>sortBy(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2"><option value="original">Default order</option><option value="balance">Largest balance</option><option value="due">Deadline first</option></select></div>
+        <div className="overflow-x-auto" tabIndex={0} aria-label="Exceptions">
           <table className="w-full min-w-[680px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
@@ -559,7 +591,9 @@ export default function DashboardPage() {
                       </span>
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                          row.model === "SOR" ? "bg-emerald-50 text-[#059669]" : "bg-teal-50 text-[#047857]"
+                          row.model === "SOR"
+                            ? "bg-emerald-50 text-[#059669]"
+                            : "bg-teal-50 text-[#047857]"
                         }`}
                       >
                         {row.model}
@@ -585,7 +619,7 @@ export default function DashboardPage() {
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono font-bold tabular-nums text-[#0B0F14]">
-                    {formatInr(row.amountInr)}
+                    {formatInr(row.outstandingInr ?? row.amountInr)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3.5 text-right">
                     <button
@@ -611,7 +645,9 @@ export default function DashboardPage() {
           <p className="workspace-note text-[11px] font-semibold uppercase tracking-wider">
             Pending credit notes
           </p>
-          <p className="font-display mt-2 text-2xl font-bold">{formatInr(data.kpis.cnPendingInr ?? 0)}</p>
+          <p className="font-display mt-2 text-2xl font-bold">
+            {formatInr(data.kpis.cnPendingInr ?? 0)}
+          </p>
           <p className="workspace-note mt-3 text-xs">
             {formatInr(data.kpis.cnTiedGstr2bInr ?? 0)} matched in GSTR-2B
           </p>
@@ -624,7 +660,10 @@ export default function DashboardPage() {
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Net Contribution Margin
             </p>
-            <ArrowUpRight size={14} className="text-slate-400 transition group-hover:text-[#059669]" />
+            <ArrowUpRight
+              size={14}
+              className="text-slate-400 transition group-hover:text-[#059669]"
+            />
           </div>
           <p className="font-display mt-2 text-2xl font-bold tabular-nums text-[#0B0F14] sm:text-[26px]">
             {data.rbac.canViewCogs && netPct !== null ? `${netPct}%` : "Restricted"}
@@ -654,7 +693,9 @@ export default function DashboardPage() {
               {outrightCount} Outright · {sorCount} SOR
             </span>
             <span
-              className={unmappedCount > 0 ? "font-semibold text-amber-700" : "font-semibold text-[#047857]"}
+              className={
+                unmappedCount > 0 ? "font-semibold text-amber-700" : "font-semibold text-[#047857]"
+              }
             >
               {unmappedCount > 0 ? `${unmappedCount} unmapped →` : "All mapped"}
             </span>
@@ -706,7 +747,9 @@ export default function DashboardPage() {
           <div>
             <p className="text-[11px] font-semibold workspace-note">Commission overcharges</p>
             <p className="mt-0.5 font-mono text-sm font-bold text-[#E11D48]">
-              {posture.driftOverchargeInr !== null ? formatInr(posture.driftOverchargeInr) : "Unavailable"}
+              {posture.driftOverchargeInr !== null
+                ? formatInr(posture.driftOverchargeInr)
+                : "Unavailable"}
             </p>
           </div>
           <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-[#E11D48]">
@@ -777,19 +820,28 @@ export default function DashboardPage() {
                 ? Math.max(0, Math.round((realizedInr / ch.grossSalesInr) * 100))
                 : 0;
               const feePctBar = hasGross
-                ? Math.max(0, Math.round(((ch.commissionInr + ch.adSpendInr) / ch.grossSalesInr) * 100))
+                ? Math.max(
+                    0,
+                    Math.round(((ch.commissionInr + ch.adSpendInr) / ch.grossSalesInr) * 100),
+                  )
                 : 0;
-              const leakPctBar = hasGross ? Math.max(0, (100 * ch.leakageInr) / ch.grossSalesInr) : 0;
+              const leakPctBar = hasGross
+                ? Math.max(0, (100 * ch.leakageInr) / ch.grossSalesInr)
+                : 0;
 
               return (
                 <div key={ch.platform} className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-[#0B0F14]">{ch.platform}</span>
-                      <span className="text-slate-500">Gross {formatCompactLakhs(ch.grossSalesInr)}</span>
+                      <span className="text-slate-500">
+                        Gross {formatCompactLakhs(ch.grossSalesInr)}
+                      </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 font-mono">
-                      <span className="font-medium text-rose-600">-{formatInr(ch.leakageInr)} leak</span>
+                      <span className="font-medium text-rose-600">
+                        -{formatInr(ch.leakageInr)} leak
+                      </span>
                       <span className="font-semibold text-[#047857]">
                         {data.rbac.canViewCogs && ch.netMarginInr !== null
                           ? "Margin " + formatCompactLakhs(ch.netMarginInr)
@@ -830,8 +882,8 @@ export default function DashboardPage() {
             </Link>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-slate-700">
-            “{data.activeOrganization.name}: {formatInr(data.kpis.recoverableInr)} recoverable across{" "}
-            {data.kpis.openDisputes} claims · {data.kpis.urgentDeadlines} expiring &lt;24h.”
+            “{data.activeOrganization.name}: {formatInr(data.kpis.recoverableInr)} recoverable
+            across {data.kpis.openDisputes} claims · {data.kpis.urgentDeadlines} expiring &lt;24h.”
           </p>
         </div>
       </div>
@@ -851,7 +903,9 @@ export default function DashboardPage() {
               <div className="flex items-start justify-between border-b border-slate-200 pb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-[#047857]">{selectedRow.poNumber}</span>
+                    <span className="font-mono text-sm font-bold text-[#047857]">
+                      {selectedRow.poNumber}
+                    </span>
                     <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-[#047857]">
                       {selectedRow.platform} · {selectedRow.model}
                     </span>
@@ -875,7 +929,7 @@ export default function DashboardPage() {
                 <div className="rounded-xl border border-teal-200 bg-teal-500/5 p-3.5">
                   <p className="text-[11px] font-medium text-slate-500">Recoverable Claim</p>
                   <p className="font-display mt-1 text-2xl font-bold text-[#047857]">
-                    {formatInr(selectedRow.amountInr)}
+                    {formatInr(selectedRow.outstandingInr ?? selectedRow.amountInr)}
                   </p>
                 </div>
                 <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
@@ -904,7 +958,8 @@ export default function DashboardPage() {
                 <div className="flex justify-between text-slate-600">
                   <span>Expected Payout vs. Actual</span>
                   <span className="font-mono font-semibold text-[#0B0F14]">
-                    {formatInr(selectedRow.expectedPayoutInr)} vs. {formatInr(selectedRow.actualPayoutInr)}
+                    {formatInr(selectedRow.expectedPayoutInr)} vs.{" "}
+                    {formatInr(selectedRow.actualPayoutInr)}
                   </span>
                 </div>
                 <div className="flex justify-between border-t border-slate-200 pt-2 font-mono text-[11px] text-slate-500">

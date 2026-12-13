@@ -24,23 +24,10 @@ import {
   WorkspacePageFrame,
   WorkspaceSectionLoader,
 } from "@/components/WorkspaceProvider";
-import {
-  ApiClientError,
-  apiFetch,
-  cachedApiFetch,
-  getCachedApi,
-  getStoredToken,
-} from "@/lib/api";
+import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 import { useTabSync } from "@/lib/use-tab-sync";
 
-const STOCKOUT_TABS = [
-  "allocator",
-  "batches",
-  "radar",
-  "replenish",
-  "dockqc",
-  "pincodes",
-] as const;
+const STOCKOUT_TABS = ["allocator", "batches", "radar", "replenish", "dockqc", "pincodes"] as const;
 
 interface SkuDemand {
   internalSku: string;
@@ -86,6 +73,7 @@ interface BatchRecord {
   skuTitle: string;
   batchNumber: string;
   warehouseLocation: string;
+  managedLocations?:string[];
   manufacturedDate: string;
   expiryDate: string;
   qtyAvailable: number;
@@ -94,14 +82,15 @@ interface BatchRecord {
   totalShelfLifeDays: number;
   remainingShelfLifePct: number;
   platformVerdicts: Record<
-    "Blinkit" | "Zepto" | "Instamart" | "Minutes",
+    "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket",
     { minRequiredPct: number; verdict: "PASS" | "BLOCKED_GATE_RISK" }
   >;
 }
 
 interface DarkStoreRow {
+  observationSource?:string;lastSyncedAt:string;
   id: string;
-  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
   city: string;
   darkStoreCode: string;
   internalSku: string;
@@ -112,11 +101,7 @@ interface DarkStoreRow {
   dailyAdSpendInr: number;
   dohDays: number;
   stockStatus: "OOS" | "CRITICAL_LOW" | "HEALTHY";
-  replenishmentStatus?:
-    | "STOCKOUT_RISK_48H"
-    | "REORDER_NOW"
-    | "OVERSTOCK_EXPIRY_RISK"
-    | "HEALTHY";
+  replenishmentStatus?: "STOCKOUT_RISK_48H" | "REORDER_NOW" | "OVERSTOCK_EXPIRY_RISK" | "HEALTHY";
   circuitBreakerState: "TRIPPED_OOS" | "WARNING_LOW_DOH" | "ARMED_OK";
   adWasteBleedDailyInr: number;
   recommendedDispatchUnits?: number;
@@ -129,7 +114,7 @@ interface DarkStoreRow {
 }
 
 interface CityPlatformRollup {
-  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
   city: string;
   clustersCount: number;
   totalOnHand: number;
@@ -158,7 +143,7 @@ function formatInr(n: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(n);
 }
 
@@ -205,7 +190,7 @@ interface DockQcResponse {
 
 interface PinCodeMonitorRow {
   id: string;
-  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
   city: string;
   pinCode: string;
   darkStoreCode: string;
@@ -219,6 +204,7 @@ interface PinCodeMonitorRow {
   lastOnHandEstimate?: number;
   lastEtaMinutes?: number;
   lastCheckedAt?: string;
+  observationSource?:string;
 }
 
 interface PinCodeMonitorSummary {
@@ -243,12 +229,14 @@ export default function StockoutsSimulatorPage() {
     inStockCount: 0,
     totalBleedDailyInr: 0,
   });
-  const [pinPlatform, setPinPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes">("Blinkit");
-  const [pinCity, setPinCity] = useState("Mumbai");
-  const [pinCodeInput, setPinCodeInput] = useState("400053");
-  const [pinSkuInput, setPinSkuInput] = useState("NP-BAR-PRO60");
-  const [pinDrrInput, setPinDrrInput] = useState("22");
-  const [pinAdSpendInput, setPinAdSpendInput] = useState("2400");
+  const [pinPlatform, setPinPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket">(
+    "Blinkit",
+  );
+  const [pinCity, setPinCity] = useState("");
+  const [pinCodeInput, setPinCodeInput] = useState("");
+  const [pinSkuInput, setPinSkuInput] = useState("");
+  const [pinDrrInput, setPinDrrInput] = useState("");
+  const [pinAdSpendInput, setPinAdSpendInput] = useState("");
   const [savingPin, setSavingPin] = useState(false);
   const [pollingPins, setPollingPins] = useState(false);
   const [dockQc, setDockQc] = useState<DockQcResponse | null>(null);
@@ -258,15 +246,11 @@ export default function StockoutsSimulatorPage() {
   const [enforceGate, setEnforceGate] = useState(true);
 
   const [skuDemand, setSkuDemand] = useState<SkuDemand[]>(() => {
-    const cached = getCachedApi<{ ok: true; skuDemand: SkuDemand[] }>(
-      "/api/simulator/open-pos"
-    );
+    const cached = getCachedApi<{ ok: true; skuDemand: SkuDemand[] }>("/api/simulator/open-pos");
     return cached?.skuDemand ?? [];
   });
   const [stockBySku, setStockBySku] = useState<Record<string, number>>(() => {
-    const cached = getCachedApi<{ ok: true; skuDemand: SkuDemand[] }>(
-      "/api/simulator/open-pos"
-    );
+    const cached = getCachedApi<{ ok: true; skuDemand: SkuDemand[] }>("/api/simulator/open-pos");
     const init: Record<string, number> = {};
     if (cached?.skuDemand) {
       for (const s of cached.skuDemand) init[s.internalSku] = s.defaultAvailableQty;
@@ -293,20 +277,18 @@ export default function StockoutsSimulatorPage() {
   });
 
   const [batches, setBatches] = useState<BatchRecord[]>(() => {
-    const cached = getCachedApi<{ ok: true; batches: BatchRecord[] }>(
-      "/api/simulator/batches"
-    );
+    const cached = getCachedApi<{ ok: true; batches: BatchRecord[] }>("/api/simulator/batches");
     return cached?.batches ?? [];
   });
   const [darkStores, setDarkStores] = useState<DarkStoreRow[]>(() => {
     const cached = getCachedApi<{ ok: true; darkStores: DarkStoreRow[] }>(
-      "/api/simulator/dark-stores"
+      "/api/simulator/dark-stores",
     );
     return cached?.darkStores ?? [];
   });
   const [darkSummary, setDarkSummary] = useState<DarkStoreSummary>(() => {
     const cached = getCachedApi<{ ok: true; summary: DarkStoreSummary }>(
-      "/api/simulator/dark-stores"
+      "/api/simulator/dark-stores",
     );
     return (
       cached?.summary ?? {
@@ -321,9 +303,7 @@ export default function StockoutsSimulatorPage() {
     );
   });
 
-  const [loading, setLoading] = useState<boolean>(
-    () => !getCachedApi("/api/simulator/open-pos")
-  );
+  const [loading, setLoading] = useState<boolean>(() => !getCachedApi("/api/simulator/open-pos"));
   const [running, setRunning] = useState(false);
   const [banner, setBanner] = useState("");
   const [errorBanner, setErrorBanner] = useState("");
@@ -333,10 +313,10 @@ export default function StockoutsSimulatorPage() {
   const [lotNumber, setLotNumber] = useState("");
   const [lotWarehouse, setLotWarehouse] = useState("Bhiwandi FC-West");
   const [lotMfgDate, setLotMfgDate] = useState(() =>
-    new Date(Date.now() - 25 * 86400_000).toISOString().slice(0, 10)
+    new Date(Date.now() - 25 * 86400_000).toISOString().slice(0, 10),
   );
   const [lotExpDate, setLotExpDate] = useState(() =>
-    new Date(Date.now() + 245 * 86400_000).toISOString().slice(0, 10)
+    new Date(Date.now() + 245 * 86400_000).toISOString().slice(0, 10),
   );
   const [lotQty, setLotQty] = useState("500");
   const [lotCartons, setLotCartons] = useState("20");
@@ -344,7 +324,7 @@ export default function StockoutsSimulatorPage() {
 
   // Dark-store CSV sync modal state
   const [showSyncModal, setShowSyncModal] = useState(false);
-  const [syncCsv, setSyncCsv] = useState(SAMPLE_DARK_STORE_CSV);
+  const [syncCsv, setSyncCsv] = useState(SAMPLE_DARK_STORE_CSV.split("\n")[0]+"\n");
   const [syncingStores, setSyncingStores] = useState(false);
 
   const runSimulation = useCallback(
@@ -368,18 +348,16 @@ export default function StockoutsSimulatorPage() {
         setRunning(false);
       }
     },
-    [enforceGate]
+    [enforceGate],
   );
 
   const loadAll = useCallback(async () => {
     try {
       const [openRes, batchRes, dsRes, qcRes, pinRes] = await Promise.all([
-        cachedApiFetch<{ ok: true; skuDemand: SkuDemand[] }>(
-          "/api/simulator/open-pos"
+        cachedApiFetch<{ ok: true; skuDemand: SkuDemand[] }>("/api/simulator/open-pos"),
+        cachedApiFetch<{ ok: true; batches: BatchRecord[] }>("/api/simulator/batches").catch(
+          () => ({ ok: true as const, batches: [] as BatchRecord[] }),
         ),
-        cachedApiFetch<{ ok: true; batches: BatchRecord[] }>(
-          "/api/simulator/batches"
-        ).catch(() => ({ ok: true as const, batches: [] as BatchRecord[] })),
         cachedApiFetch<{
           ok: true;
           summary: DarkStoreSummary;
@@ -457,7 +435,7 @@ export default function StockoutsSimulatorPage() {
           city: pinCity,
           pinCode: pinCodeInput,
           internalSku: pinSkuInput,
-          dailyRunRate: Number(pinDrrInput) || 15,
+          dailyRunRate: Number(pinDrrInput),
           safetyStockDays: 4,
           dailyAdSpendInr: Number(pinAdSpendInput) || 0,
         }),
@@ -465,11 +443,11 @@ export default function StockoutsSimulatorPage() {
       setPinMonitors(res.monitors);
       setPinSummary(res.summary);
       setBanner(
-        `Added PIN ${pinCodeInput} (${pinCity} · ${pinPlatform}) monitor for ${pinSkuInput}.`
+        `Added PIN ${pinCodeInput} (${pinCity} · ${pinPlatform}) monitor for ${pinSkuInput}.`,
       );
     } catch (err) {
       setErrorBanner(
-        err instanceof ApiClientError ? err.message : "Could not add PIN code monitor."
+        err instanceof ApiClientError ? err.message : "Could not add PIN code monitor.",
       );
     } finally {
       setSavingPin(false);
@@ -499,18 +477,16 @@ export default function StockoutsSimulatorPage() {
         summary: PinCodeMonitorSummary;
       }>("/api/simulator/pincode-monitors/poll", {
         method: "POST",
-        body: JSON.stringify({ liveProbe: false }),
+        body: JSON.stringify({ liveProbe: true }),
       });
       setPinMonitors(res.monitors);
       setPinSummary(res.summary);
       setBanner(
-        `Polled ${res.polledCount} PIN cluster(s): ${res.oosDetected} OOS & ${res.lowStockDetected} low-stock hubs auto-synced to Ad-Waste Radar.`
+        `Polled ${res.polledCount} PIN cluster(s): ${res.oosDetected} OOS & ${res.lowStockDetected} low-stock hubs auto-synced to Ad-Waste Radar.`,
       );
       await loadAll();
     } catch (err) {
-      setErrorBanner(
-        err instanceof ApiClientError ? err.message : "PIN telemetry poll failed."
-      );
+      setErrorBanner(err instanceof ApiClientError ? err.message : "PIN telemetry poll failed.");
     } finally {
       setPollingPins(false);
     }
@@ -554,30 +530,25 @@ export default function StockoutsSimulatorPage() {
     setErrorBanner("");
     setBanner("");
     try {
-      const res = await apiFetch<{ ok: true; batch: BatchRecord }>(
-        "/api/simulator/batches",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            internalSku: lotSku,
-            batchNumber: lotNumber,
-            warehouseLocation: lotWarehouse,
-            manufacturedDate: lotMfgDate,
-            expiryDate: lotExpDate,
-            qtyAvailable: Number(lotQty),
-            cartonCount: Number(lotCartons),
-          }),
-        }
-      );
+      const res = await apiFetch<{ ok: true; batch: BatchRecord }>("/api/simulator/batches", {
+        method: "POST",
+        body: JSON.stringify({
+          internalSku: lotSku,
+          batchNumber: lotNumber,
+          warehouseLocation: lotWarehouse,
+          manufacturedDate: lotMfgDate,
+          expiryDate: lotExpDate,
+          qtyAvailable: Number(lotQty),
+          cartonCount: Number(lotCartons),
+        }),
+      });
       setBanner(
-        `Saved lot ${res.batch.batchNumber} (${res.batch.remainingShelfLifePct}% life left — Blinkit ${res.batch.platformVerdicts.Blinkit.verdict}).`
+        `Saved lot ${res.batch.batchNumber} (${res.batch.remainingShelfLifePct}% life left — Blinkit ${res.batch.platformVerdicts.Blinkit.verdict}).`,
       );
       setLotNumber("");
       await loadAll();
     } catch (err) {
-      setErrorBanner(
-        err instanceof ApiClientError ? err.message : "Could not save warehouse lot."
-      );
+      setErrorBanner(err instanceof ApiClientError ? err.message : "Could not save warehouse lot.");
     } finally {
       setSavingBatch(false);
     }
@@ -593,32 +564,13 @@ export default function StockoutsSimulatorPage() {
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter(Boolean);
-      const dataLines = lines[0]?.toLowerCase().includes("darkstore")
-        ? lines.slice(1)
-        : lines;
-      const rows = dataLines.map((line) => {
-        const [
-          platform = "Blinkit",
-          city = "Mumbai",
-          darkStoreCode = "BL-HUB-01",
-          internalSku = "NP-BAR-PRO60",
-          onHandUnits = "0",
-          dailyRunRate = "10",
-          safetyStockDays = "4",
-          dailyAdSpendInr = "0",
-        ] = line.split(",").map((c) => c.trim());
-        return {
-          platform,
-          city,
-          darkStoreCode,
-          internalSku,
-          onHandUnits: Number(onHandUnits) || 0,
-          dailyRunRate: Number(dailyRunRate) || 0,
-          safetyStockDays: Number(safetyStockDays) || 4,
-          dailyAdSpendInr: Number(dailyAdSpendInr) || 0,
-        };
+      const dataLines = lines[0]?.toLowerCase().includes("darkstore") ? lines.slice(1) : lines;
+      const rows = dataLines.map((line,index) => {
+        const fields=line.split(",").map(v=>v.trim())
+        if(fields.length!==8||fields.some(v=>!v)||fields.slice(4).some(v=>!/^\d+(\.\d+)?$/.test(v)))throw new Error("Use eight complete fields in row "+(index+1))
+        const [platform,city,darkStoreCode,internalSku,onHandUnits,dailyRunRate,safetyStockDays,dailyAdSpendInr]=fields
+        return {platform,city,darkStoreCode,internalSku,onHandUnits:Number(onHandUnits),dailyRunRate:Number(dailyRunRate),safetyStockDays:Number(safetyStockDays),dailyAdSpendInr:Number(dailyAdSpendInr)}
       });
-
       const res = await apiFetch<{
         ok: true;
         syncedCount: number;
@@ -630,13 +582,11 @@ export default function StockoutsSimulatorPage() {
 
       setShowSyncModal(false);
       setBanner(
-        `Synced ${res.syncedCount} dark-store clusters · Daily Ad-Waste Bleed: ${formatInr(res.summary.totalDailyAdWasteInr)}/day.`
+        `Synced ${res.syncedCount} dark-store clusters · Daily Ad-Waste Bleed: ${formatInr(res.summary.totalDailyAdWasteInr)}/day.`,
       );
       await loadAll();
     } catch (err) {
-      setErrorBanner(
-        err instanceof ApiClientError ? err.message : "Dark-store sync failed."
-      );
+      setErrorBanner(err instanceof ApiClientError ? err.message : "Dark-store sync failed.");
     } finally {
       setSyncingStores(false);
     }
@@ -655,8 +605,7 @@ export default function StockoutsSimulatorPage() {
     },
     radar: {
       title: "Dark-Store Ad-Waste Radar",
-      subtitle:
-        "Detect OOS dark-store hubs burning daily ad spend & trip circuit-breaker alerts",
+      subtitle: "Detect OOS dark-store hubs burning daily ad spend & trip circuit-breaker alerts",
     },
     replenish: {
       title: "DRR & Dispatch Pick-Lists",
@@ -665,13 +614,11 @@ export default function StockoutsSimulatorPage() {
     },
     dockqc: {
       title: "Dock QC Gatekeeper",
-      subtitle:
-        "Pre-dispatch EAN-13 barcode, FSSAI license & MRP compliance verification",
+      subtitle: "Pre-dispatch EAN-13 barcode, FSSAI license & MRP compliance verification",
     },
     pincodes: {
       title: "Live Pin-Code Telemetry",
-      subtitle:
-        "Hyperlocal dark-store availability & ETA monitoring across Q-comm delivery zones",
+      subtitle: "Hyperlocal dark-store availability & ETA monitoring across Q-comm delivery zones",
     },
   }[subTab];
 
@@ -789,7 +736,8 @@ export default function StockoutsSimulatorPage() {
               </div>
               {skuDemand.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  No open POs loaded yet. Upload a PO CSV via Vault or load Sample Sandbox from Command Center.
+                  No open POs loaded yet. Upload a PO CSV via Vault or load Sample Sandbox from
+                  Command Center.
                 </p>
               ) : (
                 skuDemand.map((s) => (
@@ -865,7 +813,9 @@ export default function StockoutsSimulatorPage() {
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono">
-                          <span className={`font-semibold ${a.fillRatePct >= 90 ? "text-[#047857]" : "text-amber-700"}`}>
+                          <span
+                            className={`font-semibold ${a.fillRatePct >= 90 ? "text-[#047857]" : "text-amber-700"}`}
+                          >
                             {a.allocatedQty}
                           </span>{" "}
                           <span className="text-slate-400">/ {a.poQty}</span>
@@ -900,7 +850,8 @@ export default function StockoutsSimulatorPage() {
                                   key={mb.batchNumber}
                                   className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[9px] font-medium text-slate-700"
                                 >
-                                  {mb.batchNumber} ({mb.qtyFromBatch}u · {mb.remainingShelfLifePct}%)
+                                  {mb.batchNumber} ({mb.qtyFromBatch}u · {mb.remainingShelfLifePct}
+                                  %)
                                 </span>
                               ))}
                             </div>
@@ -944,7 +895,8 @@ export default function StockoutsSimulatorPage() {
             </h2>
             {batches.length === 0 ? (
               <div className="rounded-xl border border-slate-200 bg-[#F7F8FA] p-6 text-center text-xs text-slate-500">
-                No warehouse lots registered yet. Add manufacturing &amp; expiry dates on the right to activate automated pre-dispatch shelf-life gating.
+                No warehouse lots registered yet. Add manufacturing &amp; expiry dates on the right
+                to activate automated pre-dispatch shelf-life gating.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -971,12 +923,10 @@ export default function StockoutsSimulatorPage() {
                             {b.internalSku} · {b.skuTitle}
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-slate-700">{b.warehouseLocation}</td>
+                        <td className="px-3 py-3 text-slate-700">{b.managedLocations?.length?<a className="text-emerald-800 underline" href="/supply">{b.managedLocations.join(", ")} · Supply desk</a>:b.warehouseLocation}</td>
                         <td className="px-3 py-3 font-mono text-[#0B0F14]">
                           <div>{b.expiryDate}</div>
-                          <div className="text-[10px] text-slate-500">
-                            {b.daysRemaining}d left
-                          </div>
+                          <div className="text-[10px] text-slate-500">{b.daysRemaining}d left</div>
                         </td>
                         <td className="px-3 py-3 text-right font-mono font-semibold text-[#0B0F14]">
                           {b.qtyAvailable}
@@ -1005,7 +955,7 @@ export default function StockoutsSimulatorPage() {
                         </td>
                         <td className="px-3 py-3">
                           <div className="flex flex-wrap gap-1">
-                            {(["Blinkit", "Zepto", "Instamart"] as const).map((plat) => {
+                            {(["Blinkit", "Zepto", "Instamart", "Minutes","BigBasket"] as const).map((plat) => {
                               const v = b.platformVerdicts[plat];
                               return (
                                 <span
@@ -1073,7 +1023,9 @@ export default function StockoutsSimulatorPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Warehouse / FC Location</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Warehouse / FC Location
+                </label>
                 <input
                   required
                   value={lotWarehouse}
@@ -1190,7 +1142,8 @@ export default function StockoutsSimulatorPage() {
                   Dark-Store Availability &amp; Ad-Spend Circuit Breaker Telemetry
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Automatically flags clusters burning Blinkit/Zepto/Instamart ad budgets while OOS or below safety DOH
+                  Automatically flags clusters burning Blinkit/Zepto/Instamart ad budgets while OOS
+                  or below safety DOH
                 </p>
               </div>
               <button
@@ -1203,7 +1156,8 @@ export default function StockoutsSimulatorPage() {
             </div>
             {darkStores.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
-                No dark-store telemetry synced yet. Click &ldquo;Sync Dark-Store Stock&rdquo; above or load Sample Sandbox from Command Center.
+                No dark-store telemetry synced yet. Click &ldquo;Sync Dark-Store Stock&rdquo; above
+                or load Sample Sandbox from Command Center.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1231,7 +1185,9 @@ export default function StockoutsSimulatorPage() {
                           </div>
                         </td>
                         <td className="px-3 py-3.5">
-                          <div className="font-medium text-[#0B0F14]">{ds.skuTitle ?? ds.internalSku}</div>
+                          <div className="font-medium text-[#0B0F14]">
+                            {ds.skuTitle ?? ds.internalSku}<p className="text-xs text-slate-500">{ds.observationSource??"Legacy source unknown"} · {ds.lastSyncedAt}</p>
+                          </div>
                           <div className="font-mono text-[10px] text-slate-500">
                             {ds.internalSku}
                           </div>
@@ -1268,9 +1224,7 @@ export default function StockoutsSimulatorPage() {
                                   : "border-teal-200 bg-teal-50 text-[#047857]"
                             }`}
                           >
-                            {ds.circuitBreakerState !== "ARMED_OK" && (
-                              <AlertTriangle size={10} />
-                            )}
+                            {ds.circuitBreakerState !== "ARMED_OK" && <AlertTriangle size={10} />}
                             {ds.circuitBreakerState}
                           </span>
                           <p className="mt-1 max-w-[260px] text-[10px] text-slate-600">
@@ -1278,9 +1232,7 @@ export default function StockoutsSimulatorPage() {
                           </p>
                         </td>
                         <td className="px-4 py-3.5 text-right font-mono font-bold text-rose-700">
-                          {ds.adWasteBleedDailyInr > 0
-                            ? formatInr(ds.adWasteBleedDailyInr)
-                            : "₹0"}
+                          {ds.adWasteBleedDailyInr > 0 ? formatInr(ds.adWasteBleedDailyInr) : "₹0"}
                         </td>
                       </tr>
                     ))}
@@ -1395,7 +1347,9 @@ export default function StockoutsSimulatorPage() {
                       </span>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600">
-                      <span>DRR: {c.totalDrr}/day · Avg {c.avgDohDays}d DOH</span>
+                      <span>
+                        DRR: {c.totalDrr}/day · Avg {c.avgDohDays}d DOH
+                      </span>
                       <span className="font-mono font-bold text-[#047857]">
                         +{c.totalRecommendedDispatchUnits} u
                       </span>
@@ -1413,7 +1367,8 @@ export default function StockoutsSimulatorPage() {
                   Shelf-Life Aware Dispatch Queue ({targetCoverDays}-Day Cover)
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Matches hub depletion forecast against warehouse FEFO batches meeting platform shelf-life gates
+                  Matches hub depletion forecast against warehouse FEFO batches meeting platform
+                  shelf-life gates
                 </p>
               </div>
             </div>
@@ -1497,7 +1452,8 @@ export default function StockoutsSimulatorPage() {
                   {darkStores.length === 0 && (
                     <tr>
                       <td colSpan={6} className="px-5 py-8 text-center text-xs text-slate-500">
-                        Sync dark-store telemetry first to compute replenishment schedules &amp; Pick-List CSVs.
+                        Sync dark-store telemetry first to compute replenishment schedules &amp;
+                        Pick-List CSVs.
                       </td>
                     </tr>
                   )}
@@ -1520,7 +1476,9 @@ export default function StockoutsSimulatorPage() {
               <p className="font-display mt-2 text-2xl font-bold text-[#047857] sm:text-[26px]">
                 {dockQc?.summary.dockReadyCount ?? 0} / {dockQc?.summary.totalPosAudited ?? 0}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">Pass EAN-13, FSSAI, MRP &amp; Life Gate</p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Pass EAN-13, FSSAI, MRP &amp; Life Gate
+              </p>
             </div>
             <div className="card-corp relative overflow-hidden rounded-2xl p-5">
               <div className="absolute inset-x-0 top-0 h-1 bg-[#E11D48]" />
@@ -1548,7 +1506,8 @@ export default function StockoutsSimulatorPage() {
                 Missing EAN / FSSAI
               </p>
               <p className="font-display mt-2 text-2xl font-bold text-[#0B0F14] sm:text-[26px]">
-                {dockQc?.summary.missingBarcodeCount ?? 0} EAN · {dockQc?.summary.missingFssaiCount ?? 0} FSSAI
+                {dockQc?.summary.missingBarcodeCount ?? 0} EAN ·{" "}
+                {dockQc?.summary.missingFssaiCount ?? 0} FSSAI
               </p>
               <p className="mt-1 text-[11px] text-slate-500">Verify stickers before ASN dispatch</p>
             </div>
@@ -1581,26 +1540,42 @@ export default function StockoutsSimulatorPage() {
                     <tr key={row.poId} className="hover:bg-emerald-50/35">
                       <td className="px-4 py-3.5">
                         <div className="font-mono font-bold text-[#0B0F14]">{row.poNumber}</div>
-                        <div className="text-[10px] font-semibold text-[#047857]">{row.platform}</div>
+                        <div className="text-[10px] font-semibold text-[#047857]">
+                          {row.platform}
+                        </div>
                       </td>
                       <td className="px-3 py-3.5">
-                        <div className="font-mono font-semibold text-[#0B0F14]">{row.internalSku}</div>
+                        <div className="font-mono font-semibold text-[#0B0F14]">
+                          {row.internalSku}
+                        </div>
                         <div className="text-[10px] text-slate-500">
                           {row.batchNumber ?? "No batch"} · {row.blockers[0] ?? "All checks green"}
                         </div>
                       </td>
                       <td className="px-3 py-3.5 font-mono">
-                        <span className={row.ean13Pass ? "font-bold text-[#047857]" : "font-bold text-[#E11D48]"}>
-                          {row.ean13Pass ? row.ean13Barcode ?? "VERIFIED" : "MISSING"}
+                        <span
+                          className={
+                            row.ean13Pass ? "font-bold text-[#047857]" : "font-bold text-[#E11D48]"
+                          }
+                        >
+                          {row.ean13Pass ? (row.ean13Barcode ?? "VERIFIED") : "MISSING"}
                         </span>
                       </td>
                       <td className="px-3 py-3.5 font-mono">
-                        <span className={row.fssaiPass ? "font-bold text-[#047857]" : "font-bold text-[#E11D48]"}>
-                          {row.fssaiPass ? row.fssaiLicense ?? "PRINTED" : "PENDING"}
+                        <span
+                          className={
+                            row.fssaiPass ? "font-bold text-[#047857]" : "font-bold text-[#E11D48]"
+                          }
+                        >
+                          {row.fssaiPass ? (row.fssaiLicense ?? "PRINTED") : "PENDING"}
                         </span>
                       </td>
                       <td className="px-3 py-3.5 font-mono">
-                        <span className={row.mrpPass ? "font-bold text-[#047857]" : "font-bold text-[#E11D48]"}>
+                        <span
+                          className={
+                            row.mrpPass ? "font-bold text-[#047857]" : "font-bold text-[#E11D48]"
+                          }
+                        >
                           {row.skuMrpInr ? `₹${row.skuMrpInr}` : "—"}
                           {row.mrpMismatch ? ` (!= ₹${row.batchMrpInr})` : ""}
                         </span>
@@ -1637,7 +1612,7 @@ export default function StockoutsSimulatorPage() {
                                         fssaiPrinted: true,
                                         mrpStickerVerified: true,
                                       }),
-                                    }
+                                    },
                                   );
                                   setDockQc(res);
                                   setBanner(`Dock QC verified & stamped for ${row.poNumber}.`);
@@ -1683,7 +1658,7 @@ export default function StockoutsSimulatorPage() {
             </div>
             <div className="card-corp rounded-2xl p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Live OOS Detected
+                Last OOS reports
               </p>
               <p className="font-mono mt-1.5 text-2xl font-extrabold text-[#E11D48]">
                 {pinSummary.oosCount}
@@ -1710,17 +1685,14 @@ export default function StockoutsSimulatorPage() {
             </div>
           </div>
 
-          <form
-            onSubmit={handleAddPinMonitor}
-            className="card-corp rounded-2xl p-5"
-          >
+          <form onSubmit={handleAddPinMonitor} className="card-corp rounded-2xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
                 <h2 className="font-display text-sm font-bold text-[#0B0F14]">
                   Add Real-Time Pin-Code Dark-Store Availability Monitor
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Poll 6-digit Indian PIN codes directly — no manual dark-store CSV uploads needed.
+                  Polling requires a configured provider and measured stock for each PIN.
                 </p>
               </div>
               <button
@@ -1738,14 +1710,14 @@ export default function StockoutsSimulatorPage() {
               <select
                 value={pinPlatform}
                 onChange={(e) =>
-                  setPinPlatform(e.target.value as "Blinkit" | "Zepto" | "Instamart" | "Minutes")
+                  setPinPlatform(e.target.value as "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket")
                 }
                 className="rounded-xl border border-slate-300 bg-[#F7F8FA] px-3 py-2 text-xs font-medium text-[#0B0F14]"
               >
                 <option value="Blinkit">Blinkit</option>
                 <option value="Zepto">Zepto</option>
                 <option value="Instamart">Swiggy Instamart</option>
-                <option value="Minutes">Flipkart Minutes</option>
+                <option value="Minutes">Flipkart Minutes</option><option value="BigBasket">BigBasket</option>
               </select>
               <input
                 required
@@ -1770,8 +1742,9 @@ export default function StockoutsSimulatorPage() {
                 onChange={(e) => setPinSkuInput(e.target.value)}
                 className="rounded-xl border border-slate-300 bg-[#F7F8FA] px-3 py-2 font-mono text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
               />
+              <input required type="number" min={0} step="any" placeholder="Daily units" className="rounded-xl border p-2 text-xs" value={pinDrrInput} onChange={e=>setPinDrrInput(e.target.value)}/>
               <input
-                type="number"
+                required type="number"
                 min={0}
                 placeholder="Daily Ad Spend INR"
                 value={pinAdSpendInput}
@@ -1806,7 +1779,9 @@ export default function StockoutsSimulatorPage() {
                   {pinMonitors.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="px-6 py-10 text-center text-slate-500">
-                        No PIN-code monitors configured yet. Add a 6-digit PIN above and click &ldquo;Poll Pin-Codes Now&rdquo; to auto-populate the Stockout Radar &amp; Ad-Waste Circuit Breaker.
+                        No PIN-code monitors configured yet. Add a 6-digit PIN above and click
+                        &ldquo;Poll Pin-Codes Now&rdquo; to auto-populate the Stockout Radar &amp;
+                        Ad-Waste Circuit Breaker.
                       </td>
                     </tr>
                   ) : (
@@ -1828,6 +1803,7 @@ export default function StockoutsSimulatorPage() {
                           {m.internalSku}
                         </td>
                         <td className="px-4 py-3">
+                          <p className="text-xs">{m.observationSource??"Legacy source unknown"} · {m.lastCheckedAt}</p>
                           {m.lastStatus ? (
                             <span
                               className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${
@@ -1886,7 +1862,8 @@ export default function StockoutsSimulatorPage() {
                   Sync Dark-Store Stock &amp; Ad Telemetry (CSV)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Format: platform,city,darkStoreCode,internalSku,onHandUnits,dailyRunRate,safetyStockDays,dailyAdSpendInr
+                  Format:
+                  platform,city,darkStoreCode,internalSku,onHandUnits,dailyRunRate,safetyStockDays,dailyAdSpendInr
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1895,7 +1872,7 @@ export default function StockoutsSimulatorPage() {
                   onClick={() =>
                     triggerCsvDownload(
                       "pulseshelf_darkstore_telemetry_sample.csv",
-                      SAMPLE_DARK_STORE_CSV
+                      SAMPLE_DARK_STORE_CSV,
                     )
                   }
                   className="btn-ghost inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#047857]"

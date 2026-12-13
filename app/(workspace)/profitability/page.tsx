@@ -21,13 +21,7 @@ import {
   WorkspaceSectionLoader,
   useWorkspace,
 } from "@/components/WorkspaceProvider";
-import {
-  ApiClientError,
-  apiFetch,
-  cachedApiFetch,
-  getCachedApi,
-  getStoredToken,
-} from "@/lib/api";
+import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 import { useTabSync } from "@/lib/use-tab-sync";
 
 const PROFIT_TABS = ["pnl", "drift", "whatif", "promos", "adguard"] as const;
@@ -63,6 +57,8 @@ interface ProfitabilityResponse {
     totalCommissionFeesInr: number;
     totalAdSpendInr: number;
     totalLeakageInr: number;
+    totalWrittenOffInr: number;
+    missingCosts?: string[];
     totalCogsInr?: number | null;
     totalNetMarginInr: number | null;
     avgNetMarginPct: number | null;
@@ -76,7 +72,7 @@ interface ProfitabilityResponse {
 function formatInr(n: number) {
   const abs = Math.abs(Math.round(n));
   const formatted = new Intl.NumberFormat("en-IN", {
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(abs);
   return n < 0 ? `-₹${formatted}` : `₹${formatted}`;
 }
@@ -154,11 +150,7 @@ interface DriftAuditResponse {
     expectedCommissionInr: number | null;
     overchargeInr: number;
     driftPct: number;
-    driftStatus:
-      | "COMMISSION_CREEP"
-      | "WITHIN_CONTRACT"
-      | "FAVORABLE_RATE"
-      | "NO_RATE_CARD";
+    driftStatus: "COMMISSION_CREEP" | "WITHIN_CONTRACT" | "FAVORABLE_RATE" | "NO_RATE_CARD";
   }>;
 }
 
@@ -196,7 +188,7 @@ interface WhatIfResponse {
 
 interface PromoEventRow {
   id: string;
-  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+  platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
   eventName: string;
   internalSku: string;
   skuTitle: string;
@@ -245,18 +237,18 @@ export default function ProfitabilityPage() {
       activeRules: number;
       pausedCampaigns: number;
       dailySavingsInr: number;
-      monthlySavingsRunRateInr: number;
+      monthlySavingsInr: number;
       cumulativeSavedInr: number;
     };
     rules: Array<{
       id: string;
-      platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes";
+      platform: "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
       internalSku: string;
       campaignName: string;
       minDohThreshold: number;
       maxAcosPct: number;
       dailyBudgetInr: number;
-      status: "ACTIVE" | "PAUSED_BY_GUARDRAIL";
+      status: "ACTIVE" | "PAUSE_RECOMMENDED";
       lastReason?: string;
       totalSavedInr: number;
     }>;
@@ -272,7 +264,9 @@ export default function ProfitabilityPage() {
       createdAt: string;
     }>;
   } | null>(null);
-  const [agPlatform, setAgPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes">("Blinkit");
+  const [agPlatform, setAgPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket">(
+    "Blinkit",
+  );
   const [agCampaign, setAgCampaign] = useState("Blinkit Brand Search - Protein Bar");
   const [agSku, setAgSku] = useState("NP-BAR-PRO60");
   const [agMinDoh, setAgMinDoh] = useState("1.5");
@@ -283,7 +277,9 @@ export default function ProfitabilityPage() {
   const [agBanner, setAgBanner] = useState("");
   const [promosData, setPromosData] = useState<PromosResponse | null>(null);
   const [savingPromo, setSavingPromo] = useState(false);
-  const [promoPlatform, setPromoPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes">("Blinkit");
+  const [promoPlatform, setPromoPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket">(
+    "Blinkit",
+  );
   const [promoName, setPromoName] = useState("Blinkit Super-Saver Weekend");
   const [promoSku, setPromoSku] = useState("NP-BAR-PRO60");
   const [promoBaseUnits, setPromoBaseUnits] = useState("120");
@@ -292,8 +288,8 @@ export default function ProfitabilityPage() {
   const [promoSalePrice, setPromoSalePrice] = useState("429");
   const [promoPlatFund, setPromoPlatFund] = useState("30");
   const [promoAdSpend, setPromoAdSpend] = useState("15000");
-  const [data, setData] = useState<ProfitabilityResponse | null>(
-    () => getCachedApi<ProfitabilityResponse>("/api/profitability")
+  const [data, setData] = useState<ProfitabilityResponse | null>(() =>
+    getCachedApi<ProfitabilityResponse>("/api/profitability"),
   );
   const [driftData, setDriftData] = useState<DriftAuditResponse | null>(null);
   const [driftError, setDriftError] = useState<string | null>(null);
@@ -302,9 +298,7 @@ export default function ProfitabilityPage() {
   const [exportingPdf, setExportingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<
-    "ALL" | "BLEEDING" | "HEALTHY" | "OUTRIGHT" | "SOR"
-  >("ALL");
+  const [filter, setFilter] = useState<"ALL" | "BLEEDING" | "HEALTHY" | "OUTRIGHT" | "SOR">("ALL");
   const [selectedSku, setSelectedSku] = useState<PnlRow | null>(null);
 
   // What-If Simulator State
@@ -339,7 +333,7 @@ export default function ProfitabilityPage() {
             autoPauseOnOos: true,
             dailyBudgetInr: Number(agBudget) || 1500,
           }),
-        }
+        },
       );
       setAdGuardData(res);
       setAgBanner(`Saved Ad-Pause Guardrail rule for ${agCampaign} (${agPlatform}).`);
@@ -357,8 +351,8 @@ export default function ProfitabilityPage() {
       const res = await apiFetch<
         NonNullable<typeof adGuardData> & {
           evaluatedCount: number;
-          pausedCount: number;
-          resumedCount: number;
+          pauseRecommendations: number;
+          clearedRecommendations: number;
         }
       >("/api/profitability/ad-guardrails/evaluate", {
         method: "POST",
@@ -366,7 +360,7 @@ export default function ProfitabilityPage() {
       });
       setAdGuardData(res);
       setAgBanner(
-        `Evaluated ${res.evaluatedCount} rule(s): paused ${res.pausedCount} OOS/high-ACOS campaign(s), resumed ${res.resumedCount}.`
+        `Evaluated ${res.evaluatedCount} rule(s): recommended ${res.pauseRecommendations} pauses, cleared ${res.clearedRecommendations} recommendations.`,
       );
     } catch (err) {
       setAgBanner(err instanceof Error ? err.message : "Guardrail evaluation failed.");
@@ -411,17 +405,15 @@ export default function ProfitabilityPage() {
       try {
         const [pnlRes, driftRes, promoRes, adRes] = await Promise.all([
           cachedApiFetch<ProfitabilityResponse>("/api/profitability"),
-          cachedApiFetch<DriftAuditResponse>("/api/rate-cards/drift-audit").catch(
-            (e) => {
-              if (e instanceof ApiClientError && e.status === 403) {
-                setDriftError("Rate-Card Drift Audit is restricted to Founder and CA roles.");
-              }
-              return null;
+          cachedApiFetch<DriftAuditResponse>("/api/rate-cards/drift-audit").catch((e) => {
+            if (e instanceof ApiClientError && e.status === 403) {
+              setDriftError("Rate-Card Drift Audit is restricted to Founder and CA roles.");
             }
-          ),
+            return null;
+          }),
           cachedApiFetch<PromosResponse>("/api/profitability/promos").catch(() => null),
           cachedApiFetch<NonNullable<typeof adGuardData>>("/api/profitability/ad-guardrails").catch(
-            () => null
+            () => null,
           ),
         ]);
         setData(pnlRes);
@@ -444,7 +436,7 @@ export default function ProfitabilityPage() {
         setRefreshing(false);
       }
     },
-    [workspaceEpoch]
+    [workspaceEpoch],
   );
 
   useEffect(() => {
@@ -496,7 +488,7 @@ export default function ProfitabilityPage() {
         throw new Error(
           res.status === 403
             ? "Board P&L PDF requires Founder or CA effective workspace access."
-            : `Failed to generate Board P&L PDF (${res.status})`
+            : `Failed to generate Board P&L PDF (${res.status})`,
         );
       }
       const blob = await res.blob();
@@ -523,22 +515,15 @@ export default function ProfitabilityPage() {
       };
     }
     const bleedingCount = data.rows.filter(
-      (r) => getRowEffectiveStatus(r) === "BURNING_MARGIN"
+      (r) => getRowEffectiveStatus(r) === "BURNING_MARGIN",
     ).length;
-    const healthyCount = data.rows.filter(
-      (r) => getRowEffectiveStatus(r) === "PROFITABLE"
-    ).length;
+    const healthyCount = data.rows.filter((r) => getRowEffectiveStatus(r) === "PROFITABLE").length;
     const totalCogsInr =
-      data.summary.totalCogsInr ??
-      data.rows.reduce((s, r) => s + (r.cogsInr ?? 0), 0);
+      data.summary.totalCogsInr ?? data.rows.reduce((s, r) => s + (r.cogsInr ?? 0), 0);
 
     const q = search.trim().toLowerCase();
     const filteredRows = data.rows.filter((r) => {
-      if (
-        q &&
-        !r.internalSku.toLowerCase().includes(q) &&
-        !r.title.toLowerCase().includes(q)
-      ) {
+      if (q && !r.internalSku.toLowerCase().includes(q) && !r.title.toLowerCase().includes(q)) {
         return false;
       }
       const st = getRowEffectiveStatus(r);
@@ -560,23 +545,20 @@ export default function ProfitabilityPage() {
     },
     drift: {
       title: "Rate-Card Drift Auditor",
-      subtitle:
-        "Detect silent commission, handling & fulfillment fee creep above contracted slabs",
+      subtitle: "Detect silent commission, handling & fulfillment fee creep above contracted slabs",
     },
     whatif: {
       title: "What-If Margin Simulator",
-      subtitle:
-        "Model MRP changes, ad spend shifts & commission hikes on SKU net contribution",
+      subtitle: "Model MRP changes, ad spend shifts & commission hikes on SKU net contribution",
     },
     promos: {
       title: "Promo Co-Op ROI Tracker",
-      subtitle:
-        "Measure incremental lift vs. brand-funded discounts across Q-comm festival events",
+      subtitle: "Measure incremental lift vs. brand-funded discounts across Q-comm festival events",
     },
     adguard: {
       title: "Ad-Pause Guardrails",
       subtitle:
-        "Automated campaign pause rules when ACOS breaches breakeven or dark-store stock dips",
+        "Recommend pauses when ACOS breaches breakeven or dark-store stock dips",
     },
   }[subTab];
 
@@ -612,10 +594,17 @@ export default function ProfitabilityPage() {
       hidden: false,
     },
     {
-      label: "GRN / RTV Leakage",
+      label: "Outstanding claims",
       amount: data.summary.totalLeakageInr,
       color: "bg-[#E11D48]",
       dot: "bg-[#E11D48]",
+      hidden: false,
+    },
+    {
+      label: "Written off",
+      amount: data.summary.totalWrittenOffInr ?? 0,
+      color: "bg-amber-500",
+      dot: "bg-amber-500",
       hidden: false,
     },
     {
@@ -638,7 +627,9 @@ export default function ProfitabilityPage() {
             disabled={refreshing}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#0B0F14] shadow-xs transition hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 text-[#047857] ${refreshing ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-[#047857] ${refreshing ? "animate-spin" : ""}`}
+            />
             Refresh
           </button>
           {canDownloadBoardPdf && (
@@ -654,6 +645,12 @@ export default function ProfitabilityPage() {
         </div>
       }
     >
+      {data.canViewCogs && !!data.summary.missingCosts?.length && (
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Margin is provisional. Costs are missing for {data.summary.missingCosts.length} SKUs.
+          Review the SKU master.
+        </p>
+      )}
       {pdfError && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-[#E11D48]">
           <AlertTriangle size={14} /> {pdfError}
@@ -662,484 +659,524 @@ export default function ProfitabilityPage() {
 
       {!data.canViewCogs && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
-          <Lock size={14} /> COGS, Net Margin &amp; Breakeven ACOS guardrails are masked for Agency/Ops seats by workspace RBAC rules. ROAS, Actual ACOS, Gross Sales &amp; Leakage remain active.
+          <Lock size={14} /> COGS, Net Margin &amp; Breakeven ACOS guardrails are masked for
+          Agency/Ops seats by workspace RBAC rules. ROAS, Actual ACOS, Gross Sales &amp; Leakage
+          remain active.
         </div>
       )}
 
       {subTab === "pnl" && (
         <>
-
-      {/* Executive KPI Strip (equal-height cards, crisp single-line tabular numerals) */}
-      <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Gross Q-Comm Sales
-            </p>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#047857]">
-              <BarChart3 className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold tracking-tight text-[#0B0F14] tabular-nums sm:text-[26px]">
-            {formatInr(data.summary.totalGrossSalesInr)}
-          </p>
-          <div className="mt-3 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500">
-              Commissions ({pctOf(data.summary.totalCommissionFeesInr, gross)})
-            </span>
-            <span className="font-mono font-semibold text-slate-700">
-              {formatInr(-data.summary.totalCommissionFeesInr)}
-            </span>
-          </div>
-        </div>
-
-        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-[#E11D48]" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              GRN / RTV Leakage
-            </p>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-50 text-[#E11D48]">
-              <AlertTriangle className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="font-display mt-3 text-2xl font-bold tracking-tight text-[#E11D48] tabular-nums sm:text-[26px]">
-            {formatInr(-data.summary.totalLeakageInr)}
-          </p>
-          <div className="mt-3 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500">Unresolved short-pays</span>
-            <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-[#E11D48]">
-              {pctOf(data.summary.totalLeakageInr, gross)} of revenue
-            </span>
-          </div>
-        </div>
-
-        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Blended ACOS &amp; Guard
-            </p>
-            <span
-              className={`flex h-8 w-8 items-center justify-center rounded-xl ${
-                computedStats.bleedingCount > 0
-                  ? "bg-rose-50 text-[#E11D48]"
-                  : "bg-emerald-50 text-[#059669]"
-              }`}
-            >
-              {computedStats.bleedingCount > 0 ? (
-                <Flame className="h-4 w-4" />
-              ) : (
-                <TrendingUp className="h-4 w-4" />
-              )}
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold tracking-tight text-[#0B0F14] tabular-nums sm:text-[26px]">
-              {data.summary.blendedAcosPct}%
-            </span>
-            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#059669]">
-              {data.summary.blendedRoas}x ROAS
-            </span>
-          </div>
-          <div className="mt-3 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500">
-              Spend: {formatInr(data.summary.totalAdSpendInr)}
-            </span>
-            <span
-              className={`font-semibold ${
-                computedStats.bleedingCount > 0 ? "text-[#E11D48]" : "text-[#047857]"
-              }`}
-            >
-              {data.canViewCogs
-                ? computedStats.bleedingCount > 0
-                  ? `${computedStats.bleedingCount} SKU margin-loss alert`
-                  : "All SKUs inside guardrail"
-                : "ROAS tracked"}
-            </span>
-          </div>
-        </div>
-
-        <div className="card-gradient-border relative flex flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-white via-white to-teal-50/60 p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#047857] to-[#10B981]" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              True Net Contribution
-            </p>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-[#047857]">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap items-baseline gap-2">
-            <span className="font-display text-2xl font-bold tracking-tight text-[#047857] tabular-nums sm:text-[26px]">
-              {data.canViewCogs && data.summary.totalNetMarginInr !== null
-                ? formatInr(data.summary.totalNetMarginInr)
-                : "COGS Hidden"}
-            </span>
-            {data.canViewCogs && data.summary.avgNetMarginPct !== null && (
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#047857]">
-                {data.summary.avgNetMarginPct}% Net
-              </span>
-            )}
-          </div>
-          <div className="mt-3 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500">After fees, ads, leakage &amp; COGS</span>
-            {data.canViewCogs && (
-              <span className="font-mono font-semibold text-slate-700">
-                COGS {formatInr(-computedStats.totalCogsInr)}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Executive Revenue-to-Contribution Waterfall Visualizer */}
-      <div className="card-corp rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-[#0B0F14]">
-              Revenue-to-Net-Contribution Rupee Bridge
-            </h2>
-            <p className="text-xs text-slate-500">
-              Exact share of every Q-Commerce rupee across net contribution, channel fees, ads, dispute leakage &amp; COGS
-            </p>
-          </div>
-          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-[#0B0F14]">
-            Click any SKU row below for unit-economics bridge
-          </span>
-        </div>
-
-        <div className="mt-4 flex h-3.5 w-full overflow-hidden rounded-full bg-slate-100 p-0.5">
-          {waterfallSegments.map((seg) => {
-            const widthPct = Math.max(2, (seg.amount / gross) * 100);
-            return (
-              <div
-                key={seg.label}
-                style={{ width: `${widthPct}%` }}
-                title={`${seg.label}: ${formatInr(seg.amount)} (${pctOf(seg.amount, gross)})`}
-                className={`${seg.color} h-full first:rounded-l-full last:rounded-r-full transition-all`}
-              />
-            );
-          })}
-        </div>
-
-        <div className="mt-3.5 flex flex-wrap gap-3">
-          {waterfallSegments.map((seg) => (
-            <div
-              key={seg.label}
-              className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 text-xs"
-            >
-              <span className={`h-2.5 w-2.5 rounded-full ${seg.dot}`} />
-              <span className="font-medium text-slate-600">{seg.label}</span>
-              <span className="font-mono font-bold text-[#0B0F14]">
-                {formatInr(seg.amount)}
-              </span>
-              <span className="text-[11px] font-semibold text-slate-400">
-                ({pctOf(seg.amount, gross)})
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Filter Toolbar + Detailed SKU Waterfall Table */}
-      <div className="card-corp overflow-hidden rounded-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: "ALL", label: `All SKUs (${data.rows.length})` },
-                ...(data.canViewCogs
-                  ? [
-                      {
-                        id: "BLEEDING" as const,
-                        label: `Margin Alerts (${computedStats.bleedingCount})`,
-                      },
-                      {
-                        id: "HEALTHY" as const,
-                        label: `Healthy (${computedStats.healthyCount})`,
-                      },
-                    ]
-                  : []),
-                { id: "OUTRIGHT", label: "Outright PO" },
-                { id: "SOR", label: "SOR Consignment" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setFilter(tab.id)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  filter === tab.id
-                    ? "bg-[#0B0F14] text-white shadow-xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter SKU code or product..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="px-5 py-3.5">SKU &amp; Supply Track</th>
-                <th className="px-3 py-3.5 text-right">Gross Sales</th>
-                <th className="px-3 py-3.5 text-right">Commissions</th>
-                <th className="px-3 py-3.5 text-right">Ad Spend</th>
-                <th className="px-4 py-3.5">Breakeven ACOS Guard</th>
-                <th className="px-3 py-3.5 text-right">Leakage</th>
-                <th className="px-3 py-3.5 text-right">COGS</th>
-                <th className="px-3 py-3.5 text-right">Net Margin</th>
-                <th className="px-5 py-3.5 text-right">Guardrail</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {computedStats.filteredRows.map((r) => {
-                const effStatus = getRowEffectiveStatus(r);
-                const badge = acosBadge(effStatus, r.netMarginInr);
-                const be = r.breakevenAcosPct ?? 0;
-                const fillRatio =
-                  be > 0 ? Math.min(100, Math.round((r.actualAcosPct / be) * 100)) : r.actualAcosPct > 0 ? 100 : 0;
-
-                return (
-                  <tr
-                    key={r.id}
-                    onClick={() => setSelectedSku(r)}
-                    className="cursor-pointer transition hover:bg-emerald-50/40"
-                  >
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#0B0F14]">
-                          {r.internalSku}
-                        </span>
-                        <span
-                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                            r.supplyModel === "SOR"
-                              ? "bg-emerald-50 text-[#059669]"
-                              : "bg-emerald-50 text-[#047857]"
-                          }`}
-                        >
-                          {r.supplyModel}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 font-medium text-slate-600">{r.title}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
-                        <span>{r.unitsSold.toLocaleString("en-IN")} units</span>
-                        {r.platforms.slice(0, 3).map((p) => (
-                          <span
-                            key={p}
-                            className="rounded border border-slate-200 bg-white px-1.5 py-0.2 font-medium text-slate-500"
-                          >
-                            {p}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-4 text-right font-mono font-bold text-[#0B0F14] tabular-nums">
-                      {formatInr(r.grossSalesInr)}
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-4 text-right font-mono tabular-nums">
-                      <div className="text-slate-700">{formatInr(-r.commissionFeesInr)}</div>
-                      <div className="text-[10px] text-slate-400">
-                        {pctOf(r.commissionFeesInr, Math.max(1, r.grossSalesInr))}
-                      </div>
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-4 text-right font-mono tabular-nums">
-                      <div className="font-medium text-slate-700">{formatInr(-r.adSpendInr)}</div>
-                      <div className="text-[10px] text-slate-400">
-                        {r.actualAcosPct}% ACOS · {r.roas}x
-                      </div>
-                    </td>
-
-                    <td className="min-w-[175px] px-4 py-4">
-                      {r.breakevenAcosPct !== null ? (
-                        <div>
-                          <div className="flex items-center justify-between text-[11px] font-mono">
-                            <span className="font-bold text-[#047857]">
-                              Max {r.breakevenAcosPct}%
-                            </span>
-                            <span className="text-[10px] text-slate-400">
-                              {r.minTargetRoas !== null ? `Min ${r.minTargetRoas}x` : "No headroom"}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              style={{ width: `${fillRatio}%` }}
-                              className={`h-full rounded-full ${
-                                effStatus === "BURNING_MARGIN"
-                                  ? "bg-[#E11D48]"
-                                  : effStatus === "THIN_BUFFER"
-                                    ? "bg-amber-500"
-                                    : "bg-[#047857]"
-                              }`}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-slate-400">Hidden</span>
-                      )}
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-4 text-right font-mono font-semibold text-[#E11D48] tabular-nums">
-                      {r.leakageInr > 0 ? formatInr(-r.leakageInr) : "₹0"}
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-4 text-right font-mono text-slate-600 tabular-nums">
-                      {r.cogsInr !== null ? formatInr(-r.cogsInr) : "Hidden"}
-                    </td>
-
-                    <td className="whitespace-nowrap px-3 py-4 text-right font-mono tabular-nums">
-                      {r.netMarginInr !== null ? (
-                        <div>
-                          <div
-                            className={`font-bold ${
-                              r.netMarginInr < 0
-                                ? "text-[#E11D48]"
-                                : (r.netMarginPct ?? 0) >= 15
-                                  ? "text-[#047857]"
-                                  : "text-amber-700"
-                            }`}
-                          >
-                            {formatInr(r.netMarginInr)}
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            {r.netMarginPct}% margin
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-amber-700">ROAS {r.roas}x</span>
-                      )}
-                    </td>
-
-                    <td className="whitespace-nowrap px-5 py-4 text-right">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
-                        {badge.label}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-
-              {computedStats.filteredRows.length === 0 && (
-                <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-sm text-slate-500">
-                    No SKUs match the selected filter.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* SKU Unit Economics Slide-Over Modal */}
-      {selectedSku && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0F14]/45 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm font-bold text-[#0B0F14]">
-                    {selectedSku.internalSku}
-                  </span>
-                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-[#047857]">
-                    {selectedSku.supplyModel}
-                  </span>
-                </div>
-                <h3 className="mt-1 text-base font-bold text-slate-800">
-                  {selectedSku.title}
-                </h3>
+          {/* Executive KPI Strip (equal-height cards, crisp single-line tabular numerals) */}
+          <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Gross Q-Comm Sales
+                </p>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#047857]">
+                  <BarChart3 className="h-4 w-4" />
+                </span>
               </div>
-              <button
-                onClick={() => setSelectedSku(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-2.5 text-xs">
-              {[
-                { label: "Gross Q-Commerce Sales", val: formatInr(selectedSku.grossSalesInr), cls: "font-bold text-[#0B0F14]" },
-                { label: "Platform Commissions & Handling", val: formatInr(-selectedSku.commissionFeesInr), cls: "text-slate-700" },
-                { label: "GRN / RTV Unresolved Leakage", val: formatInr(-selectedSku.leakageInr), cls: "font-semibold text-[#E11D48]" },
-                ...(selectedSku.cogsInr !== null
-                  ? [
-                      { label: "Landed COGS", val: formatInr(-selectedSku.cogsInr), cls: "text-slate-700" },
-                      { label: "Pre-Ad Contribution Pool", val: formatInr(selectedSku.preAdMarginInr ?? 0), cls: "font-bold text-[#047857]" },
-                    ]
-                  : []),
-                { label: `Ad Spend (${selectedSku.actualAcosPct}% ACOS · ${selectedSku.roas}x ROAS)`, val: formatInr(-selectedSku.adSpendInr), cls: "text-[#059669] font-semibold" },
-              ].map((line) => (
-                <div
-                  key={line.label}
-                  className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5"
-                >
-                  <span className="text-slate-600">{line.label}</span>
-                  <span className={`font-mono ${line.cls}`}>{line.val}</span>
-                </div>
-              ))}
-
-              <div className="flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-3">
-                <span className="font-bold text-[#0B0F14]">True Net Contribution</span>
-                <span
-                  className={`font-mono text-sm font-bold ${
-                    (selectedSku.netMarginInr ?? 0) < 0 ? "text-[#E11D48]" : "text-[#047857]"
-                  }`}
-                >
-                  {selectedSku.netMarginInr !== null
-                    ? `${formatInr(selectedSku.netMarginInr)} (${selectedSku.netMarginPct}%)`
-                    : "Masked for Role"}
+              <p className="font-display mt-3 text-2xl font-bold tracking-tight text-[#0B0F14] tabular-nums sm:text-[26px]">
+                {formatInr(data.summary.totalGrossSalesInr)}
+              </p>
+              <div className="mt-3 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500">
+                  Commissions ({pctOf(data.summary.totalCommissionFeesInr, gross)})
+                </span>
+                <span className="font-mono font-semibold text-slate-700">
+                  {formatInr(-data.summary.totalCommissionFeesInr)}
                 </span>
               </div>
             </div>
 
-            {selectedSku.breakevenAcosPct !== null && (
-              <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs text-[#0B0F14]">
-                {(selectedSku.netMarginInr ?? 0) < 0 ||
-                selectedSku.actualAcosPct > selectedSku.breakevenAcosPct ? (
-                  <>
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-[#E11D48]" />
-                    <span>
-                      Action: Pause high-ACOS ad campaigns or resolve ₹
-                      {selectedSku.leakageInr.toLocaleString("en-IN")} open deduction before increasing spends.
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#047857]" />
-                    <span>
-                      Guardrail healthy: Safe to scale performance ads up to{" "}
-                      <strong>{selectedSku.breakevenAcosPct}% ACOS</strong> (min{" "}
-                      <strong>{selectedSku.minTargetRoas ?? "—"}x ROAS</strong>).
-                    </span>
-                  </>
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-[#E11D48]" />
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Outstanding claims
+                </p>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-50 text-[#E11D48]">
+                  <AlertTriangle className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="font-display mt-3 text-2xl font-bold tracking-tight text-[#E11D48] tabular-nums sm:text-[26px]">
+                {formatInr(-data.summary.totalLeakageInr)}
+              </p>
+              <div className="mt-3 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500">Unresolved short-pays</span>
+                <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-[#E11D48]">
+                  {pctOf(data.summary.totalLeakageInr, gross)} of revenue
+                </span>
+              </div>
+            </div>
+
+            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Blended ACOS &amp; Guard
+                </p>
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-xl ${
+                    computedStats.bleedingCount > 0
+                      ? "bg-rose-50 text-[#E11D48]"
+                      : "bg-emerald-50 text-[#059669]"
+                  }`}
+                >
+                  {computedStats.bleedingCount > 0 ? (
+                    <Flame className="h-4 w-4" />
+                  ) : (
+                    <TrendingUp className="h-4 w-4" />
+                  )}
+                </span>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="font-display text-2xl font-bold tracking-tight text-[#0B0F14] tabular-nums sm:text-[26px]">
+                  {data.summary.blendedAcosPct}%
+                </span>
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#059669]">
+                  {data.summary.blendedRoas}x ROAS
+                </span>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500">
+                  Spend: {formatInr(data.summary.totalAdSpendInr)}
+                </span>
+                <span
+                  className={`font-semibold ${
+                    computedStats.bleedingCount > 0 ? "text-[#E11D48]" : "text-[#047857]"
+                  }`}
+                >
+                  {data.canViewCogs
+                    ? computedStats.bleedingCount > 0
+                      ? `${computedStats.bleedingCount} SKU margin-loss alert`
+                      : "All SKUs inside guardrail"
+                    : "ROAS tracked"}
+                </span>
+              </div>
+            </div>
+
+            <div className="card-gradient-border relative flex flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-white via-white to-teal-50/60 p-5">
+              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#047857] to-[#10B981]" />
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  True Net Contribution
+                </p>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-[#047857]">
+                  <ShieldCheck className="h-4 w-4" />
+                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap items-baseline gap-2">
+                <span className="font-display text-2xl font-bold tracking-tight text-[#047857] tabular-nums sm:text-[26px]">
+                  {data.canViewCogs && data.summary.totalNetMarginInr !== null
+                    ? formatInr(data.summary.totalNetMarginInr)
+                    : "COGS Hidden"}
+                </span>
+                {data.canViewCogs && data.summary.avgNetMarginPct !== null && (
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#047857]">
+                    {data.summary.avgNetMarginPct}% Net
+                  </span>
                 )}
               </div>
-            )}
+              <div className="mt-3 flex items-center justify-between text-[11px]">
+                <span className="text-slate-500">After fees, ads, leakage &amp; COGS</span>
+                {data.canViewCogs && (
+                  <span className="font-mono font-semibold text-slate-700">
+                    COGS {formatInr(-computedStats.totalCogsInr)}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+
+          {/* Executive Revenue-to-Contribution Waterfall Visualizer */}
+          <div className="card-corp rounded-2xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#0B0F14]">
+                  Revenue-to-Net-Contribution Rupee Bridge
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Exact share of every Q-Commerce rupee across net contribution, channel fees, ads,
+                  dispute leakage &amp; COGS
+                </p>
+              </div>
+              <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-[#0B0F14]">
+                Click any SKU row below for unit-economics bridge
+              </span>
+            </div>
+
+            <div className="mt-4 flex h-3.5 w-full overflow-hidden rounded-full bg-slate-100 p-0.5">
+              {waterfallSegments.map((seg) => {
+                const widthPct = Math.max(2, (seg.amount / gross) * 100);
+                return (
+                  <div
+                    key={seg.label}
+                    style={{ width: `${widthPct}%` }}
+                    title={`${seg.label}: ${formatInr(seg.amount)} (${pctOf(seg.amount, gross)})`}
+                    className={`${seg.color} h-full first:rounded-l-full last:rounded-r-full transition-all`}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="mt-3.5 flex flex-wrap gap-3">
+              {waterfallSegments.map((seg) => (
+                <div
+                  key={seg.label}
+                  className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-1.5 text-xs"
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full ${seg.dot}`} />
+                  <span className="font-medium text-slate-600">{seg.label}</span>
+                  <span className="font-mono font-bold text-[#0B0F14]">
+                    {formatInr(seg.amount)}
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    ({pctOf(seg.amount, gross)})
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Filter Toolbar + Detailed SKU Waterfall Table */}
+          <div className="card-corp overflow-hidden rounded-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "ALL", label: `All SKUs (${data.rows.length})` },
+                    ...(data.canViewCogs
+                      ? [
+                          {
+                            id: "BLEEDING" as const,
+                            label: `Margin Alerts (${computedStats.bleedingCount})`,
+                          },
+                          {
+                            id: "HEALTHY" as const,
+                            label: `Healthy (${computedStats.healthyCount})`,
+                          },
+                        ]
+                      : []),
+                    { id: "OUTRIGHT", label: "Outright PO" },
+                    { id: "SOR", label: "SOR Consignment" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setFilter(tab.id)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                      filter === tab.id
+                        ? "bg-[#0B0F14] text-white shadow-xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Filter SKU code or product..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[960px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="px-5 py-3.5">SKU &amp; Supply Track</th>
+                    <th className="px-3 py-3.5 text-right">Gross Sales</th>
+                    <th className="px-3 py-3.5 text-right">Commissions</th>
+                    <th className="px-3 py-3.5 text-right">Ad Spend</th>
+                    <th className="px-4 py-3.5">Breakeven ACOS Guard</th>
+                    <th className="px-3 py-3.5 text-right">Leakage</th>
+                    <th className="px-3 py-3.5 text-right">COGS</th>
+                    <th className="px-3 py-3.5 text-right">Net Margin</th>
+                    <th className="px-5 py-3.5 text-right">Guardrail</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {computedStats.filteredRows.map((r) => {
+                    const effStatus = getRowEffectiveStatus(r);
+                    const badge = acosBadge(effStatus, r.netMarginInr);
+                    const be = r.breakevenAcosPct ?? 0;
+                    const fillRatio =
+                      be > 0
+                        ? Math.min(100, Math.round((r.actualAcosPct / be) * 100))
+                        : r.actualAcosPct > 0
+                          ? 100
+                          : 0;
+
+                    return (
+                      <tr
+                        key={r.id}
+                        onClick={() => setSelectedSku(r)}
+                        className="cursor-pointer transition hover:bg-emerald-50/40"
+                      >
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-[#0B0F14]">
+                              {r.internalSku}
+                            </span>
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                r.supplyModel === "SOR"
+                                  ? "bg-emerald-50 text-[#059669]"
+                                  : "bg-emerald-50 text-[#047857]"
+                              }`}
+                            >
+                              {r.supplyModel}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 font-medium text-slate-600">{r.title}</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                            <span>{r.unitsSold.toLocaleString("en-IN")} units</span>
+                            {r.platforms.slice(0, 3).map((p) => (
+                              <span
+                                key={p}
+                                className="rounded border border-slate-200 bg-white px-1.5 py-0.2 font-medium text-slate-500"
+                              >
+                                {p}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-right font-mono font-bold text-[#0B0F14] tabular-nums">
+                          {formatInr(r.grossSalesInr)}
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-right font-mono tabular-nums">
+                          <div className="text-slate-700">{formatInr(-r.commissionFeesInr)}</div>
+                          <div className="text-[10px] text-slate-400">
+                            {pctOf(r.commissionFeesInr, Math.max(1, r.grossSalesInr))}
+                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-right font-mono tabular-nums">
+                          <div className="font-medium text-slate-700">
+                            {formatInr(-r.adSpendInr)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {r.actualAcosPct}% ACOS · {r.roas}x
+                          </div>
+                        </td>
+
+                        <td className="min-w-[175px] px-4 py-4">
+                          {r.breakevenAcosPct !== null ? (
+                            <div>
+                              <div className="flex items-center justify-between text-[11px] font-mono">
+                                <span className="font-bold text-[#047857]">
+                                  Max {r.breakevenAcosPct}%
+                                </span>
+                                <span className="text-[10px] text-slate-400">
+                                  {r.minTargetRoas !== null
+                                    ? `Min ${r.minTargetRoas}x`
+                                    : "No headroom"}
+                                </span>
+                              </div>
+                              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  style={{ width: `${fillRatio}%` }}
+                                  className={`h-full rounded-full ${
+                                    effStatus === "BURNING_MARGIN"
+                                      ? "bg-[#E11D48]"
+                                      : effStatus === "THIN_BUFFER"
+                                        ? "bg-amber-500"
+                                        : "bg-[#047857]"
+                                  }`}
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">Hidden</span>
+                          )}
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-right font-mono font-semibold text-[#E11D48] tabular-nums">
+                          {r.leakageInr > 0 ? formatInr(-r.leakageInr) : "₹0"}
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-right font-mono text-slate-600 tabular-nums">
+                          {r.cogsInr !== null ? formatInr(-r.cogsInr) : "Hidden"}
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-right font-mono tabular-nums">
+                          {r.netMarginInr !== null ? (
+                            <div>
+                              <div
+                                className={`font-bold ${
+                                  r.netMarginInr < 0
+                                    ? "text-[#E11D48]"
+                                    : (r.netMarginPct ?? 0) >= 15
+                                      ? "text-[#047857]"
+                                      : "text-amber-700"
+                                }`}
+                              >
+                                {formatInr(r.netMarginInr)}
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                {r.netMarginPct}% margin
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-amber-700">ROAS {r.roas}x</span>
+                          )}
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 text-right">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
+                            {badge.label}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {computedStats.filteredRows.length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="px-5 py-10 text-center text-sm text-slate-500">
+                        No SKUs match the selected filter.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* SKU Unit Economics Slide-Over Modal */}
+          {selectedSku && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0F14]/45 p-4 backdrop-blur-xs">
+              <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+                <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm font-bold text-[#0B0F14]">
+                        {selectedSku.internalSku}
+                      </span>
+                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-[#047857]">
+                        {selectedSku.supplyModel}
+                      </span>
+                    </div>
+                    <h3 className="mt-1 text-base font-bold text-slate-800">{selectedSku.title}</h3>
+                  </div>
+                  <button
+                    onClick={() => setSelectedSku(null)}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-4 space-y-2.5 text-xs">
+                  {[
+                    {
+                      label: "Gross Q-Commerce Sales",
+                      val: formatInr(selectedSku.grossSalesInr),
+                      cls: "font-bold text-[#0B0F14]",
+                    },
+                    {
+                      label: "Platform Commissions & Handling",
+                      val: formatInr(-selectedSku.commissionFeesInr),
+                      cls: "text-slate-700",
+                    },
+                    {
+                      label: "GRN / RTV Unresolved Leakage",
+                      val: formatInr(-selectedSku.leakageInr),
+                      cls: "font-semibold text-[#E11D48]",
+                    },
+                    ...(selectedSku.cogsInr !== null
+                      ? [
+                          {
+                            label: "Written off",
+                            amount: data.summary.totalWrittenOffInr ?? 0,
+                            color: "bg-amber-500",
+                            dot: "bg-amber-500",
+                            hidden: false,
+                          },
+                          {
+                            label: "Landed COGS",
+                            val: formatInr(-selectedSku.cogsInr),
+                            cls: "text-slate-700",
+                          },
+                          {
+                            label: "Pre-Ad Contribution Pool",
+                            val: formatInr(selectedSku.preAdMarginInr ?? 0),
+                            cls: "font-bold text-[#047857]",
+                          },
+                        ]
+                      : []),
+                    {
+                      label: `Ad Spend (${selectedSku.actualAcosPct}% ACOS · ${selectedSku.roas}x ROAS)`,
+                      val: formatInr(-selectedSku.adSpendInr),
+                      cls: "text-[#059669] font-semibold",
+                    },
+                  ].map((line) => (
+                    <div
+                      key={line.label}
+                      className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5"
+                    >
+                      <span className="text-slate-600">{line.label}</span>
+                      <span className={`font-mono ${line.cls}`}>{line.val}</span>
+                    </div>
+                  ))}
+
+                  <div className="flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-3">
+                    <span className="font-bold text-[#0B0F14]">True Net Contribution</span>
+                    <span
+                      className={`font-mono text-sm font-bold ${
+                        (selectedSku.netMarginInr ?? 0) < 0 ? "text-[#E11D48]" : "text-[#047857]"
+                      }`}
+                    >
+                      {selectedSku.netMarginInr !== null
+                        ? `${formatInr(selectedSku.netMarginInr)} (${selectedSku.netMarginPct}%)`
+                        : "Masked for Role"}
+                    </span>
+                  </div>
+                </div>
+
+                {selectedSku.breakevenAcosPct !== null && (
+                  <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs text-[#0B0F14]">
+                    {(selectedSku.netMarginInr ?? 0) < 0 ||
+                    selectedSku.actualAcosPct > selectedSku.breakevenAcosPct ? (
+                      <>
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-[#E11D48]" />
+                        <span>
+                          Action: Pause high-ACOS ad campaigns or resolve ₹
+                          {selectedSku.leakageInr.toLocaleString("en-IN")} open deduction before
+                          increasing spends.
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#047857]" />
+                        <span>
+                          Guardrail healthy: Safe to scale performance ads up to{" "}
+                          <strong>{selectedSku.breakevenAcosPct}% ACOS</strong> (min{" "}
+                          <strong>{selectedSku.minTargetRoas ?? "—"}x ROAS</strong>).
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -1238,9 +1275,7 @@ export default function ProfitabilityPage() {
                               {d.internalSku} · {d.skuTitle}
                             </p>
                           </td>
-                          <td className="px-4 py-3.5 font-semibold text-slate-700">
-                            {d.platform}
-                          </td>
+                          <td className="px-4 py-3.5 font-semibold text-slate-700">{d.platform}</td>
                           <td className="px-4 py-3.5 text-right font-mono text-[#0B0F14]">
                             {formatInr(d.grossSalesInr)}
                           </td>
@@ -1345,9 +1380,7 @@ export default function ProfitabilityPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-semibold text-slate-700">
-                    Landed COGS (₹)
-                  </label>
+                  <label className="mb-1 block font-semibold text-slate-700">Landed COGS (₹)</label>
                   <input
                     type="number"
                     min="0"
@@ -1367,7 +1400,9 @@ export default function ProfitabilityPage() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 font-mono text-[#0B0F14]"
                   >
                     {[0, 5, 12, 18, 28].map((s) => (
-                      <option key={s} value={s}>{s}%</option>
+                      <option key={s} value={s}>
+                        {s}%
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -1517,7 +1552,9 @@ export default function ProfitabilityPage() {
                         <tr className="border-b border-slate-200 text-[11px] text-slate-500">
                           <th className="py-2 text-left">Discount \ ACOS</th>
                           {[5, 10, 15, 20, 25].map((a) => (
-                            <th key={a} className="px-2 py-2">{a}% ACOS</th>
+                            <th key={a} className="px-2 py-2">
+                              {a}% ACOS
+                            </th>
                           ))}
                         </tr>
                       </thead>
@@ -1574,7 +1611,9 @@ export default function ProfitabilityPage() {
               <p className="font-display mt-2 text-2xl font-bold text-[#0B0F14] sm:text-[26px]">
                 {formatInr(promosData?.summary.totalBrandBurnInr ?? 0)}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">Brand share of discounts + event ads</p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Brand share of discounts + event ads
+              </p>
             </div>
             <div className="card-corp relative overflow-hidden rounded-2xl p-5">
               <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
@@ -1654,7 +1693,7 @@ export default function ProfitabilityPage() {
                     <option value="Blinkit">Blinkit</option>
                     <option value="Zepto">Zepto</option>
                     <option value="Instamart">Instamart</option>
-                    <option value="Minutes">Minutes</option>
+                    <option value="Minutes">Minutes</option><option value="BigBasket">BigBasket</option>
                   </select>
                   <input
                     required
@@ -1673,7 +1712,9 @@ export default function ProfitabilityPage() {
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Base DRR (u/day)</label>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Base DRR (u/day)
+                    </label>
                     <input
                       type="number"
                       value={promoBaseUnits}
@@ -1682,7 +1723,9 @@ export default function ProfitabilityPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Promo DRR (u/day)</label>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Promo DRR (u/day)
+                    </label>
                     <input
                       type="number"
                       value={promoEventUnits}
@@ -1693,7 +1736,9 @@ export default function ProfitabilityPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Reg Price (₹)</label>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Reg Price (₹)
+                    </label>
                     <input
                       type="number"
                       value={promoRegPrice}
@@ -1702,7 +1747,9 @@ export default function ProfitabilityPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Promo Price (₹)</label>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Promo Price (₹)
+                    </label>
                     <input
                       type="number"
                       value={promoSalePrice}
@@ -1713,7 +1760,9 @@ export default function ProfitabilityPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Platform Co-Op %</label>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Platform Co-Op %
+                    </label>
                     <input
                       type="number"
                       min="0"
@@ -1724,7 +1773,9 @@ export default function ProfitabilityPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">Event Ad Spend ₹</label>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      Event Ad Spend ₹
+                    </label>
                     <input
                       type="number"
                       value={promoAdSpend}
@@ -1777,7 +1828,11 @@ export default function ProfitabilityPage() {
                         </td>
                         <td className="px-3 py-3.5 text-right font-mono font-bold">
                           {p.netPromoContributionInr !== null ? (
-                            <span className={p.netPromoContributionInr >= 0 ? "text-[#047857]" : "text-[#E11D48]"}>
+                            <span
+                              className={
+                                p.netPromoContributionInr >= 0 ? "text-[#047857]" : "text-[#E11D48]"
+                              }
+                            >
                               {formatInr(p.netPromoContributionInr)} ({p.promoRoiPct}%)
                             </span>
                           ) : (
@@ -1802,7 +1857,8 @@ export default function ProfitabilityPage() {
                     {(promosData?.promos ?? []).length === 0 && (
                       <tr>
                         <td colSpan={5} className="px-5 py-8 text-center text-xs text-slate-500">
-                          No promo Co-Op events logged yet. Add a Flash Sale / Super-Saver event on the left to audit net ROI.
+                          No promo Co-Op events logged yet. Add a Flash Sale / Super-Saver event on
+                          the left to audit net ROI.
                         </td>
                       </tr>
                     )}
@@ -1826,21 +1882,21 @@ export default function ProfitabilityPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="card-gradient-border rounded-2xl p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Daily Ad Savings
+                Savings confirmed today
               </p>
               <p className="font-mono mt-1.5 text-2xl font-extrabold text-[#047857]">
                 {formatInr(adGuardData?.summary.dailySavingsInr ?? 0)}/d
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">From paused OOS/bleed ads</p>
+              <p className="mt-1 text-[11px] text-slate-500">Signed provider records</p>
             </div>
             <div className="card-corp rounded-2xl p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Monthly Savings Run-Rate
+                Savings confirmed this month
               </p>
               <p className="font-mono mt-1.5 text-2xl font-extrabold text-[#0B0F14]">
-                {formatInr(adGuardData?.summary.monthlySavingsRunRateInr ?? 0)}
+                {formatInr(adGuardData?.summary.monthlySavingsInr ?? 0)}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">30-day annualized impact</p>
+              <p className="mt-1 text-[11px] text-slate-500">Signed records this calendar month</p>
             </div>
             <div className="card-corp rounded-2xl p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -1850,7 +1906,7 @@ export default function ProfitabilityPage() {
                 {adGuardData?.summary.pausedCampaigns ?? 0}
               </p>
               <p className="mt-1 text-[11px] text-slate-500">
-                Out of {adGuardData?.summary.totalRules ?? 0} configured rule(s)
+                Confirmed by campaign provider
               </p>
             </div>
             <div className="card-corp rounded-2xl p-4">
@@ -1860,7 +1916,7 @@ export default function ProfitabilityPage() {
               <p className="font-mono mt-1.5 text-2xl font-extrabold text-[#047857]">
                 {formatInr(adGuardData?.summary.cumulativeSavedInr ?? 0)}
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">Verified guardrail ledger</p>
+              <p className="mt-1 text-[11px] text-slate-500">Provider-confirmed savings</p>
             </div>
           </div>
 
@@ -1868,10 +1924,11 @@ export default function ProfitabilityPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
                 <h2 className="font-display text-sm font-bold text-[#0B0F14]">
-                  Ad-Platform Auto-Pause Rule Builder
+                  Campaign recommendation rules
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Auto-pause Blinkit/Zepto/Instamart/Minutes campaigns when dark-store DOH drops or ACOS exceeds ceiling.
+                  Recommend campaign pauses when dark-store DOH drops or
+                  ACOS exceeds ceiling.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1898,14 +1955,14 @@ export default function ProfitabilityPage() {
               <select
                 value={agPlatform}
                 onChange={(e) =>
-                  setAgPlatform(e.target.value as "Blinkit" | "Zepto" | "Instamart" | "Minutes")
+                  setAgPlatform(e.target.value as "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket")
                 }
                 className="rounded-xl border border-slate-300 bg-[#F7F8FA] px-3 py-2 text-xs font-medium text-[#0B0F14]"
               >
                 <option value="Blinkit">Blinkit</option>
                 <option value="Zepto">Zepto</option>
                 <option value="Instamart">Swiggy Instamart</option>
-                <option value="Minutes">Flipkart Minutes</option>
+                <option value="Minutes">Flipkart Minutes</option><option value="BigBasket">BigBasket</option>
               </select>
               <input
                 required
@@ -1961,7 +2018,8 @@ export default function ProfitabilityPage() {
                   {(adGuardData?.rules ?? []).length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-6 py-8 text-center text-slate-500">
-                        No ad-pause guardrails configured yet. Add a rule above and click &ldquo;Evaluate &amp; Auto-Pause Now&rdquo;.
+                        No ad-pause guardrails configured yet. Add a rule above and click
+                        &ldquo;Evaluate &amp; Auto-Pause Now&rdquo;.
                       </td>
                     </tr>
                   ) : (
@@ -1969,7 +2027,9 @@ export default function ProfitabilityPage() {
                       <tr key={r.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3">
                           <p className="font-bold text-[#0B0F14]">{r.campaignName}</p>
-                          <span className="text-[10px] font-semibold text-slate-500">{r.platform}</span>
+                          <span className="text-[10px] font-semibold text-slate-500">
+                            {r.platform}
+                          </span>
                         </td>
                         <td className="px-4 py-3 font-mono font-semibold text-[#0B0F14]">
                           {r.internalSku}
@@ -1983,12 +2043,12 @@ export default function ProfitabilityPage() {
                         <td className="px-4 py-3">
                           <span
                             className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                              r.status === "PAUSED_BY_GUARDRAIL"
+                              r.status === "PAUSE_RECOMMENDED"
                                 ? "border-rose-200 bg-rose-50 text-[#E11D48]"
                                 : "border-emerald-200 bg-emerald-50 text-[#047857]"
                             }`}
                           >
-                            {r.status === "PAUSED_BY_GUARDRAIL" ? "PAUSED BY GUARDRAIL" : "ACTIVE"}
+                            {r.status === "PAUSE_RECOMMENDED" ? "PAUSE RECOMMENDED" : "ACTIVE"}
                           </span>
                           {r.lastReason && (
                             <p className="mt-1 text-[11px] text-slate-500">{r.lastReason}</p>
