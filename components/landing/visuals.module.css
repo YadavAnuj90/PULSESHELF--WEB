@@ -117,7 +117,7 @@
   top: 85%;
   left: 50%;
   translate: -50% -50%;
-  border: 1px solid #05966935;
+  border: 1px solid rgba(52, 211, 153, 0.24);
   border-radius: 50%;
   animation: ripple 6s ease-in-out infinite alternate;
 }
@@ -137,12 +137,12 @@
 .tag {
   position: absolute;
   translate: -50% -50%;
-  border: 1px solid #ffffffcc;
-  background: #ffffffda;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(11, 21, 28, 0.88);
   box-shadow:
-    0 8px 26px #065f460e,
-    0 2px 5px #0f172a08;
-  backdrop-filter: blur(12px);
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 0 24px rgba(16, 185, 129, 0.12);
+  backdrop-filter: blur(14px);
   animation: drift 6s ease-in-out infinite;
   white-space: nowrap;
 }
@@ -165,16 +165,16 @@
 
 .event:is(:hover, :focus-visible, [aria-pressed="true"]) {
   animation-play-state: paused;
-  background: white;
-  border-color: #10b981;
+  background: rgba(15, 30, 38, 0.96);
+  border-color: #34d399;
 }
 
 .tag {
-  background: #ffffffbf;
-  backdrop-filter: blur(4px);
+  background: rgba(11, 21, 28, 0.82);
+  backdrop-filter: blur(8px);
   padding: 4px 12px;
   border-radius: 999px;
-  color: #334155;
+  color: #cbd5e1;
   font-size: 12px;
   font-weight: 500;
 }
@@ -189,13 +189,13 @@
   width: 112px;
   height: 112px;
   border-radius: 50%;
-  border: 1px solid #ffffff99;
-  background: #ffffff66;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(6, 78, 59, 0.45);
   backdrop-filter: blur(24px);
   box-shadow:
-    0 0 48px #10b98150,
-    inset 0 0 20px white;
-  color: #059669;
+    0 0 60px rgba(16, 185, 129, 0.45),
+    inset 0 0 24px rgba(52, 211, 153, 0.25);
+  color: #34d399;
 }
 
 .emblem svg {

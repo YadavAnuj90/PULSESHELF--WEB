@@ -1,137 +1,226 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useEffect, useState, type ComponentType } from "react";
 import {
   Activity,
-  ArrowRight,
   FileCheck2,
   FileWarning,
   FolderCheck,
   Landmark,
   PauseCircle,
 } from "lucide-react";
-import VisualHeading from "./VisualHeading";
+import ScrollReveal from "./ScrollReveal";
+import SectionHeader from "./SectionHeader";
 import styles from "./visuals.module.css";
 
-const events = [
-  [
-    FileWarning,
-    "Debit Note Flagged",
-    "DN-4419 · DOUBLE RTV BLOCKED",
-    "PulseShelf caught a second deduction for the same return to vendor.",
-    16,
-    50,
-  ],
-  [
-    FileCheck2,
-    "Credit Note Applied",
-    "CN-8457 · GST ADJUSTED",
-    "The credit note reduced the outstanding balance and adjusted the GST entry.",
-    32,
-    25,
-  ],
-  [
-    Landmark,
-    "Bank UTR Matched",
-    "UTR-9021 · Dr == Cr BALANCED",
-    "The bank transfer matched the settlement and balanced the ledger.",
-    50,
-    46,
-  ],
-  [
-    PauseCircle,
-    "Ad-Waste Breaker",
-    "BL-MUM-09 · OOS PAUSE ₹3.6k/d",
-    "A stockout at BL-MUM-09 paused ₹3,600 in daily ad spend.",
-    68,
-    25,
-  ],
-  [
-    FolderCheck,
-    "Proof Pack Ready",
-    "PO-EDGE-001 · SHA-256 ZIP",
-    "The claim documents are bundled in a ZIP with a SHA-256 checksum.",
-    84,
-    50,
-  ],
-] as const;
+interface RadarEventCard {
+  icon: ComponentType<{ size?: number; className?: string }>;
+  title: string;
+  code: string;
+  detail: string;
+  tone: "emerald" | "amber" | "rose";
+  left: number;
+  top: number;
+}
 
-const tags = [
-  ["GSTR-2B 18% ITC", 12, 20],
+const RADAR_EVENTS: readonly RadarEventCard[] = [
+  {
+    icon: FileWarning,
+    title: "Debit Note Flagged",
+    code: "DN-4419 · DOUBLE RTV BLOCKED",
+    detail:
+      "Blocked a duplicate return-to-vendor deduction that was already offset in an earlier settlement cycle.",
+    tone: "rose",
+    left: 16,
+    top: 50,
+  },
+  {
+    icon: FileCheck2,
+    title: "Credit Note Applied",
+    code: "CN-8457 · GST ADJUSTED",
+    detail:
+      "Linked incoming marketplace credit note to the open short-receipt claim and adjusted multi-slab GST output.",
+    tone: "emerald",
+    left: 32,
+    top: 25,
+  },
+  {
+    icon: Landmark,
+    title: "Bank UTR Verified",
+    code: "UTR-9021 · Dr == Cr BALANCED",
+    detail:
+      "Matched NEFT bank credit UTR-9021 against payout advice down to zero paise, clearing Claims Suspense.",
+    tone: "emerald",
+    left: 50,
+    top: 46,
+  },
+  {
+    icon: PauseCircle,
+    title: "Ad-Waste Circuit Breaker",
+    code: "BL-MUM-09 · OOS PAUSE ₹3.6k/d",
+    detail:
+      "Detected zero on-hand inventory at hub BL-MUM-09 and triggered an alert to pause ₹3,600/day in ad spend.",
+    tone: "amber",
+    left: 68,
+    top: 25,
+  },
+  {
+    icon: FolderCheck,
+    title: "Proof Pack Assembled",
+    code: "PO-EDGE-001 · SHA-256 ZIP",
+    detail:
+      "Compiled signed POD, tax invoice, FEFO batch QC log, and debit note into a tamper-evident SHA-256 claim ZIP.",
+    tone: "emerald",
+    left: 84,
+    top: 50,
+  },
+];
+
+const OUTER_STATUS_PILLS: readonly [string, number, number][] = [
+  ["GSTR-2B 18% ITC", 12, 19],
   ["Sec 52 TCS", 50, 9],
-  ["Form 26AS 194-O", 88, 20],
+  ["Form 26AS 194-O", 88, 19],
   ["14-Day DRR Pick-List", 12, 77],
-  ["Dock QC Gatekeeper", 32, 67],
-  ["TallyPrime XML", 68, 67],
+  ["Dock QC Gate", 32, 68],
+  ["TallyPrime XML", 68, 68],
   ["Role-Based COGS Masking", 88, 77],
-] as const;
+];
 
 export default function AutonomousRadarPulse() {
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<number>(2);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const activeEvent = RADAR_EVENTS[selectedIndex] ?? RADAR_EVENTS[2];
+
+  useEffect(() => {
+    if (isPaused) return;
+    const id = window.setInterval(() => {
+      setSelectedIndex((prev) => (prev + 1) % RADAR_EVENTS.length);
+    }, 3400);
+    return () => window.clearInterval(id);
+  }, [isPaused]);
+
   return (
-    <section id="automation" className={styles.radar}>
-      <VisualHeading label="Automation" title="Automated checks," accent="running 24/7.">
-        From duplicate deductions to stockouts, see how PulseShelf responds. Select an example to inspect the
-        result.
-      </VisualHeading>
-      <div className={styles.scope}>
-        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <div className={styles.ring} key={n} style={{ width: n * 22 + "%", animationDelay: -n + "s" }} />
-          ))}
-        </div>
-        {events.map(([Icon, title, code, , left, top], i) => (
-          <button
-            type="button"
-            key={title}
-            className={styles.event}
-            aria-pressed={selected === i}
-            onClick={() => setSelected(selected === i ? null : i)}
-            style={{ left: left + "%", top: top + "%", animationDelay: -i * 1.3 + "s" }}
-          >
-            <Icon size={20} className={Icon === PauseCircle ? "text-amber-600" : "text-emerald-700"} />
-            <span>
-              <strong className="block text-sm">{title}</strong>
-              <span className="font-mono text-[10px] text-slate-600">{code}</span>
-            </span>
-            <span
-              className={`size-2 rounded-full ${Icon === PauseCircle ? "bg-amber-500" : "bg-emerald-500"}`}
-            />
-          </button>
-        ))}
-        {tags.map(([tag, left, top], i) => (
-          <span
-            key={tag}
-            className={styles.tag}
-            style={{ left: left + "%", top: top + "%", animationDelay: -i + "s" }}
-          >
-            <span className="text-emerald-600">•</span> {tag}
-          </span>
-        ))}
-        <div className={styles.emblem}>
-          <Activity size={58} strokeWidth={2.6} />
-        </div>
-      </div>
-      <p
-        className="relative mx-auto min-h-16 max-w-2xl px-5 text-center text-sm font-medium text-slate-700"
-        aria-live="polite"
+    <section
+      aria-label="Continuous FinOps Telemetry Radar"
+      className="relative overflow-hidden border-b border-white/[0.08] bg-[radial-gradient(ellipse_65%_65%_at_50%_78%,rgba(16,185,129,0.22),#050B0F_72%)] py-20 sm:py-28"
+    >
+      <div
+        className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
       >
-        {selected !== null && events[selected][3]}
-      </p>
-      <div className="relative flex flex-wrap justify-center gap-3 px-3 text-sm font-semibold">
-        <Link
-          href="/signup"
-          className="flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-3 text-white shadow-sm hover:bg-emerald-800"
+        <ScrollReveal>
+          <SectionHeader
+            eyebrow="Continuous FinOps Watchtower"
+            title="Every deduction, UTR, and dark-store signal"
+            highlight="on one live radar."
+            description="Select any telemetry card below to inspect how PulseShelf links operational proof to double-entry accounting."
+          />
+        </ScrollReveal>
+
+        <div className={styles.scope}>
+          {/* 5 Concentric Pulsing Radar Rings */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div
+                key={n}
+                className={styles.ring}
+                style={{
+                  width: `${n * 22}%`,
+                  animationDelay: `${-n * 1.1}s`,
+                }}
+              />
+            ))}
+          </div>
+
+          {/* 5 Floating Glassmorphic Event Cards */}
+          {RADAR_EVENTS.map((ev, idx) => {
+            const Icon = ev.icon;
+            const isSelected = selectedIndex === idx;
+            const iconColor =
+              ev.tone === "rose"
+                ? "text-rose-400"
+                : ev.tone === "amber"
+                  ? "text-amber-400"
+                  : "text-[#34D399]";
+            const dotColor =
+              ev.tone === "rose"
+                ? "bg-rose-400"
+                : ev.tone === "amber"
+                  ? "bg-amber-400"
+                  : "bg-[#34D399]";
+
+            return (
+              <button
+                key={ev.title}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setSelectedIndex(idx);
+                  setIsPaused(true);
+                }}
+                style={{
+                  left: `${ev.left}%`,
+                  top: `${ev.top}%`,
+                  animationDelay: `${-idx * 1.25}s`,
+                }}
+                className={`${styles.event} ${
+                  isSelected
+                    ? "ring-2 ring-[#34D399]/50 border-[#34D399] shadow-lg"
+                    : ""
+                }`}
+              >
+                <Icon size={20} className={iconColor} />
+                <span>
+                  <strong className="block text-sm font-bold text-white">
+                    {ev.title}
+                  </strong>
+                  <span className="font-mono text-[10px] font-semibold text-slate-300 tabular-nums">
+                    {ev.code}
+                  </span>
+                </span>
+                <span className={`size-2 rounded-full ${dotColor}`} />
+              </button>
+            );
+          })}
+
+          {/* 7 Outer Floating Status Pills */}
+          {OUTER_STATUS_PILLS.map(([label, left, top], idx) => (
+            <span
+              key={label}
+              className={styles.tag}
+              style={{
+                left: `${left}%`,
+                top: `${top}%`,
+                animationDelay: `${-idx * 0.9}s`,
+              }}
+            >
+              <span className="font-bold text-[#34D399]">•</span> {label}
+            </span>
+          ))}
+
+          {/* Frosted Glassmorphic PulseShelf Emblem at Bottom Center */}
+          <div className={styles.emblem} aria-hidden="true">
+            <Activity size={54} strokeWidth={2.5} />
+          </div>
+        </div>
+
+        {/* Selected Telemetry Inspector Strip */}
+        <div
+          key={activeEvent.code}
+          aria-live="polite"
+          className="animate-phrase-in mx-auto mt-6 max-w-2xl rounded-2xl border border-emerald-500/30 bg-[#0B151C]/95 px-5 py-3.5 text-center shadow-lg backdrop-blur-md"
         >
-          Start Free Pilot <ArrowRight size={16} />
-        </Link>
-        <Link
-          href="/contact"
-          className="rounded-full border border-slate-200 bg-white px-5 py-3 shadow-sm hover:border-emerald-400"
-        >
-          Book a Demo
-        </Link>
+          <p className="font-mono text-[11px] font-bold text-[#34D399]">
+            {activeEvent.code}
+          </p>
+          <p className="mt-1 text-sm font-medium text-slate-200">
+            {activeEvent.detail}
+          </p>
+        </div>
       </div>
     </section>
   );

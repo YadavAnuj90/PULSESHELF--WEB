@@ -1,64 +1,80 @@
-import Navbar from "@/components/Navbar";
-import Hero from "@/components/Hero";
-import Footer from "@/components/Footer";
-import { Tour, Journey, Directory, Assurance, Checks } from "@/components/Journey";
-import LeakageScanner from "@/components/LeakageScanner";
-import Opportunity from "@/components/Opportunity";
-import Scanner from "@/components/Scanner";
-import CompetitorCompare from "@/components/CompetitorCompare";
-import Link from "next/link";
-export const metadata = { alternates: { canonical: "/" } };
-export default function Home() {
+import type { Metadata } from "next";
+import AutonomousRadarPulse from "@/components/landing/AutonomousRadarPulse";
+import EcosystemConstellation from "@/components/landing/EcosystemConstellation";
+import ExecutionFlowGraph from "@/components/landing/ExecutionFlowGraph";
+import FinalCtaFooter from "@/components/landing/FinalCtaFooter";
+import GovernanceBand from "@/components/landing/GovernanceBand";
+import HeroSection from "@/components/landing/HeroSection";
+import LandingNavbar from "@/components/landing/LandingNavbar";
+import LeakageEstimator from "@/components/landing/LeakageEstimator";
+import LiveTelemetryTicker from "@/components/landing/LiveTelemetryTicker";
+import PlatformPillars from "@/components/landing/PlatformPillars";
+import ProblemBento from "@/components/landing/ProblemBento";
+import RoleShowcase from "@/components/landing/RoleShowcase";
+
+export const metadata: Metadata = {
+  title:
+    "PulseShelf — Every Rupee Shipped. Every Rupee Accounted For. | Quick-Commerce FinOps OS",
+  description:
+    "Reconcile Blinkit, Zepto, Swiggy Instamart, and Flipkart Minutes payouts in integer paise, audit deductions against commercial agreements, verify bank UTR recoveries, and protect true SKU-level profitability.",
+  alternates: { canonical: "/" },
+};
+
+export default function HomePage() {
   return (
-    <>
-      <Navbar />
-      <main className="studio">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "SoftwareApplication",
-              name: "PulseShelf",
-              applicationCategory: "FinanceApplication",
-              operatingSystem: "Web",
-              description: "Reconcile quick-commerce orders, receipts and payouts in India.",
-            }),
-          }}
-        />
-        <Hero />
-        <Checks />
-        <LeakageScanner />
-        <Tour />
-        <Journey />
-        <section className="blockSpace wrap" id="ecosystem">
-          <div className="kicker">Integrations</div>
-          <h2>
-            From the marketplace <em>to your books.</em>
-          </h2>
-          <Directory kind="integrations" />
-        </section>
-        <Opportunity />
-        <section className="blockSpace wrap">
-          <div className="kicker">Solutions</div>
-          <h2>
-            One record. <em>Different perspectives.</em>
-          </h2>
-          <Directory kind="solutions" />
-        </section>
-        <CompetitorCompare />
-        <Assurance />
-        <section className="priceLine">
-          <div className="wrap">
-            <h3>Start with a 14-day pilot.</h3>
-            <Link href="/pricing" className="psBtn outlined">
-              Compare plans ↗
-            </Link>
-          </div>
-        </section>
-        <Scanner />
+    <div className="min-h-screen bg-[#050B0F] text-white selection:bg-emerald-500/25 selection:text-[#34D399]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "SoftwareApplication",
+            name: "PulseShelf",
+            applicationCategory: "FinanceApplication",
+            operatingSystem: "Web",
+            description:
+              "Financial operating system for India's quick-commerce brands: permanent integer-paisa reconciliation ledger, commercial agreement verification, bank-UTR recovery tracking, and SKU-level profitability.",
+          }),
+        }}
+      />
+
+      {/* 1. Sticky Glassmorphic Navigation */}
+      <LandingNavbar />
+
+      <main>
+        {/* 2. High-Conviction OG Hero + Auto-Running FinOps Command Preview */}
+        <HeroSection />
+
+        {/* 2b. Live Infinite FinOps Telemetry Ticker */}
+        <LiveTelemetryTicker />
+
+        {/* 3. The Silent Margin Bleed Strip */}
+        <ProblemBento />
+
+        {/* 3b. Interactive Margin Leakage & Recovery Simulator */}
+        <LeakageEstimator />
+
+        {/* 4. Interactive Visual #1 — Floating Ecosystem Constellation */}
+        <EcosystemConstellation />
+
+        {/* 5. Interactive Visual #2 — 3-Column Supply-to-Settlement Flow */}
+        <ExecutionFlowGraph />
+
+        {/* 6. Core Platform Capabilities — Auto-Touring 5-Pillar Deep-Dive */}
+        <PlatformPillars />
+
+        {/* 7. Interactive Visual #3 — Auto-Cycling Concentric FinOps Radar */}
+        <AutonomousRadarPulse />
+
+        {/* 8. Built for Founders, CAs & Ops Teams (with Live COGS Masking Toggle) */}
+        <RoleShowcase />
+
+        {/* 9. Financial Governance & Live SHA-256 Audit Chain Verifier */}
+        <GovernanceBand />
+
+        {/* 10. Public Leakage Scanner + Final CTA + Enterprise Footer */}
+        <FinalCtaFooter />
       </main>
-      <Footer />
-    </>
+    </div>
   );
 }

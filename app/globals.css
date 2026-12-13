@@ -324,6 +324,104 @@ td,
   animation: flow-dash 0.9s linear infinite;
 }
 
+/* Dynamic Landing Page GPU Animations (strictly transform/opacity) */
+@keyframes ticker-x {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-ticker-x {
+  display: flex;
+  width: max-content;
+  animation: ticker-x 34s linear infinite;
+  will-change: transform;
+}
+
+.ticker-wrap:hover .animate-ticker-x {
+  animation-play-state: paused;
+}
+
+@keyframes phrase-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-phrase-in {
+  animation: phrase-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes panel-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-panel-in {
+  animation: panel-fade-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes progress-bar-fill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-progress-fill {
+  transform-origin: left center;
+  animation: progress-bar-fill var(--progress-duration, 5000ms) linear forwards;
+}
+
+@keyframes sheen-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.24),
+    transparent
+  );
+  transform: translateX(-120%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  animation: sheen-sweep 0.75s ease forwards;
+}
+
 /* Unified Obsidian & Emerald native <select> polish across inner pages */
 select:not(.sr-only):not([data-raw-select]) {
   appearance: none;

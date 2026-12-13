@@ -3,14 +3,29 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Building2, Calculator, Loader2, Lock, Mail, Sparkles, User } from "lucide-react";
+import {
+  ArrowRight,
+  Building2,
+  Calculator,
+  Loader2,
+  Lock,
+  Mail,
+  Sparkles,
+  User,
+} from "lucide-react";
 import AuthShell from "@/components/AuthShell";
 import Field from "@/components/Field";
 import { ApiClientError, apiFetch, saveToken } from "@/lib/api";
 import { isEmail, passwordStrength } from "@/lib/validate";
 
 const labels = ["Too weak", "Weak", "Okay", "Good", "Strong"];
-const colors = ["bg-rose-500", "bg-rose-500", "bg-amber-500", "bg-[#047857]", "bg-[#10B981]"];
+const colors = [
+  "bg-rose-500",
+  "bg-rose-500",
+  "bg-amber-400",
+  "bg-[#10B981]",
+  "bg-[#34D399]",
+];
 
 const WORKSPACE_ROLES = [
   {
@@ -57,7 +72,8 @@ export default function SignupPage() {
     if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
       er.password = "Use 8+ characters with letters and numbers.";
     }
-    if (!f.get("terms")) er.terms = "Please accept the Terms and Privacy Policy.";
+    if (!f.get("terms"))
+      er.terms = "Please accept the Terms and Privacy Policy.";
 
     setErrors(er);
     setServerError("");
@@ -65,16 +81,19 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
-      const res = await apiFetch<{ ok: true; token: string }>("/api/auth/signup", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          brandName,
-          email,
-          role: selectedRole,
-          password: pw,
-        }),
-      });
+      const res = await apiFetch<{ ok: true; token: string }>(
+        "/api/auth/signup",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name,
+            brandName,
+            email,
+            role: selectedRole,
+            password: pw,
+          }),
+        },
+      );
       saveToken(res.token);
       router.push("/dashboard");
     } catch (err) {
@@ -96,7 +115,10 @@ export default function SignupPage() {
       footer={
         <>
           Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-[#047857] hover:underline">
+          <Link
+            href="/login"
+            className="font-semibold text-[#34D399] hover:underline"
+          >
             Log in
           </Link>
         </>
@@ -133,7 +155,9 @@ export default function SignupPage() {
         />
 
         <fieldset>
-          <legend className="mb-1.5 text-[13px] font-semibold">Workspace type</legend>
+          <legend className="mb-1.5 text-xs font-semibold tracking-wide text-slate-300">
+            Workspace type
+          </legend>
           <div className="grid grid-cols-3 gap-2">
             {WORKSPACE_ROLES.map(({ value, label, icon: Icon }) => (
               <label key={value} className="relative cursor-pointer">
@@ -145,7 +169,7 @@ export default function SignupPage() {
                   onChange={() => setRole(value)}
                   className="peer sr-only"
                 />
-                <span className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-1 py-2.5 text-center text-xs font-semibold text-slate-600 hover:border-emerald-400 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600 peer-focus-visible:ring-offset-2">
+                <span className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#0B151C] px-1 py-2.5 text-center text-xs font-semibold text-slate-300 transition-all hover:border-emerald-400/50 hover:text-white peer-checked:border-[#10B981] peer-checked:bg-emerald-500/15 peer-checked:text-[#34D399] peer-focus-visible:ring-2 peer-focus-visible:ring-[#10B981] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#050B0F]">
                   <Icon size={17} />
                   {label}
                 </span>
@@ -153,7 +177,7 @@ export default function SignupPage() {
             ))}
           </div>
           {errors.role && (
-            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-400">
               {errors.role}
             </p>
           )}
@@ -174,19 +198,25 @@ export default function SignupPage() {
           />
           <div
             id="password-requirements"
-            className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600"
+            className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400"
           >
             {[
               [hasMinLen, "8+ characters"],
               [hasLetter, "Letter"],
               [hasNumber, "Number"],
             ].map(([met, rule]) => (
-              <span key={String(rule)} className={met ? "font-medium text-emerald-700" : undefined}>
+              <span
+                key={String(rule)}
+                className={met ? "font-medium text-[#34D399]" : undefined}
+              >
                 {met ? "✓" : "○"} {rule}
               </span>
             ))}
             {pw && (
-              <span className="ml-auto font-semibold" aria-live="polite">
+              <span
+                className="ml-auto font-semibold text-slate-200"
+                aria-live="polite"
+              >
                 {labels[strength]}
               </span>
             )}
@@ -196,7 +226,9 @@ export default function SignupPage() {
               {[0, 1, 2, 3].map((i) => (
                 <span
                   key={i}
-                  className={`h-1 flex-1 rounded-full ${i < strength ? colors[strength] : "bg-slate-200"}`}
+                  className={`h-1 flex-1 rounded-full ${
+                    i < strength ? colors[strength] : "bg-white/10"
+                  }`}
                 />
               ))}
             </div>
@@ -204,22 +236,32 @@ export default function SignupPage() {
         </div>
 
         <div>
-          <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-600 sm:text-sm">
-            <input type="checkbox" name="terms" className="mt-0.5 h-4 w-4 accent-[#059669]" />
+          <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-300 sm:text-sm">
+            <input
+              type="checkbox"
+              name="terms"
+              className="mt-0.5 h-4 w-4 accent-[#10B981]"
+            />
             <span>
               I agree to the{" "}
-              <Link href="/terms" className="font-semibold text-[#047857] hover:underline">
+              <Link
+                href="/terms"
+                className="font-semibold text-[#34D399] hover:underline"
+              >
                 Terms
               </Link>{" "}
               and{" "}
-              <Link href="/privacy" className="font-semibold text-[#047857] hover:underline">
+              <Link
+                href="/privacy"
+                className="font-semibold text-[#34D399] hover:underline"
+              >
                 Privacy Policy
               </Link>
               .
             </span>
           </label>
           {errors.terms && (
-            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-400">
               {errors.terms}
             </p>
           )}
@@ -228,7 +270,7 @@ export default function SignupPage() {
         {serverError && (
           <p
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+            className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-4 py-3 text-sm font-medium text-rose-200"
           >
             {serverError}
           </p>
@@ -237,7 +279,8 @@ export default function SignupPage() {
         <button type="submit" disabled={loading} aria-busy={loading}>
           {loading ? (
             <>
-              <Loader2 size={18} className="motion-safe:animate-spin" /> Creating workspace…
+              <Loader2 size={18} className="motion-safe:animate-spin" /> Creating
+              workspace…
             </>
           ) : (
             <>

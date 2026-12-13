@@ -1,21 +1,45 @@
 .shell {
   display: grid;
   min-height: 100svh;
-  color: #082d28;
-  background: white;
+  color: #ffffff;
+  background:
+    radial-gradient(ellipse 60% 45% at 15% 0%, rgba(16, 185, 129, 0.13), transparent 68%),
+    #050b0f;
 }
 
 .shell form input:not([type="checkbox"], [type="radio"]) {
-  background: white;
+  background: #0b151c !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
   min-height: 46px;
-  font-size: 16px;
+  font-size: 14px;
   padding-block: 10px;
+  border-radius: 12px;
+}
+
+.shell form input:not([type="checkbox"], [type="radio"])::placeholder {
+  color: #64748b !important;
+}
+
+.shell form input:not([type="checkbox"], [type="radio"]):hover {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.shell form input:not([type="checkbox"], [type="radio"]):focus {
+  background: #0d1a22 !important;
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18) !important;
+}
+
+.shell form input[aria-invalid="true"] {
+  border-color: rgba(244, 63, 94, 0.7) !important;
+  background: rgba(244, 63, 94, 0.08) !important;
 }
 
 .shell form label[for] {
-  font-size: 13px;
-  letter-spacing: normal;
-  color: #173731;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  color: #cbd5e1 !important;
 }
 
 .shell form button,
@@ -30,17 +54,19 @@
   gap: 10px;
   width: 100%;
   min-height: 48px;
-  background: #047857;
-  color: white;
+  background: #10b981;
+  color: #041210;
   font-size: 14px;
-  font-weight: 600;
-  border-radius: 10px;
-  box-shadow: 0 5px 12px #0478571a;
+  font-weight: 700;
+  border-radius: 999px;
+  box-shadow: 0 12px 28px -8px rgba(16, 185, 129, 0.45);
+  transition: background-color 180ms ease, transform 150ms ease;
 }
 
 .shell form > button[type="submit"]:hover {
-  background: #065f46;
+  background: #34d399;
 }
+
 .shell form > button:disabled {
   opacity: 0.65;
   cursor: wait;
@@ -50,14 +76,12 @@
   display: none;
 }
 
-.shell form input:not([type="checkbox"], [type="radio"]) {
-  border-radius: 10px;
-}
 .shell h1 {
-  font-family: var(--font-inter);
-  color: var(--pine);
-  font-weight: 620;
+  font-family: var(--font-grotesk), var(--font-inter), sans-serif;
+  color: #ffffff;
+  font-weight: 800;
 }
+
 @media (min-width: 1024px) {
   .shell {
     grid-template-columns: 1fr 1fr;
@@ -70,7 +94,10 @@
     top: 0;
     height: 100svh;
     place-items: center;
-    background: radial-gradient(ellipse at 60% 65%, #166853, #072f29 75%);
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    background:
+      radial-gradient(ellipse 68% 65% at 55% 42%, rgba(16, 185, 129, 0.28), transparent 72%),
+      #071319;
     color: white;
   }
 }

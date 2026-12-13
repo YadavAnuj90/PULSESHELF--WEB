@@ -1,52 +1,23 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowUpRight, Plus } from "lucide-react";
-import PublicFrame, { Callout } from "@/components/PublicFrame";
-
-import PricingSection from "@/components/PricingSection";
+import FinalCtaFooter from "@/components/landing/FinalCtaFooter";
+import LandingNavbar from "@/components/landing/LandingNavbar";
+import PricingExperience from "@/components/landing/PricingExperience";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/pricing" },
-  title: "Pricing and plans | PulseShelf",
+  title: "Pricing & Plans (INR) | PulseShelf",
   description:
-    "Compare PulseShelf plans for quick-commerce brands, agencies and accountants. See monthly and annual pricing in INR and start a free 14-day pilot.",
+    "Transparent INR pricing for Indian quick-commerce brands, CFOs, Chartered Accountants, and agencies. Compare Growth, Scale, and 1-to-20 Brand Agency Partner plans.",
 };
 
-const questions = [
-  [
-    "What happens during the free pilot?",
-    "Start a workspace without a credit card or request an audit of last month’s Blinkit and Zepto files. The 14-day pilot lets you review deductions and prepare claims.",
-  ],
-  [
-    "How does annual billing work?",
-    "The annual option shows the monthly equivalent and the full price for twelve months. Savings are calculated against twelve monthly payments on the same plan.",
-  ],
-  [
-    "Is GST included in the price?",
-    "All prices are in Indian rupees before GST. The monthly prices, annual totals and savings shown here exclude GST.",
-  ],
-  [
-    "Which plan fits a team managing multiple brands?",
-    "Agency & CA Partner supports up to 20 brand workspaces with role-based access and client reporting. If you manage more than 20 brands, contact the team to discuss your setup.",
-  ],
-];
-
-export default function Pricing() {
+export default function PricingPage() {
   return (
-    <PublicFrame>
-      <PricingSection />
-      <div className="wrap blockSpace split faq">
-        <h2>Pricing questions</h2>
-        <div>
-          {questions.map(([q, a]) => (
-            <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
-          ))}
-        </div>
-      </div>
-      <Callout />
-    </PublicFrame>
+    <div className="min-h-screen bg-[#050B0F] text-white selection:bg-emerald-500/25 selection:text-[#34D399]">
+      <LandingNavbar />
+      <main>
+        <PricingExperience />
+        <FinalCtaFooter />
+      </main>
+    </div>
   );
 }
