@@ -24,10 +24,13 @@ import {
 } from "lucide-react";
 import {
   useWorkspace,
+  WorkspaceActionError,
   WorkspacePageFrame,
   WorkspaceSectionLoader,
+  WorkspaceLoadError,
 } from "@/components/WorkspaceProvider";
 import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
+import { SlideOverDrawer } from "@/components/pulseshelf/SlideOverDrawer";
 import { useTabSync } from "@/lib/use-tab-sync";
 
 const RECON_TABS = ["CLAIMS", "BANK_UTR", "CN_LIFECYCLE"] as const;
@@ -240,6 +243,9 @@ interface BankUtrResponse {
 
 export default function ReconciliationPage() {
   const { me, workspaceEpoch } = useWorkspace();
+  const [actionError, setActionError] = useState("");
+  const finance = Boolean(me?.rbac?.canExportTally);
+  const canOperate = finance || me?.rbac?.effectiveRole === "ops";
   const [activeView, setActiveView] = useState<"CLAIMS" | "BANK_UTR" | "CN_LIFECYCLE">("CLAIMS");
   useTabSync("/reconciliation", RECON_TABS, setActiveView, RECON_TAB_ALIASES);
   const [data, setData] = useState<ReconResponse | null>(() =>
@@ -289,6 +295,7 @@ export default function ReconciliationPage() {
   const [uploadingProof, setUploadingProof] = useState(false);
 
   const loadAll = useCallback(async () => {
+    setLoading(true);
     try {
       const qs =
         modelTab === "ALL" && channel === "ALL" ? "" : `?model=${modelTab}&platform=${channel}`;
@@ -297,9 +304,9 @@ export default function ReconciliationPage() {
       if (cachedRec) setData(cachedRec);
       const [recRes, sumRes, utrRes, cnRes] = await Promise.all([
         cachedApiFetch<ReconResponse>(recUrl),
-        cachedApiFetch<ExportSummaryResponse>("/api/reconciliation/export/summary").catch(
+        finance ? cachedApiFetch<ExportSummaryResponse>("/api/reconciliation/export/summary").catch(
           () => null,
-        ),
+        ) : null,
         cachedApiFetch<BankUtrResponse>("/api/reconciliation/bank-utrs").catch(() => null),
         cachedApiFetch<{
           ok: true;
@@ -321,8 +328,8 @@ export default function ReconciliationPage() {
       setData(recRes);
       setSelected((prev) => (prev ? (recRes.items.find((r) => r.id === prev.id) ?? null) : null));
       setVoucherSummary(sumRes);
-      if (utrRes) setBankUtrData(utrRes);
-      if (cnRes) setCnData(cnRes);
+      setBankUtrData(utrRes);
+      setCnData(cnRes);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
         return;
@@ -330,7 +337,7 @@ export default function ReconciliationPage() {
     } finally {
       setLoading(false);
     }
-  }, [modelTab, channel, workspaceEpoch]);
+  }, [modelTab, channel, workspaceEpoch, finance]);
 
   useEffect(() => {
     setSelectedIds([]);
@@ -449,19 +456,23 @@ export default function ReconciliationPage() {
   }
 
   async function downloadCsv(path: string, filename: string) {
-    const token = getStoredToken();
-    const res = await fetch(path, {
-      credentials: "include",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const token = getStoredToken();
+      const res = await fetch(path, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   const [posting, setPosting] = useState(false);
@@ -543,6 +554,8 @@ export default function ReconciliationPage() {
       setMatchBanner(`Updated ${res.updatedCount} selected claims to ${status}.`);
       setSelectedIds([]);
       await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
       setBulkBusy(false);
     }
@@ -568,6 +581,8 @@ export default function ReconciliationPage() {
           .join(", ")}`,
       );
       await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
       setRunningMatch(false);
     }
@@ -605,6 +620,9 @@ export default function ReconciliationPage() {
     },
   }[activeView];
 
+  if (!loading && (!data || (activeView === "BANK_UTR" && !bankUtrData) || (activeView === "CN_LIFECYCLE" && !cnData))) {
+    return <WorkspaceLoadError retry={loadAll} />;
+  }
   if ((loading && !data) || !me || !data) {
     return (
       <WorkspacePageFrame title={pageMeta.title} subtitle={pageMeta.subtitle}>
@@ -645,11 +663,11 @@ export default function ReconciliationPage() {
       subtitle={pageMeta.subtitle}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/claims" className="btn-ghost rounded-xl px-4 py-2 text-xs text-emerald-800">Claims desk</Link><Link href="/reconciliation/investigate" className="btn-ghost rounded-xl px-4 py-2 text-xs text-emerald-800">Investigate &amp; agreements</Link>
+          {canOperate && (<Link href="/claims" className="btn-ghost rounded-xl px-4 py-2 text-xs text-emerald-800">Claims desk</Link>)}{canOperate && (<Link href="/reconciliation/investigate" className="btn-ghost rounded-xl px-4 py-2 text-xs text-emerald-800">Investigate &amp; agreements</Link>)}
           {activeView === "BANK_UTR" && (
             <button
               type="button"
-              disabled={matchingUtrs}
+              disabled={!canOperate || matchingUtrs}
               onClick={handleMatchBankUtrs}
               className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-[#047857] disabled:opacity-50"
             >
@@ -659,7 +677,7 @@ export default function ReconciliationPage() {
           )}
           <button
             type="button"
-            disabled={runningMatch}
+            disabled={!canOperate || runningMatch}
             onClick={runCrossBatchMatch}
             className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs disabled:opacity-50"
           >
@@ -669,7 +687,7 @@ export default function ReconciliationPage() {
             />
             {runningMatch ? "Matching..." : "Run 3-Way Match"}
           </button>
-          <button
+          <button disabled={!finance}
             type="button"
             onClick={() =>
               downloadCsv(
@@ -681,7 +699,7 @@ export default function ReconciliationPage() {
           >
             <FileCode2 size={14} className="text-[#047857]" /> Tally XML
           </button>
-          <button
+          <button disabled={!finance}
             type="button"
             onClick={() =>
               downloadCsv(
@@ -693,7 +711,7 @@ export default function ReconciliationPage() {
           >
             <FileCode2 size={14} /> Recovery XML
           </button>
-          <button
+          <button disabled={!finance}
             type="button"
             onClick={() =>
               downloadCsv(
@@ -708,6 +726,7 @@ export default function ReconciliationPage() {
         </div>
       }
     >
+      {actionError && <WorkspaceActionError message={actionError} dismiss={() => setActionError("")} />}
       {matchBanner && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-medium text-[#047857]">
           <span className="flex items-center gap-2">
@@ -968,14 +987,14 @@ export default function ReconciliationPage() {
                 <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs">
                   <span className="font-bold text-[#0B0F14]">{selectedIds.length} selected</span>
                   <button
-                    disabled={bulkBusy}
+                    disabled={!canOperate || bulkBusy}
                     onClick={() => handleBulkStatus("DISPUTE_SUBMITTED")}
                     className="rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-semibold text-white"
                   >
                     Mark Submitted
                   </button>
                   <button
-                    disabled={bulkBusy}
+                    disabled={!canOperate || bulkBusy}
                     onClick={() => handleBulkStatus("RECOVERED")}
                     className="rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-semibold text-white"
                   >
@@ -1095,7 +1114,7 @@ export default function ReconciliationPage() {
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 text-right">
                         <div className="inline-flex items-center gap-1.5">
-<Link className="btn-primary rounded-lg px-3 py-2 text-xs" href={"/claims?case="+encodeURIComponent(row.id)} onClick={e=>e.stopPropagation()}>Claims desk</Link>
+{canOperate && (<Link className="btn-primary rounded-lg px-3 py-2 text-xs" href={"/claims?case="+encodeURIComponent(row.id)} onClick={e=>e.stopPropagation()}>Claims desk</Link>)}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1136,6 +1155,7 @@ export default function ReconciliationPage() {
         <div className="space-y-6">
           {/* Multi-PO Bank Statement Importer (HDFC / ICICI / Axis / Kotak) */}
           <form onSubmit={handleParseBankStatement} className="card-corp rounded-2xl p-5 space-y-3">
+            <fieldset className="contents" disabled={!canOperate}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-sm font-bold text-[#0B0F14]">
@@ -1174,6 +1194,7 @@ export default function ReconciliationPage() {
               onChange={(e) => setStmtCsv(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-[#F7F8FA] p-3 font-mono text-[11px] text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
             />
+          </fieldset>
           </form>
           {/* Bank UTR KPI Strip */}
           <div className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1386,7 +1407,7 @@ export default function ReconciliationPage() {
                         {formatInr(item.amountInr)}
                       </td>
                       <td className="px-4 py-3">
-                        <select
+                        <select disabled={!canOperate}
                           value={item.cnLifecycleStage}
                           onChange={(e) => handleUpdateCnStage(item.id, e.target.value)}
                           className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0B0F14]"
@@ -1407,30 +1428,64 @@ export default function ReconciliationPage() {
         </div>
       )}
 
-      {selected && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-[#0B0F14]/45 backdrop-blur-xs">
-          <div className="flex h-full w-full max-w-md flex-col justify-between overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between border-b border-slate-200 pb-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-[#047857]">
-                      {selected.poNumber}
-                    </span>
-                    {selected.claimTicketId && (
-                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-[#059669]">
-                        {selected.claimTicketId}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="font-display mt-1 text-lg font-bold text-[#0B0F14]">
-                    {selected.issueType}
-                  </h3><Link className="text-xs font-semibold text-emerald-800 underline" href={"/reconciliation/investigate?case="+encodeURIComponent(selected.id)}>Investigate source documents</Link>
-                </div>
-                <button onClick={() => setSelected(null)}>
-                  <X size={18} className="text-slate-400 hover:text-slate-700" />
-                </button>
+      <SlideOverDrawer
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        eyebrow={selected ? `${selected.platform} · ${selected.model === "SOR" ? "SOR Consignment" : "Outright PO"}` : undefined}
+        title={selected ? `${selected.poNumber}${selected.claimTicketId ? ` · ${selected.claimTicketId}` : ""}` : ""}
+        subtitle={selected?.issueType}
+        icon={<FileCheck2 size={18} />}
+        footer={
+          selected ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(
+                    `/api/reconciliation/${selected.id}/claim-eml`,
+                    `PulseShelf_Claim_${selected.poNumber}.eml`,
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-300 hover:text-[#047857]"
+              >
+                <Download size={14} className="text-[#047857]" /> .EML
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(
+                    `/api/reconciliation/${selected.id}/evidence-zip`,
+                    `PulseShelf_ProofPack_${selected.poNumber}.zip`,
+                  )
+                }
+                className="btn-primary ml-auto flex flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs"
+              >
+                <FileCheck2 size={15} /> Proof Pack (.ZIP)
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
+        {selected && (
+          <div className="space-y-4">
+            {canOperate && (
+              <div className="flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3.5 py-2 text-xs">
+                <span className="font-medium text-emerald-900">Need deeper source trail?</span>
+                <Link
+                  className="font-semibold text-[#047857] underline"
+                  href={"/reconciliation/investigate?case=" + encodeURIComponent(selected.id)}
+                >
+                  Investigate source documents
+                </Link>
               </div>
+            )}
 
               <div className="space-y-2 rounded-xl border border-slate-200 bg-[#F7F8FA] p-4 text-xs">
                 <div className="flex justify-between">
@@ -1557,7 +1612,7 @@ export default function ReconciliationPage() {
                     ["AUTO_WRITTEN_OFF", "Write off remainder"],
                   ] as const
                 ).map(([st, label]) => (
-                  <button
+                  <button disabled={!canOperate}
                     key={st}
                     onClick={() =>
                       updateStatus(selected.id, st, {
@@ -1602,7 +1657,7 @@ export default function ReconciliationPage() {
                             {att.videoUrl ? ` · ${att.videoUrl}` : ""}
                           </p>
                         </div>
-                        <button
+                        <button disabled={!canOperate}
                           type="button"
                           onClick={() => handleDeleteProof(selected.id, att.id)}
                           className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
@@ -1646,7 +1701,7 @@ export default function ReconciliationPage() {
                     />
                     <button
                       type="button"
-                      disabled={uploadingProof || !proofVideoUrl.trim()}
+                      disabled={!canOperate || uploadingProof || !proofVideoUrl.trim()}
                       onClick={() => handleAttachProof(selected.id)}
                       className="btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] disabled:opacity-40"
                     >
@@ -1659,7 +1714,7 @@ export default function ReconciliationPage() {
                       type="file"
                       accept=".pdf,.png,.jpg,.jpeg,.webp"
                       className="hidden"
-                      disabled={uploadingProof}
+                      disabled={!canOperate || uploadingProof}
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) void handleAttachProof(selected.id, f);
@@ -1674,7 +1729,7 @@ export default function ReconciliationPage() {
                 )}
               </div>
 
-<Link href={"/claims?case="+encodeURIComponent(selected.id)} className="btn-primary inline-flex rounded-lg p-3 text-xs">Manage evidence approval, submission and verified recovery</Link>
+{canOperate && (<Link href={"/claims?case="+encodeURIComponent(selected.id)} className="btn-primary inline-flex rounded-lg p-3 text-xs">Manage evidence approval, submission and verified recovery</Link>)}
               {/* Partial Recovery / UTR Closure */}
               <div className="space-y-2 rounded-xl border border-slate-200 bg-[#F7F8FA] p-3.5 text-xs">
                 <p className="font-semibold text-[#0B0F14]">Cumulative recovery to date (INR)</p>
@@ -1695,7 +1750,7 @@ export default function ReconciliationPage() {
                 </div>
                 <button
                   type="button"
-                  disabled={!recoveredAmtInput}
+                  disabled={!canOperate || !recoveredAmtInput}
                   onClick={() =>
                     updateStatus(selected.id, "PARTIAL_RECOVERED", {
                       recoveredAmountInr: Number(recoveredAmtInput),
@@ -1707,37 +1762,9 @@ export default function ReconciliationPage() {
                   Record Partial Recovery
                 </button>
               </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  downloadCsv(
-                    `/api/reconciliation/${selected.id}/evidence-zip`,
-                    `PulseShelf_ProofPack_${selected.poNumber}.zip`,
-                  )
-                }
-                className="btn-primary col-span-2 flex items-center justify-center gap-1.5 rounded-xl px-4 py-3 text-xs"
-              >
-                <FileCheck2 size={15} /> Proof Pack (.ZIP)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  downloadCsv(
-                    `/api/reconciliation/${selected.id}/claim-eml`,
-                    `PulseShelf_Claim_${selected.poNumber}.eml`,
-                  )
-                }
-                className="btn-ghost flex items-center justify-center gap-1 rounded-xl px-3 py-3 text-xs"
-              >
-                <Download size={14} className="text-[#047857]" /> .EML
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </SlideOverDrawer>
     </WorkspacePageFrame>
   );
 }

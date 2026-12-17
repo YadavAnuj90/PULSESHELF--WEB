@@ -19,6 +19,7 @@ const links: Record<string, string[][]> = {
     ["About", "/about"],
     ["Contact", "/contact"],
     ["Request a demo", "/demo"],
+    ["Industry research", "/research"],
     ["Trust centre", "/trust"],
     ["Privacy", "/privacy"],
     ["Terms", "/terms"],

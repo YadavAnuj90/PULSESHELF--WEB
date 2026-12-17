@@ -20,6 +20,7 @@ type Row = {
   writtenOffPaisa: number;
 };
 type Desk = {
+  omitted?: number;
   owner: string;
   members: { userId: string; name: string; role: string }[];
   areas: string[];
@@ -64,7 +65,7 @@ const input = "min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px
 const rupees = (n: number) => n.toLocaleString("en-IN", { style: "currency", currency: "INR" });
 const post = <T,>(path: string, x: unknown) =>
   apiFetch<T>("/api/" + path, { method: "POST", body: JSON.stringify(x) });
-const defaults = { platform: "", status: "", q: "", sort: "amount", page: "1" };
+const defaults = { asOf: "", platform: "", status: "", q: "", sort: "amount", page: "1" };
 const labels = {
   gross: "Gross claims",
   outstanding: "Outstanding",
@@ -88,7 +89,7 @@ export default function Page() {
           key={me.activeOrganization.id}
           id={me.user.id}
           scope={me.user.id + "/" + me.activeOrganization.id}
-          finance={["founder", "ca"].includes(me.rbac?.effectiveRole || "")}
+          finance={me.activeOrganization.workspaceMode !== "SANDBOX" && ["founder", "ca"].includes(me.rbac?.effectiveRole || "")}
         />
       )}
     </WorkspacePageFrame>
@@ -187,7 +188,13 @@ function Room({ id, scope, finance }: { id: string; scope: string; finance: bool
           "Getting started",
           "Security",
           ...(view
-            ? ["Reports", "Support", "Subscription", ...(view.owner === id ? ["Access"] : [])]
+            ? [
+                "Reports",
+                "Financial checks",
+                "Support",
+                "Subscription",
+                ...(view.owner === id ? ["Access"] : []),
+              ]
             : []),
         ].map((t) => (
           <button
@@ -328,6 +335,12 @@ function Room({ id, scope, finance }: { id: string; scope: string; finance: bool
           </form>
         </section>
       )}
+      {tab === "Financial checks" && view && (
+        <FinancialChecks
+          userId={id}
+          reviewer={view.members.some((x) => x.userId === id && x.role === "ca")}
+        />
+      )}
       {tab === "Reports" && view && (
         <>
           <section className={card}>
@@ -342,6 +355,7 @@ function Room({ id, scope, finance }: { id: string; scope: string; finance: bool
             >
               <input
                 className={input}
+                aria-label="Find case"
                 placeholder="PO, SKU, case or issue"
                 name="q"
                 defaultValue={filters.q}
@@ -358,6 +372,7 @@ function Room({ id, scope, finance }: { id: string; scope: string; finance: bool
                 ))}
               </select>
               <input
+                aria-label="Exact status"
                 name="status"
                 className={input}
                 placeholder="Exact status"
@@ -368,8 +383,19 @@ function Room({ id, scope, finance }: { id: string; scope: string; finance: bool
                 <option value="due">Most urgent</option>
                 <option value="date">Newest first</option>
               </select>
+              <label>
+                Balances at day end (IST){" "}
+                <input className={input} type="date" name="asOf" defaultValue={filters.asOf} />
+              </label>
               <button className={primary}>Apply filters</button>
             </form>
+            {filters.asOf && (
+              <p role="status">
+                Showing the last saved balance and status by {filters.asOf} IST. Document filters
+                and deadlines use current metadata. {view.omitted || 0} cases in this date and
+                platform scope lack an earlier snapshot and are excluded.
+              </p>
+            )}
             <form
               className={row}
               onSubmit={(e) => {
@@ -790,6 +816,161 @@ function Room({ id, scope, finance }: { id: string; scope: string; finance: bool
           </section>
         </>
       )}
+    </fieldset>
+  );
+}
+
+type Check = {
+  id: string;
+  start: string;
+  requestedBy: string;
+  status: string;
+  review?: { reference: string; at: string };
+  output?: {
+    claims: number;
+    journals: number;
+    issues: number;
+    missingHistory: number;
+    gross: number;
+    open: number;
+    recovered: number;
+    writtenOff: number;
+    debit: number;
+    credit: number;
+    fingerprint: string;
+    examples: { id: string; reason: string }[];
+  };
+};
+function FinancialChecks({ userId, reviewer }: { userId: string; reviewer: boolean }) {
+  const [checks, setChecks] = useState<Check[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function load(path = "", body?: Record<string, string>) {
+    setBusy(true);
+    setError("");
+    try {
+      setChecks(
+        await apiFetch<Check[]>(
+          "/api/enterprise/checks" + path,
+          body ? { method: "POST", body: JSON.stringify(body) } : {},
+        ),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load checks");
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  const first = checks[0];
+  return (
+    <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <section className={card}>
+        <div className={row}>
+          <h2 className="mr-auto text-lg font-bold">Financial checks</h2>
+          <button className={btn} onClick={() => load()}>
+            Refresh
+          </button>
+          <button className={primary} onClick={() => load("", {})}>
+            Run checks
+          </button>
+        </div>
+        <p>
+          Check all case histories and journal balances across this workspace. Reviews apply only to
+          the recorded run.
+        </p>
+        {error && (
+          <p role="alert" className="text-rose-700">
+            {error}
+          </p>
+        )}
+        {busy && <p role="status">Checking records…</p>}
+        {!busy && !error && !first && (
+          <p>No checks yet. Run the first check to inspect the ledger.</p>
+        )}
+      </section>
+      {checks.map((r, i) => {
+        const o = r.output;
+        return (
+          <details key={r.id} open={i === 0} className={card}>
+            <summary className="cursor-pointer">
+              <strong>{r.status}</strong> · {new Date(r.start).toLocaleString("en-IN")} ·{" "}
+              {o?.claims ?? 0} cases · {o?.journals ?? 0} journal events {r.review && "· Reviewed"}
+            </summary>
+            {o && r.status !== "Failed" && (
+              <>
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                  {Object.entries({
+                    Gross: o.gross,
+                    Outstanding: o.open,
+                    Recovered: o.recovered,
+                    "Written off": o.writtenOff,
+                    Debit: o.debit,
+                    Credit: o.credit,
+                  }).map(([name, n]) => (
+                    <div key={name} className="rounded-xl border p-3">
+                      {name}
+                      <strong className="block tabular-nums">
+                        {(n / 100).toLocaleString("en-IN", { style: "currency", currency: "INR" })}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+                <p>
+                  {o.issues} exceptions · {o.missingHistory} cases without history
+                </p>
+                {r.status === "Changed" && (
+                  <p>Records changed during this run. Run checks again.</p>
+                )}
+                {o.examples.map((x, j) => (
+                  <p key={j}>
+                    {x.id} · {x.reason}
+                  </p>
+                ))}
+                <p className="font-mono text-xs">SHA-256 · {o.fingerprint}</p>
+                <button type="button" className={btn} onClick={()=>{
+                  const link=document.createElement("a");
+                  link.href=URL.createObjectURL(new Blob([JSON.stringify({amountUnit:"paise",currency:"INR",run:r},null,2)],{type:"application/json"}));
+                  link.download="financial-check-"+r.id+".json";
+                  link.click();
+                  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+                }}>Download check results</button>
+                {r.review ? (
+                  <p>
+                    Reviewed · {r.review.reference} ·{" "}
+                    {new Date(r.review.at).toLocaleString("en-IN")}
+                  </p>
+                ) : (
+                  r.status === "Clear" &&
+                  reviewer &&
+                  r.requestedBy !== userId && (
+                    <form
+                      className={row}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const ref = String(new FormData(e.currentTarget).get("ref"));
+                        void load("/review", {
+                          id: r.id,
+                          fingerprint: o.fingerprint,
+                          reference: ref,
+                        });
+                      }}
+                    >
+                      <label>
+                        Independent review reference{" "}
+                        <input name="ref" maxLength={140} required className={input} />
+                      </label>
+                      <button className={btn}>Record review</button>
+                    </form>
+                  )
+                )}
+              </>
+            )}
+          </details>
+        );
+      })}
     </fieldset>
   );
 }

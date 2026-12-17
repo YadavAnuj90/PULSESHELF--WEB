@@ -7,6 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/contact",
     "/help",
     "/trust",
+    "/research",
     "/status",
     "/privacy",
     "/terms",

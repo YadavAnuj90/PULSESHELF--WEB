@@ -414,6 +414,7 @@ export default function FinalCtaFooter() {
                 Governance &amp; Legal
               </h3>
               <ul className="mt-4 space-y-2.5 text-xs">
+                <li><Link href="/research" className="transition-colors hover:text-[#34D399]">Industry research</Link></li>
                 <li>
                   <Link href="/trust" className="transition-colors hover:text-[#34D399]">
                     Security &amp; Controls

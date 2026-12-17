@@ -185,6 +185,8 @@ export default function Page() {
       subtitle="Track purchase orders, stock and dispatch evidence through settlement."
       actions={
         <>
+          {me && ["founder","ca"].includes(me.rbac?.effectiveRole ?? me.user.role) && <Link href="/revenue?view=Dispatch" className={btn}>Check order terms</Link>}
+          <Link href="/planning" className={btn}>Inventory planning</Link>
           <Link href="/imports" className={btn}>
             Import orders
           </Link>
@@ -541,11 +543,13 @@ function Desk() {
           )}
           {tab === "Demand" && (
             <section className={card}>
-              <h2 className="font-semibold">Replenishment suggestions</h2>
+              <h2 className="font-semibold">Demand history and baseline estimates</h2>
               <p>
                 28 calendar days of imported PO demand. Daily entries replace the estimate for that
                 day. Missing days count as zero. Lost sales use MRP and an estimated lead-time
-                shortage.
+                shortage. This baseline assumes today’s multipliers stay constant. For dated uplifts,
+                expiry, minimum orders and carton rounding, use{" "}
+                <Link href="/planning" className="font-semibold text-teal-800 underline">Inventory planning</Link>.
               </p>
               {table(
                 "SKU|Daily rate|ATP|Safety|Reorder point|Suggested|Excess|Short|Sales at risk|History|Actions",

@@ -269,15 +269,16 @@ export default function HeroSection() {
         <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
           {/* LEFT COLUMN: Dynamic Morphing Power Headline & CTAs */}
           <div className="lg:col-span-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-1.5 backdrop-blur-xs">
+            <a href="#whats-new" className="group inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-1.5 transition hover:border-emerald-300">
               <span className="relative flex size-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34D399] opacity-75 motion-reduce:hidden" />
                 <span className="relative inline-flex size-2 rounded-full bg-[#10B981]" />
               </span>
               <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-emerald-300 uppercase">
-                BLINKIT · ZEPTO · INSTAMART · FLIPKART MINUTES
+                What&rsquo;s new &middot; Explore 10 features
               </span>
-            </div>
+              <ArrowRight size={14} className="text-emerald-300 motion-safe:transition-transform group-hover:translate-x-1" />
+            </a>
 
             {/* Dynamic Morphing H1 Headline (cycles every 2.6s across 4 power lines) */}
             <div className="mt-6 min-h-[118px] sm:min-h-[136px] lg:min-h-[144px]">

@@ -21,8 +21,10 @@ import {
 } from "lucide-react";
 import {
   useWorkspace,
+  WorkspaceActionError,
   WorkspacePageFrame,
   WorkspaceSectionLoader,
+  WorkspaceLoadError,
 } from "@/components/WorkspaceProvider";
 import {
   ApiClientError,
@@ -34,14 +36,7 @@ import {
 } from "@/lib/api";
 import { useTabSync } from "@/lib/use-tab-sync";
 
-const SETTINGS_TABS = [
-  "team",
-  "ratecards",
-  "connectors",
-  "alerts",
-  "billing",
-  "audit",
-] as const;
+const SETTINGS_TABS = ["team", "ratecards", "connectors", "alerts", "billing", "audit"] as const;
 
 interface TeamMember {
   userId: string;
@@ -103,7 +98,14 @@ interface InboundStatusResponse {
 
 interface ErpConnectionRecord {
   id: string;
-  provider: "ZOHO_BOOKS" | "TALLY_PRIME" | "UNICOMMERCE" | "SHOPIFY";
+  provider:
+    | "ZOHO_BOOKS"
+    | "TALLY_PRIME"
+    | "BUSY"
+    | "ERP_NEXT_JOURNAL"
+    | "SAP_JOURNAL"
+    | "UNICOMMERCE"
+    | "SHOPIFY";
   label: string;
   endpointUrl?: string;
   externalOrgId?: string;
@@ -143,6 +145,10 @@ interface RateCardRecord {
 
 export default function SettingsPage() {
   const { me, workspaceEpoch, reloadMe } = useWorkspace();
+  const [actionError, setActionError] = useState("");
+  const role = me?.rbac?.effectiveRole;
+  const finance = Boolean(me?.rbac?.canExportTally);
+  const canConnect = finance || role === "ops";
   const [tab, setTab] = useState<
     "team" | "ratecards" | "connectors" | "alerts" | "billing" | "audit"
   >("team");
@@ -150,11 +156,18 @@ export default function SettingsPage() {
   const [erpConnections, setErpConnections] = useState<ErpConnectionRecord[]>([]);
   const [erpSyncLogs, setErpSyncLogs] = useState<ErpSyncLogRecord[]>([]);
   const [erpProvider, setErpProvider] = useState<
-    "ZOHO_BOOKS" | "TALLY_PRIME" | "UNICOMMERCE" | "SHOPIFY"
+    | "ZOHO_BOOKS"
+    | "TALLY_PRIME"
+    | "BUSY"
+    | "ERP_NEXT_JOURNAL"
+    | "SAP_JOURNAL"
+    | "UNICOMMERCE"
+    | "SHOPIFY"
   >("ZOHO_BOOKS");
   const [erpLabel, setErpLabel] = useState("Primary Zoho Books IN");
   const [erpEndpoint, setErpEndpoint] = useState("https://www.zohoapis.in/books/v3/journals");
   const [erpOrgId, setErpOrgId] = useState("");
+  const [erpRefresh, setErpRefresh] = useState("");
   const [erpSecret, setErpSecret] = useState("");
   const [savingErp, setSavingErp] = useState(false);
   const [syncingErpId, setSyncingErpId] = useState<string | null>(null);
@@ -175,10 +188,12 @@ export default function SettingsPage() {
     }>;
     checkedAt: string;
   } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState<boolean>(() => !getCachedApi("/api/team"));
   const [banner, setBanner] = useState("");
-  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(() =>
-    getCachedApi<{ ok: true; logs: AuditLogRecord[] }>("/api/audit-logs?limit=50")?.logs ?? []
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(
+    () =>
+      getCachedApi<{ ok: true; logs: AuditLogRecord[] }>("/api/audit-logs?limit=50")?.logs ?? [],
   );
   const [auditSearch, setAuditSearch] = useState("");
   const [auditActionFilter, setAuditActionFilter] = useState("ALL");
@@ -187,10 +202,13 @@ export default function SettingsPage() {
   >([]);
   const [inboundStatus, setInboundStatus] = useState<InboundStatusResponse | null>(null);
   const [testingWebhook, setTestingWebhook] = useState(false);
-  const [rateCards, setRateCards] = useState<RateCardRecord[]>(() =>
-    getCachedApi<{ ok: true; rateCards: RateCardRecord[] }>("/api/rate-cards")?.rateCards ?? []
+  const [rateCards, setRateCards] = useState<RateCardRecord[]>(
+    () =>
+      getCachedApi<{ ok: true; rateCards: RateCardRecord[] }>("/api/rate-cards")?.rateCards ?? [],
   );
-  const [rcPlatform, setRcPlatform] = useState<"Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket">("Blinkit");
+  const [rcPlatform, setRcPlatform] = useState<
+    "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket"
+  >("Blinkit");
   const [rcCategory, setRcCategory] = useState("DEFAULT");
   const [rcCommission, setRcCommission] = useState("19");
   const [rcCreditDays, setRcCreditDays] = useState("15");
@@ -227,7 +245,12 @@ export default function SettingsPage() {
   const [gstin, setGstin] = useState("");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
-  const [quotas, setQuotas] = useState<{ maxBrands: number; usedBrands: number; maxSkus: number; usedSkus: number } | null>(null);
+  const [quotas, setQuotas] = useState<{
+    maxBrands: number;
+    usedBrands: number;
+    maxSkus: number;
+    usedSkus: number;
+  } | null>(null);
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
   const [whatsappCloudConfigured, setWhatsappCloudConfigured] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
@@ -238,10 +261,21 @@ export default function SettingsPage() {
     if (!me?.activeOrganization) return;
     setCogsHidden(me.activeOrganization.cogsHiddenForAgency ?? true);
     if (me.activeOrganization.tallyLedgers) {
-      setLedgerClaims(me.activeOrganization.tallyLedgers.claimsSuspenseLedger || "Q-Comm Claims Receivable (Suspense)");
-      setLedgerTcs(me.activeOrganization.tallyLedgers.sec52TcsLedger || "Section 52 GST TCS Receivable (GSTR-8)");
-      setLedgerTds(me.activeOrganization.tallyLedgers.tds194OLedger || "Section 194-O Income Tax TDS Receivable (26AS)");
-      setLedgerBank(me.activeOrganization.tallyLedgers.bankClearingLedger || "Q-Comm Settlement Bank Clearing");
+      setLedgerClaims(
+        me.activeOrganization.tallyLedgers.claimsSuspenseLedger ||
+          "Q-Comm Claims Receivable (Suspense)",
+      );
+      setLedgerTcs(
+        me.activeOrganization.tallyLedgers.sec52TcsLedger ||
+          "Section 52 GST TCS Receivable (GSTR-8)",
+      );
+      setLedgerTds(
+        me.activeOrganization.tallyLedgers.tds194OLedger ||
+          "Section 194-O Income Tax TDS Receivable (26AS)",
+      );
+      setLedgerBank(
+        me.activeOrganization.tallyLedgers.bankClearingLedger || "Q-Comm Settlement Bank Clearing",
+      );
     }
     if (me.activeOrganization.toleranceRules) {
       setTolMinInr(String(me.activeOrganization.toleranceRules.minClaimInr));
@@ -251,6 +285,8 @@ export default function SettingsPage() {
   }, [me]);
 
   const loadAll = useCallback(async () => {
+    setLoadFailed(false);
+    setLoading(true);
     try {
       const [teamRes, briefRes, billRes, auditRes, inboundRes, rcRes, connRes, healthRes] =
         await Promise.all([
@@ -263,49 +299,32 @@ export default function SettingsPage() {
             previewText: string;
             logs: BriefLog[];
           }>("/api/notifications/brief-preview"),
-          cachedApiFetch<{
+          finance ? cachedApiFetch<{
             ok: true;
             currentPlan: string;
             gstin: string;
             quotas?: { maxBrands: number; usedBrands: number; maxSkus: number; usedSkus: number };
             razorpayConfigured?: boolean;
             invoices: InvoiceRecord[];
-          }>("/api/billing").catch(() => ({
-            ok: true as const,
-            currentPlan: "pilot",
-            gstin: "",
-            quotas: undefined,
-            razorpayConfigured: false,
-            invoices: [] as InvoiceRecord[],
-          })),
-          cachedApiFetch<{
+          }>("/api/billing") : null,
+          finance ? cachedApiFetch<{
             ok: true;
             logs: AuditLogRecord[];
             actionSummary?: Array<{ action: string; count: number }>;
-          }>("/api/audit-logs?limit=100").catch(() => ({
-            ok: true as const,
-            logs: [],
-            actionSummary: [],
-          })),
-          cachedApiFetch<InboundStatusResponse>("/api/webhooks/inbound-status").catch(
-            () => null
-          ),
+          }>("/api/audit-logs?limit=100") : null,
+          cachedApiFetch<InboundStatusResponse>("/api/webhooks/inbound-status").catch(() => null),
           cachedApiFetch<{ ok: true; rateCards: RateCardRecord[] }>("/api/rate-cards").catch(
             () => ({
               ok: true as const,
               rateCards: [],
-            })
+            }),
           ),
-          cachedApiFetch<{
+          canConnect ? cachedApiFetch<{
             ok: true;
             connections: ErpConnectionRecord[];
             syncLogs: ErpSyncLogRecord[];
-          }>("/api/connectors").catch(() => ({
-            ok: true as const,
-            connections: [],
-            syncLogs: [],
-          })),
-          cachedApiFetch<{
+          }>("/api/connectors") : null,
+          canConnect ? cachedApiFetch<{
             ok: true;
             summary: {
               totalServices: number;
@@ -321,7 +340,7 @@ export default function SettingsPage() {
               detail: string;
             }>;
             checkedAt: string;
-          }>("/api/connectors/health").catch(() => null),
+          }>("/api/connectors/health") : null,
         ]);
       setMembers(teamRes.members);
       setInvites(teamRes.invites);
@@ -330,54 +349,66 @@ export default function SettingsPage() {
       setWhatsappCloudConfigured(Boolean(briefRes.whatsappCloudConfigured));
       setBriefPreview(briefRes.previewText);
       setBriefLogs(briefRes.logs);
-      setCurrentPlan(billRes.currentPlan);
-      setGstin(billRes.gstin);
-      setQuotas(billRes.quotas ?? null);
-      setRazorpayConfigured(Boolean(billRes.razorpayConfigured));
-      setInvoices(billRes.invoices);
-      setAuditLogs(auditRes.logs);
-      setAuditActionSummary(auditRes.actionSummary ?? []);
+      if (billRes) {
+        setCurrentPlan(billRes.currentPlan);
+        setGstin(billRes.gstin);
+        setQuotas(billRes.quotas ?? null);
+        setRazorpayConfigured(Boolean(billRes.razorpayConfigured));
+        setInvoices(billRes.invoices);
+      }
+      if (auditRes) {
+        setAuditLogs(auditRes.logs);
+        setAuditActionSummary(auditRes.actionSummary ?? []);
+      }
       setInboundStatus(inboundRes);
       setRateCards(rcRes.rateCards);
-      setErpConnections(connRes.connections);
-      setErpSyncLogs(connRes.syncLogs);
-      setConnectorHealth(healthRes);
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 401) {
-        return;
+      if (connRes) {
+        setErpConnections(connRes.connections);
+        setErpSyncLogs(connRes.syncLogs);
       }
+      setConnectorHealth(healthRes);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [workspaceEpoch]);
+  }, [workspaceEpoch, finance, canConnect]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
 
   async function saveGovernance(nextCogsHidden = cogsHidden) {
-    await apiFetch("/api/workspace/settings", {
-      method: "PATCH",
-      body: JSON.stringify({
-        cogsHiddenForAgency: nextCogsHidden,
-        whatsappNumber,
-        mondayBriefEnabled,
-      }),
-    });
-    setBanner("Workspace RBAC & alert settings saved.");
-    await reloadMe();
-    await loadAll();
+    try {
+      await apiFetch("/api/workspace/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          cogsHiddenForAgency: nextCogsHidden,
+          whatsappNumber,
+          mondayBriefEnabled,
+        }),
+      });
+      setBanner("Workspace RBAC & alert settings saved.");
+      await reloadMe();
+      await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   async function sendInvite(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await apiFetch<{ ok: true; invitePath: string }>("/api/team/invite", {
-      method: "POST",
-      body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
-    });
-    setInviteEmail("");
-    setBanner(`Invite created! Share link: ${window.location.origin}${res.invitePath}`);
-    await loadAll();
+    try {
+      e.preventDefault();
+      const res = await apiFetch<{ ok: true; invitePath: string }>("/api/team/invite", {
+        method: "POST",
+        body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
+      });
+      setInviteEmail("");
+      setBanner(`Invite created! Share link: ${window.location.origin}${res.invitePath}`);
+      await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   async function sendTestBrief() {
@@ -389,6 +420,8 @@ export default function SettingsPage() {
       });
       setBanner(`Test Monday Brief dispatched (${res.log.status}) to ${res.log.recipient}.`);
       await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
       setSendingTest(false);
     }
@@ -442,10 +475,10 @@ export default function SettingsPage() {
                         razorpayPaymentId: resp.razorpay_payment_id,
                         razorpaySignature: resp.razorpay_signature,
                       }),
-                    }
+                    },
                   );
                   setBanner(
-                    `Payment verified! Activated ${plan.toUpperCase()} · GST Invoice ${verified.invoice.invoiceNumber}.`
+                    `Payment verified! Activated ${plan.toUpperCase()} · GST Invoice ${verified.invoice.invoiceNumber}.`,
                   );
                   resolve();
                 } catch (err) {
@@ -468,19 +501,18 @@ export default function SettingsPage() {
           document.body.appendChild(script);
         });
       } else {
-        const res = await apiFetch<{ ok: true; invoice: InvoiceRecord }>(
-          "/api/billing/subscribe",
-          {
-            method: "POST",
-            body: JSON.stringify({ plan, billingCycle, gstin }),
-          }
-        );
+        const res = await apiFetch<{ ok: true; invoice: InvoiceRecord }>("/api/billing/subscribe", {
+          method: "POST",
+          body: JSON.stringify({ plan, billingCycle, gstin }),
+        });
         setBanner(
-          `Activated ${plan.toUpperCase()} plan · GST Invoice ${res.invoice.invoiceNumber} (₹${res.invoice.totalAmountInr.toLocaleString("en-IN")} incl. 18% GST).`
+          `Activated ${plan.toUpperCase()} plan · GST Invoice ${res.invoice.invoiceNumber} (₹${res.invoice.totalAmountInr.toLocaleString("en-IN")} incl. 18% GST).`,
         );
       }
 
       await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
       setSubscribing(false);
     }
@@ -489,8 +521,7 @@ export default function SettingsPage() {
   const pageMeta = {
     team: {
       title: "Team & permissions",
-      subtitle:
-        "Manage Founder, CA, Ops & Agency seats with strict COGS & margin masking",
+      subtitle: "Manage Founder, CA, Ops & Agency seats with strict COGS & margin masking",
     },
     ratecards: {
       title: "Rate Cards & GSTIN",
@@ -499,18 +530,16 @@ export default function SettingsPage() {
     },
     connectors: {
       title: "ERP & Inbox Auto-Sync",
-      subtitle:
-        "Connect Zoho Books, TallyPrime, EasyEcom/Unicommerce & OAuth Ops Inbox auto-pull",
+      subtitle: "Connect Zoho Books, TallyPrime, EasyEcom/Unicommerce & OAuth Ops Inbox auto-pull",
     },
     alerts: {
       title: "Alerts & Monday Briefs",
-      subtitle:
-        "Configure Monday 9 AM WhatsApp/Email founder summaries & <24h SLA breach alerts",
+      subtitle: "Configure Monday 9 AM WhatsApp/Email founder summaries & <24h SLA breach alerts",
     },
     billing: {
       title: "Billing & 18% GST Invoices",
       subtitle:
-        "Manage INR subscription plans, Razorpay billing & 100% ITC-eligible GST tax invoices",
+        "Manage INR subscription plans, Razorpay billing & GST invoice history",
     },
     audit: {
       title: "Immutable Audit Trail",
@@ -519,6 +548,15 @@ export default function SettingsPage() {
     },
   }[tab];
 
+  if ((!finance && (tab === "billing" || tab === "audit")) || (!canConnect && tab === "connectors")) {
+    return (
+      <WorkspacePageFrame title={pageMeta.title} subtitle={pageMeta.subtitle}>
+        <p role="status">Your workspace role does not include this tab. Ask the workspace owner for access.</p>
+      </WorkspacePageFrame>
+    );
+  }
+
+  if (!loading && loadFailed) return <WorkspaceLoadError retry={loadAll} />;
   if ((loading && members.length === 0) || !me) {
     return (
       <WorkspacePageFrame title={pageMeta.title} subtitle={pageMeta.subtitle}>
@@ -529,6 +567,7 @@ export default function SettingsPage() {
 
   return (
     <WorkspacePageFrame title={pageMeta.title} subtitle={pageMeta.subtitle}>
+      {actionError && <WorkspaceActionError message={actionError} dismiss={() => setActionError("")} />}
       {banner && (
         <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-medium text-[#047857]">
           <CheckCircle2 size={15} /> <span className="break-all">{banner}</span>
@@ -544,7 +583,7 @@ export default function SettingsPage() {
                 Workspace Members ({members.length})
               </h2>
               <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                <input
+                <input disabled={!finance}
                   type="checkbox"
                   checked={cogsHidden}
                   onChange={(e) => {
@@ -559,20 +598,28 @@ export default function SettingsPage() {
 
             <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-[#F7F8FA]">
               {members.map((m) => (
-                <div key={m.userId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs [overflow-wrap:anywhere]">
+                <div
+                  key={m.userId}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs [overflow-wrap:anywhere]"
+                >
                   <div>
                     <p className="font-semibold text-[#0B0F14]">{m.name}</p>
                     <p className="text-slate-500">{m.email}</p>
                   </div>
-                  <select
-                    aria-label={"Workspace role for "+m.name} value={m.role}
+                  <select disabled={!finance}
+                    aria-label={"Workspace role for " + m.name}
+                    value={m.role}
                     onChange={async (e) => {
-                      if(!window.confirm("Change the workspace role for "+m.name+"?"))return
-                      await apiFetch(`/api/team/members/${m.userId}/role`, {
-                        method: "PATCH",
-                        body: JSON.stringify({ role: e.target.value }),
-                      });
-                      await loadAll();
+                      try {
+                        if (!window.confirm("Change the workspace role for " + m.name + "?")) return;
+                        await apiFetch(`/api/team/members/${m.userId}/role`, {
+                          method: "PATCH",
+                          body: JSON.stringify({ role: e.target.value }),
+                        });
+                        await loadAll();
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                      }
                     }}
                     className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B0F14] outline-none focus:border-[#059669]"
                   >
@@ -594,13 +641,14 @@ export default function SettingsPage() {
                     className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#F7F8FA] px-3.5 py-2.5 text-xs"
                   >
                     <span className="text-[#0B0F14]">
-                      {inv.email} · <span className="font-semibold uppercase text-[#047857]">{inv.role}</span>
+                      {inv.email} ·{" "}
+                      <span className="font-semibold uppercase text-[#047857]">{inv.role}</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => {
                         navigator.clipboard?.writeText(
-                          `${window.location.origin}/invite/${inv.token}`
+                          `${window.location.origin}/invite/${inv.token}`,
                         );
                         setCopiedToken(inv.id);
                         setTimeout(() => setCopiedToken(null), 1500);
@@ -616,6 +664,7 @@ export default function SettingsPage() {
           </div>
 
           <form onSubmit={sendInvite} className="card-corp space-y-4 rounded-2xl p-6 lg:col-span-5">
+            <fieldset className="contents" disabled={!finance}>
             <div className="flex items-center gap-2 text-[#059669]">
               <UserPlus size={18} />
               <h2 className="font-display text-base font-bold text-[#0B0F14]">
@@ -627,7 +676,8 @@ export default function SettingsPage() {
               <input
                 required
                 type="email"
-                aria-label="Invite email" value={inviteEmail}
+                aria-label="Invite email"
+                value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="ca@firm.in"
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
@@ -636,7 +686,8 @@ export default function SettingsPage() {
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">RBAC Role</label>
               <select
-                aria-label="Invite role" value={inviteRole}
+                aria-label="Invite role"
+                value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as typeof inviteRole)}
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
               >
@@ -654,16 +705,19 @@ export default function SettingsPage() {
               <p className="text-xs font-semibold text-[#0B0F14]">
                 Workspace Mode:{" "}
                 <span className="text-[#047857]">
-                  {me.activeOrganization.workspaceMode === "SANDBOX" ? "SANDBOX DEMO" : "CLEAN LIVE"}
+                  {me.activeOrganization.workspaceMode === "SANDBOX"
+                    ? "SANDBOX DEMO"
+                    : "CLEAN LIVE"}
                 </span>
               </p>
               <p className="mt-1 text-[11px] text-slate-500">
-                Load sample FMCG SKUs &amp; Blinkit/Zepto claims for evaluation, or clear sample rows back to clean live data.
+                Load sample FMCG SKUs &amp; Blinkit/Zepto claims for evaluation, or clear sample
+                rows back to clean live data.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={sandboxBusy}
+                  disabled={role === "ops" || sandboxBusy}
                   onClick={async () => {
                     setSandboxBusy(true);
                     try {
@@ -676,10 +730,12 @@ export default function SettingsPage() {
                       setBanner(
                         nextAction === "load"
                           ? "Loaded sample FMCG dataset into Sandbox mode."
-                          : "Cleared sample rows. Workspace returned to clean LIVE mode."
+                          : "Cleared sample rows. Workspace returned to clean LIVE mode.",
                       );
                       await reloadMe();
                       await loadAll();
+                    } catch (err) {
+                      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                     } finally {
                       setSandboxBusy(false);
                     }
@@ -696,25 +752,33 @@ export default function SettingsPage() {
             <div className="space-y-3 border-t border-slate-200 pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold text-[#0B0F14]">DPDP Portability &amp; Purge</p>
-                  <p className="text-[11px] text-slate-500">Export complete tenant archive or wipe workspace permanently</p>
+                  <p className="text-xs font-semibold text-[#0B0F14]">
+                    DPDP Portability &amp; Purge
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Export complete tenant archive or wipe workspace permanently
+                  </p>
                 </div>
-                <button
+                <button disabled={!finance}
                   type="button"
                   onClick={async () => {
-                    const token = getStoredToken();
-                    const res = await fetch("/api/workspace/export", {
-                      credentials: "include",
-                      headers: token ? { Authorization: `Bearer ${token}` } : {},
-                    });
-                    if (!res.ok) return;
-                    const blob = await res.blob();
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `PulseShelf_DPDP_Export_${me.activeOrganization.slug}.json`;
-                    a.click();
-                    URL.revokeObjectURL(url);
+                    try {
+                      const token = getStoredToken();
+                      const res = await fetch("/api/workspace/export", {
+                        credentials: "include",
+                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                      });
+                      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `PulseShelf_DPDP_Export_${me.activeOrganization.slug}.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    } catch (err) {
+                      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                    }
                   }}
                   className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] text-[#047857]"
                 >
@@ -722,7 +786,7 @@ export default function SettingsPage() {
                 </button>
               </div>
               <div className="flex items-center gap-2">
-                <input
+                <input disabled={role !== "founder"}
                   value={purgeSlug}
                   onChange={(e) => setPurgeSlug(e.target.value)}
                   placeholder={`Type "${me.activeOrganization.slug}" to purge`}
@@ -730,7 +794,7 @@ export default function SettingsPage() {
                 />
                 <button
                   type="button"
-                  disabled={purging || purgeSlug !== me.activeOrganization.slug}
+                  disabled={role !== "founder" || purging || purgeSlug !== me.activeOrganization.slug}
                   onClick={async () => {
                     setPurging(true);
                     try {
@@ -739,13 +803,15 @@ export default function SettingsPage() {
                         {
                           method: "DELETE",
                           body: JSON.stringify({ confirmSlug: purgeSlug }),
-                        }
+                        },
                       );
                       saveToken(res.token);
                       setPurgeSlug("");
                       setBanner("Workspace permanently purged per DPDP policy.");
                       await reloadMe();
                       await loadAll();
+                    } catch (err) {
+                      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                     } finally {
                       setPurging(false);
                     }
@@ -756,6 +822,7 @@ export default function SettingsPage() {
                 </button>
               </div>
             </div>
+          </fieldset>
           </form>
         </div>
       )}
@@ -770,15 +837,20 @@ export default function SettingsPage() {
                   Contracted Platform Rate Cards ({rateCards.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Detects commission overcharges, overdue credit windows &amp; IGST vs CGST/SGST rules
+                  Detects commission overcharges, overdue credit windows &amp; IGST vs CGST/SGST
+                  rules
                 </p>
               </div>
-              <button
+              <button disabled={!finance}
                 type="button"
                 onClick={async () => {
-                  await apiFetch("/api/rate-cards/seed-defaults", { method: "POST" });
-                  setBanner("Loaded standard Blinkit, Zepto, Instamart & Minutes rate cards.");
-                  await loadAll();
+                  try {
+                    await apiFetch("/api/rate-cards/seed-defaults", { method: "POST" });
+                    setBanner("Loaded standard Blinkit, Zepto, Instamart & Minutes rate cards.");
+                    await loadAll();
+                  } catch (err) {
+                    setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                  }
                 }}
                 className="btn-ghost rounded-xl px-3.5 py-2 text-xs text-[#047857]"
               >
@@ -788,12 +860,16 @@ export default function SettingsPage() {
 
             {rateCards.length === 0 ? (
               <div className="rounded-xl border border-slate-200 bg-[#F7F8FA] p-6 text-center text-xs text-slate-500">
-                No Rate Cards configured yet. Click &ldquo;Load Standard Slabs&rdquo; or create one on the right.
+                No Rate Cards configured yet. Click &ldquo;Load Standard Slabs&rdquo; or create one
+                on the right.
               </div>
             ) : (
               <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-[#F7F8FA] text-xs">
                 {rateCards.map((rc) => (
-                  <div key={rc.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                  <div
+                    key={rc.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+                  >
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-[#0B0F14]">{rc.platform}</span>
@@ -807,19 +883,24 @@ export default function SettingsPage() {
                         )}
                       </div>
                       <p className="mt-1 text-[11px] text-slate-600">
-                        Commission: <strong className="text-[#0B0F14]">{rc.commissionPct}%</strong> · Credit:{" "}
-                        <strong className="text-[#0B0F14]">{rc.creditDays}d</strong> · Dispute SLA:{" "}
-                        <strong className="text-[#0B0F14]">{rc.disputeWindowDays}d</strong> · Fill-Rate SLA:{" "}
-                        {rc.fillRateSlaPct}% · Shelf-Life Gate:{" "}
+                        Commission: <strong className="text-[#0B0F14]">{rc.commissionPct}%</strong>{" "}
+                        · Credit: <strong className="text-[#0B0F14]">{rc.creditDays}d</strong> ·
+                        Dispute SLA:{" "}
+                        <strong className="text-[#0B0F14]">{rc.disputeWindowDays}d</strong> ·
+                        Fill-Rate SLA: {rc.fillRateSlaPct}% · Shelf-Life Gate:{" "}
                         <strong className="text-[#047857]">{rc.minShelfLifePct ?? 65}%</strong>
                       </p>
                     </div>
-                    <button
+                    <button disabled={!finance}
                       type="button"
                       onClick={async () => {
-                        await apiFetch(`/api/rate-cards/${rc.id}`, { method: "DELETE" });
-                        setBanner(`Deleted ${rc.platform} Rate Card.`);
-                        await loadAll();
+                        try {
+                          await apiFetch(`/api/rate-cards/${rc.id}`, { method: "DELETE" });
+                          setBanner(`Deleted ${rc.platform} Rate Card.`);
+                          await loadAll();
+                        } catch (err) {
+                          setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                        }
                       }}
                       className="rounded-lg border border-slate-200 bg-white p-2 text-slate-400 hover:border-rose-300 hover:text-rose-600"
                     >
@@ -833,25 +914,30 @@ export default function SettingsPage() {
 
           <form
             onSubmit={async (e) => {
-              e.preventDefault();
-              await apiFetch("/api/rate-cards", {
-                method: "POST",
-                body: JSON.stringify({
-                  platform: rcPlatform,
-                  categoryOrSku: rcCategory,
-                  commissionPct: Number(rcCommission),
-                  creditDays: Number(rcCreditDays),
-                  disputeWindowDays: Number(rcDisputeDays),
-                  minShelfLifePct: Number(rcMinShelfPct),
-                  brandStateGstin: rcBrandGstin || undefined,
-                  platformStateGstin: rcPlatformGstin || undefined,
-                }),
-              });
-              setBanner(`Created Rate Card for ${rcPlatform} (${rcCategory}).`);
-              await loadAll();
+              try {
+                e.preventDefault();
+                await apiFetch("/api/rate-cards", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    platform: rcPlatform,
+                    categoryOrSku: rcCategory,
+                    commissionPct: Number(rcCommission),
+                    creditDays: Number(rcCreditDays),
+                    disputeWindowDays: Number(rcDisputeDays),
+                    minShelfLifePct: Number(rcMinShelfPct),
+                    brandStateGstin: rcBrandGstin || undefined,
+                    platformStateGstin: rcPlatformGstin || undefined,
+                  }),
+                });
+                setBanner(`Created Rate Card for ${rcPlatform} (${rcCategory}).`);
+                await loadAll();
+              } catch (err) {
+                setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+              }
             }}
             className="card-corp space-y-3.5 rounded-2xl p-6 lg:col-span-5"
           >
+            <fieldset className="contents" disabled={!finance}>
             <h2 className="font-display text-base font-bold text-[#0B0F14]">
               Add / Override Rate Card
             </h2>
@@ -866,7 +952,8 @@ export default function SettingsPage() {
                   <option value="Blinkit">Blinkit</option>
                   <option value="Zepto">Zepto</option>
                   <option value="Instamart">Instamart</option>
-                  <option value="Minutes">Minutes</option><option value="BigBasket">BigBasket</option>
+                  <option value="Minutes">Minutes</option>
+                  <option value="BigBasket">BigBasket</option>
                 </select>
               </div>
               <div>
@@ -926,7 +1013,9 @@ export default function SettingsPage() {
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Brand GSTIN (optional)</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Brand GSTIN (optional)
+                </label>
                 <input
                   value={rcBrandGstin}
                   onChange={(e) => setRcBrandGstin(e.target.value.toUpperCase())}
@@ -935,7 +1024,9 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Platform GSTIN (optional)</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Platform GSTIN (optional)
+                </label>
                 <input
                   value={rcPlatformGstin}
                   onChange={(e) => setRcPlatformGstin(e.target.value.toUpperCase())}
@@ -947,6 +1038,7 @@ export default function SettingsPage() {
             <button className="btn-primary w-full rounded-xl px-4 py-2.5 text-xs">
               Save Rate Card
             </button>
+          </fieldset>
           </form>
 
           {/* CA TallyPrime Ledger Mapping */}
@@ -957,26 +1049,31 @@ export default function SettingsPage() {
                   CA TallyPrime / Zoho Ledger Head Mapping
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Customize exact Tally ledger names emitted in multi-slab GST XML &amp; CSV vouchers
+                  Customize exact Tally ledger names emitted in multi-slab GST XML &amp; CSV
+                  vouchers
                 </p>
               </div>
-              <button
+              <button disabled={!finance}
                 type="button"
                 onClick={async () => {
-                  await apiFetch("/api/workspace/settings", {
-                    method: "PATCH",
-                    body: JSON.stringify({
-                      tallyLedgers: {
-                        claimsSuspenseLedger: ledgerClaims,
-                        sec52TcsLedger: ledgerTcs,
-                        tds194OLedger: ledgerTds,
-                        bankClearingLedger: ledgerBank,
-                      },
-                    }),
-                  });
-                  setBanner("Saved CA TallyPrime ledger head mappings.");
-                  await reloadMe();
-                  await loadAll();
+                  try {
+                    await apiFetch("/api/workspace/settings", {
+                      method: "PATCH",
+                      body: JSON.stringify({
+                        tallyLedgers: {
+                          claimsSuspenseLedger: ledgerClaims,
+                          sec52TcsLedger: ledgerTcs,
+                          tds194OLedger: ledgerTds,
+                          bankClearingLedger: ledgerBank,
+                        },
+                      }),
+                    });
+                    setBanner("Saved CA TallyPrime ledger head mappings.");
+                    await reloadMe();
+                    await loadAll();
+                  } catch (err) {
+                    setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                  }
                 }}
                 className="btn-primary rounded-xl px-4 py-2 text-xs"
               >
@@ -985,7 +1082,9 @@ export default function SettingsPage() {
             </div>
             <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Claims Suspense Ledger</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Claims Suspense Ledger
+                </label>
                 <input
                   value={ledgerClaims}
                   onChange={(e) => setLedgerClaims(e.target.value)}
@@ -993,7 +1092,9 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Section 52 TCS Ledger</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Section 52 TCS Ledger
+                </label>
                 <input
                   value={ledgerTcs}
                   onChange={(e) => setLedgerTcs(e.target.value)}
@@ -1001,7 +1102,9 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Section 194-O TDS Ledger</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Section 194-O TDS Ledger
+                </label>
                 <input
                   value={ledgerTds}
                   onChange={(e) => setLedgerTds(e.target.value)}
@@ -1009,7 +1112,9 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Bank Clearing Ledger</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Bank Clearing Ledger
+                </label>
                 <input
                   value={ledgerBank}
                   onChange={(e) => setLedgerBank(e.target.value)}
@@ -1027,25 +1132,30 @@ export default function SettingsPage() {
                   Reconciliation Materiality &amp; Tolerance Rules
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Auto-close negligible GST rounding or sub-threshold variance without creating ticket noise
+                  Auto-close negligible GST rounding or sub-threshold variance without creating
+                  ticket noise
                 </p>
               </div>
-              <button
+              <button disabled={!finance}
                 type="button"
                 onClick={async () => {
-                  await apiFetch("/api/workspace/settings", {
-                    method: "PATCH",
-                    body: JSON.stringify({
-                      toleranceRules: {
-                        minClaimInr: Number(tolMinInr) || 0,
-                        roundingTolerancePct: Number(tolPct) || 0,
-                        autoWriteOffWithinTolerance: tolAutoWriteOff,
-                      },
-                    }),
-                  });
-                  setBanner("Saved materiality & rounding tolerance rules.");
-                  await reloadMe();
-                  await loadAll();
+                  try {
+                    await apiFetch("/api/workspace/settings", {
+                      method: "PATCH",
+                      body: JSON.stringify({
+                        toleranceRules: {
+                          minClaimInr: Number(tolMinInr) || 0,
+                          roundingTolerancePct: Number(tolPct) || 0,
+                          autoWriteOffWithinTolerance: tolAutoWriteOff,
+                        },
+                      }),
+                    });
+                    setBanner("Saved materiality & rounding tolerance rules.");
+                    await reloadMe();
+                    await loadAll();
+                  } catch (err) {
+                    setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                  }
                 }}
                 className="btn-primary rounded-xl px-4 py-2 text-xs"
               >
@@ -1054,7 +1164,9 @@ export default function SettingsPage() {
             </div>
             <div className="mt-4 grid gap-3 text-xs sm:grid-cols-3">
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Minimum Claim Threshold (₹)</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Minimum Claim Threshold (₹)
+                </label>
                 <input
                   type="number"
                   value={tolMinInr}
@@ -1063,7 +1175,9 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-600">Rounding Tolerance (%)</label>
+                <label className="mb-1 block font-medium text-slate-600">
+                  Rounding Tolerance (%)
+                </label>
                 <input
                   type="number"
                   step="0.1"
@@ -1095,7 +1209,9 @@ export default function SettingsPage() {
                 Monday 9:00 AM WhatsApp Executive Brief
               </h2>
               <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#047857]">
-                {whatsappCloudConfigured ? "WhatsApp Cloud API Live" : "Simulated Dev / Email Fallback"}
+                {whatsappCloudConfigured
+                  ? "WhatsApp Cloud API Live"
+                  : "Simulated Dev / Email Fallback"}
               </span>
             </div>
             <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#0B0F14]">
@@ -1108,7 +1224,9 @@ export default function SettingsPage() {
               Enable weekly Monday 9:00 AM automated brief
             </label>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">WhatsApp Number</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                WhatsApp Number
+              </label>
               <input
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
@@ -1117,7 +1235,7 @@ export default function SettingsPage() {
               />
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <button
+              <button disabled={!finance}
                 type="button"
                 onClick={() => saveGovernance()}
                 className="btn-ghost rounded-xl px-4 py-2.5 text-xs"
@@ -1126,21 +1244,27 @@ export default function SettingsPage() {
               </button>
               <button
                 type="button"
-                disabled={sendingTest}
+                disabled={!canConnect || sendingTest}
                 onClick={sendTestBrief}
                 className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs"
               >
                 <Send size={13} /> {sendingTest ? "Sending..." : "Send Test Brief Now"}
               </button>
-              <button
+              <button disabled={!finance}
                 type="button"
                 onClick={async () => {
-                  const res = await apiFetch<{ ok: true; dispatchedCount: number }>(
-                    "/api/notifications/run-scheduled",
-                    { method: "POST" }
-                  );
-                  setBanner(`Dispatched ${res.dispatchedCount} scheduled SLA & executive brief alert(s).`);
-                  await loadAll();
+                  try {
+                    const res = await apiFetch<{ ok: true; dispatchedCount: number }>(
+                      "/api/notifications/run-scheduled",
+                      { method: "POST" },
+                    );
+                    setBanner(
+                      `Dispatched ${res.dispatchedCount} scheduled SLA & executive brief alert(s).`,
+                    );
+                    await loadAll();
+                  } catch (err) {
+                    setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                  }
                 }}
                 className="btn-ghost rounded-xl px-3.5 py-2.5 text-xs text-[#047857]"
               >
@@ -1187,7 +1311,8 @@ export default function SettingsPage() {
               </div>
               {quotas && (
                 <p className="mt-1.5 font-mono text-[11px] text-slate-600">
-                  Quotas: {quotas.usedBrands}/{quotas.maxBrands} Brands · {quotas.usedSkus}/{quotas.maxSkus} SKUs
+                  Quotas: {quotas.usedBrands}/{quotas.maxBrands} Brands · {quotas.usedSkus}/
+                  {quotas.maxSkus} SKUs
                 </p>
               )}
             </div>
@@ -1195,14 +1320,12 @@ export default function SettingsPage() {
               <input
                 value={gstin}
                 onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                placeholder="Company GSTIN (for 18% ITC)"
+                placeholder="Company GSTIN"
                 className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 font-mono text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
               />
               <button
                 type="button"
-                onClick={() =>
-                  setBillingCycle((c) => (c === "monthly" ? "annual" : "monthly"))
-                }
+                onClick={() => setBillingCycle((c) => (c === "monthly" ? "annual" : "monthly"))}
                 className="btn-ghost rounded-xl px-3.5 py-2 text-xs"
               >
                 Cycle: {billingCycle === "annual" ? "Annual (20% Off)" : "Monthly"}
@@ -1228,7 +1351,10 @@ export default function SettingsPage() {
                   <h3 className="font-display text-lg font-bold text-[#0B0F14]">{name}</h3>
                   <p className="mt-1 text-xs text-slate-500">{desc}</p>
                   <p className="font-display mt-4 text-2xl font-bold text-[#0B0F14]">
-                    ₹{(billingCycle === "annual" ? Math.round(price * 0.8) : price).toLocaleString("en-IN")}
+                    ₹
+                    {(billingCycle === "annual" ? Math.round(price * 0.8) : price).toLocaleString(
+                      "en-IN",
+                    )}
                     <span className="text-xs font-normal text-slate-500"> /mo + 18% GST</span>
                   </p>
                 </div>
@@ -1247,34 +1373,44 @@ export default function SettingsPage() {
           {invoices.length > 0 && (
             <div className="card-corp overflow-hidden rounded-2xl">
               <div className="border-b border-slate-200 bg-slate-50 px-6 py-3.5 text-sm font-bold text-[#0B0F14]">
-                18% GST ITC Tax Invoices
+                Subscription invoices
               </div>
               <div className="divide-y divide-slate-100 text-xs">
                 {invoices.map((inv) => (
-                  <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 px-6 py-3.5">
-                    <span className="font-mono font-semibold text-[#047857]">{inv.invoiceNumber}</span>
+                  <div
+                    key={inv.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-6 py-3.5"
+                  >
+                    <span className="font-mono font-semibold text-[#047857]">
+                      {inv.invoiceNumber} · {inv.status}
+                    </span>
                     <span className="capitalize text-[#0B0F14]">
                       {inv.plan} ({inv.billingCycle}) {inv.gstin ? `· GSTIN: ${inv.gstin}` : ""}
                     </span>
                     <span className="font-mono font-semibold text-[#0B0F14]">
-                      ₹{inv.totalAmountInr.toLocaleString("en-IN")} (incl. ₹{inv.gstAmountInr.toLocaleString("en-IN")} GST)
+                      ₹{inv.totalAmountInr.toLocaleString("en-IN")} (incl. ₹
+                      {inv.gstAmountInr.toLocaleString("en-IN")} GST)
                     </span>
                     <button
-                      type="button"
+                      type="button" disabled={inv.status!=="PAID"}
                       onClick={async () => {
-                        const token = getStoredToken();
-                        const res = await fetch(`/api/billing/invoices/${inv.id}/pdf`, {
-                          credentials: "include",
-                          headers: token ? { Authorization: `Bearer ${token}` } : {},
-                        });
-                        if (!res.ok) return;
-                        const blob = await res.blob();
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `PulseShelf_GST_Invoice_${inv.invoiceNumber}.pdf`;
-                        a.click();
-                        URL.revokeObjectURL(url);
+                        try {
+                          const token = getStoredToken();
+                          const res = await fetch(`/api/billing/invoices/${inv.id}/pdf`, {
+                            credentials: "include",
+                            headers: token ? { Authorization: `Bearer ${token}` } : {},
+                          });
+                          if (!res.ok) {setBanner("Invoice unavailable. Check payment status and supplier settings.");return;}
+                          const blob = await res.blob();
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `PulseShelf_GST_Invoice_${inv.invoiceNumber}.pdf`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        } catch (err) {
+                          setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                        }
                       }}
                       className="btn-ghost inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] text-[#047857]"
                     >
@@ -1300,19 +1436,25 @@ export default function SettingsPage() {
                       Production Connector &amp; Webhook Diagnostics
                     </h2>
                     <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#047857]">
-                      {connectorHealth.summary.liveCount} LIVE · {connectorHealth.summary.sandboxCount} SANDBOX
+                      {connectorHealth.summary.liveCount} LIVE ·{" "}
+                      {connectorHealth.summary.sandboxCount} SANDBOX
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Real-time adapter status for Razorpay HMAC webhooks, Zoho/Tally ERP, WhatsApp Cloud API, Ops Inbox OAuth &amp; R2 Vault
+                    Real-time adapter status for Razorpay HMAC webhooks, Zoho/Tally ERP, WhatsApp
+                    Cloud API, Ops Inbox OAuth &amp; R2 Vault
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={async () => {
-                    const fresh = await apiFetch<typeof connectorHealth>("/api/connectors/health");
-                    setConnectorHealth(fresh);
-                    setBanner("Refreshed live connector & webhook diagnostics.");
+                    try {
+                      const fresh = await apiFetch<typeof connectorHealth>("/api/connectors/health");
+                      setConnectorHealth(fresh);
+                      setBanner("Refreshed live connector & webhook diagnostics.");
+                    } catch (err) {
+                      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                    }
                   }}
                   className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs text-[#047857]"
                 >
@@ -1362,24 +1504,31 @@ export default function SettingsPage() {
                       endpointUrl: erpEndpoint || undefined,
                       externalOrgId: erpOrgId || undefined,
                       secretToken: erpSecret,
+                      refreshToken:
+                        erpProvider === "ZOHO_BOOKS" && erpRefresh ? erpRefresh : undefined,
                     }),
                   });
                   setErpSecret("");
+                  setErpRefresh("");
                   setBanner(`Encrypted & saved ${erpProvider} integration.`);
                   await loadAll();
+                } catch (err) {
+                  setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                 } finally {
                   setSavingErp(false);
                 }
               }}
               className="card-corp relative space-y-4 overflow-hidden rounded-2xl p-6 lg:col-span-5"
             >
+            <fieldset className="contents" disabled={!finance}>
               <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
               <div>
                 <h2 className="font-display text-base font-bold text-[#0B0F14]">
                   Connect ERP / OMS (AES-256-GCM Vault)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Push Zoho Books / TallyPrime journals or pull master SKUs from Unicommerce / Shopify
+                  Push Zoho Books / TallyPrime journals or pull master SKUs from Unicommerce /
+                  Shopify
                 </p>
               </div>
               <div className="space-y-3 text-xs">
@@ -1390,12 +1539,18 @@ export default function SettingsPage() {
                     onChange={(e) => {
                       const p = e.target.value as typeof erpProvider;
                       setErpProvider(p);
+                      setErpOrgId("");
+                      setErpSecret("");
+                      setErpRefresh("");
                       if (p === "ZOHO_BOOKS") {
                         setErpLabel("Zoho Books India");
                         setErpEndpoint("https://www.zohoapis.in/books/v3/journals");
                       } else if (p === "TALLY_PRIME") {
                         setErpLabel("TallyPrime XML Server");
                         setErpEndpoint("http://localhost:9000");
+                      } else if (["BUSY", "ERP_NEXT_JOURNAL", "SAP_JOURNAL"].includes(p)) {
+                        setErpLabel(p + " journal bridge");
+                        setErpEndpoint("");
                       } else if (p === "UNICOMMERCE") {
                         setErpLabel("Unicommerce OMS");
                         setErpEndpoint("https://tenant.unicommerce.com");
@@ -1407,6 +1562,9 @@ export default function SettingsPage() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold text-[#0B0F14]"
                   >
                     <option value="ZOHO_BOOKS">Zoho Books (Accounting Journal API)</option>
+                    <option value="BUSY">BUSY · partner journal bridge</option>
+                    <option value="ERP_NEXT_JOURNAL">ERPNext · partner journal bridge</option>
+                    <option value="SAP_JOURNAL">SAP · partner journal bridge</option>
                     <option value="TALLY_PRIME">TallyPrime (HTTP XML Bridge)</option>
                     <option value="UNICOMMERCE">Unicommerce (OMS Catalog Sync)</option>
                     <option value="SHOPIFY">Shopify (D2C SKU &amp; COGS Pull)</option>
@@ -1423,7 +1581,9 @@ export default function SettingsPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block font-semibold text-slate-700">Endpoint / Gateway URL</label>
+                    <label className="mb-1 block font-semibold text-slate-700">
+                      Endpoint / Gateway URL
+                    </label>
                     <input
                       value={erpEndpoint}
                       onChange={(e) => setErpEndpoint(e.target.value)}
@@ -1431,11 +1591,25 @@ export default function SettingsPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-semibold text-slate-700">Org / Company ID</label>
+                    <label className="mb-1 block font-semibold text-slate-700">
+                      {erpProvider === "TALLY_PRIME"
+                        ? "Exact Tally company name"
+                        : "Org / Company ID"}
+                    </label>
                     <input
+                      aria-label="Accounting company"
+                      required={[
+                        "ZOHO_BOOKS",
+                        "BUSY",
+                        "TALLY_PRIME",
+                        "ERP_NEXT_JOURNAL",
+                        "SAP_JOURNAL",
+                      ].includes(erpProvider)}
                       value={erpOrgId}
                       onChange={(e) => setErpOrgId(e.target.value)}
-                      placeholder="60012345"
+                      placeholder={
+                        erpProvider === "TALLY_PRIME" ? "As opened in TallyPrime" : "60012345"
+                      }
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-[11px] text-[#0B0F14]"
                     />
                   </div>
@@ -1447,11 +1621,36 @@ export default function SettingsPage() {
                   <input
                     required
                     type="password"
+                    aria-label="Connector token"
                     value={erpSecret}
                     onChange={(e) => setErpSecret(e.target.value)}
-                    placeholder="Stored encrypted via AES-256-GCM"
+                    placeholder="Access token or bridge key"
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-[#0B0F14]"
                   />
+                  {erpProvider === "ZOHO_BOOKS" ? (
+                    <label className="block mt-3">
+                      Optional Zoho India refresh token
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        minLength={8}
+                        value={erpRefresh}
+                        onChange={(e) => setErpRefresh(e.target.value)}
+                        placeholder="Requires configured OAuth client"
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                      />
+                    </label>
+                  ) : erpProvider === "TALLY_PRIME" ? (
+                    <p className="mt-2">
+                      Use a private XML bridge. Localhost refers to the API server. Verify postings
+                      under Imports → Data Centre.
+                    </p>
+                  ) : ["BUSY", "ERP_NEXT_JOURNAL", "SAP_JOURNAL"].includes(erpProvider) ? (
+                    <p className="mt-2">
+                      Requires an approved partner endpoint implementing the PulseShelf journal
+                      contract.
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <button
@@ -1460,7 +1659,8 @@ export default function SettingsPage() {
               >
                 {savingErp ? "Encrypting & Saving..." : "Save Encrypted Connector"}
               </button>
-            </form>
+            </fieldset>
+          </form>
 
             <div className="card-corp relative overflow-hidden rounded-2xl p-6 lg:col-span-7">
               <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
@@ -1468,17 +1668,25 @@ export default function SettingsPage() {
                 Active Connections ({erpConnections.length})
               </h2>
               <p className="text-xs text-slate-500">
-                Review accounting connections here. Manage automated imports in the Data Centre on Imports.
+                Review accounting connections here. Manage automated imports in the Data Centre on
+                Imports.
               </p>
 
               <div className="mt-4 space-y-3">
                 {erpConnections.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-                    No ERP/OMS connectors configured yet. Add one on the left to enable 1-click ledger sync.
+                    No ERP/OMS connectors configured yet. Add one on the left to enable 1-click
+                    ledger sync.
                   </p>
                 ) : (
                   erpConnections.map((c) => {
-                    const isAccounting = c.provider === "ZOHO_BOOKS" || c.provider === "TALLY_PRIME";
+                    const isAccounting = [
+                      "ZOHO_BOOKS",
+                      "TALLY_PRIME",
+                      "BUSY",
+                      "ERP_NEXT_JOURNAL",
+                      "SAP_JOURNAL",
+                    ].includes(c.provider);
                     return (
                       <div
                         key={c.id}
@@ -1515,9 +1723,9 @@ export default function SettingsPage() {
                                   latencyMs: number;
                                   message: string;
                                 }>(`/api/connectors/${c.id}/test`, { method: "POST" });
-                                setBanner(
-                                  `${c.label} Test (${res.latencyMs}ms): ${res.message}`
-                                );
+                                setBanner(`${c.label} Test (${res.latencyMs}ms): ${res.message}`);
+                              } catch (err) {
+                                setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                               } finally {
                                 setTestingErpId(null);
                               }
@@ -1528,31 +1736,45 @@ export default function SettingsPage() {
                           </button>
                           <button
                             type="button"
-                            disabled={syncingErpId === c.id}
+                            disabled={!finance || syncingErpId === c.id}
                             onClick={async () => {
                               setSyncingErpId(c.id);
                               try {
                                 if (isAccounting) {
- if(!confirm("Send the full settlement journal to "+c.label+" now? Check previous postings first. Repeating a posting may duplicate entries."))return;
- const res = await apiFetch<{
+                                  if (
+                                    !confirm(
+                                      "Send the full settlement journal to " +
+                                        c.label +
+                                        " now? Check previous postings first. Repeating a posting may duplicate entries.",
+                                    )
+                                  )
+                                    return;
+                                  const res = await apiFetch<{
                                     ok: true;
                                     syncLog: ErpSyncLogRecord;
                                   }>(`/api/connectors/${c.id}/push-vouchers`, {
                                     method: "POST",
-                                    body: JSON.stringify({ voucherMode: "SETTLEMENT_JOURNAL",livePush:true }),
+                                    body: JSON.stringify({
+                                      voucherMode: "SETTLEMENT_JOURNAL",
+                                      livePush: true,
+                                    }),
                                   });
                                   setBanner(
-                                    `${c.provider}: Pushed ${res.syncLog.recordsAffected} journal line(s) (${res.syncLog.status} · Ref ${res.syncLog.externalRef}).`
+                                    `${c.provider}: Pushed ${res.syncLog.recordsAffected} journal line(s) (${res.syncLog.status} · Ref ${res.syncLog.externalRef}).`,
                                   );
                                 } else {
                                   const res = await apiFetch<{
                                     ok: true;
-ingestedCount:number;
- }>(`/api/connectors/${c.id}/run`,{method:"POST",body:"{}"});
- setBanner(`${c.provider}: Sync complete. ${res.ingestedCount} new batches or catalog updates.`);
- }
+                                    ingestedCount: number;
+                                  }>(`/api/connectors/${c.id}/run`, { method: "POST", body: "{}" });
+                                  setBanner(
+                                    `${c.provider}: Sync complete. ${res.ingestedCount} new batches or catalog updates.`,
+                                  );
+                                }
                                 await loadAll();
-                              } catch(e){setBanner(e instanceof Error?e.message:"Sync failed")}finally {
+                              } catch (e) {
+                                setBanner(e instanceof Error ? e.message : "Sync failed");
+                              } finally {
                                 setSyncingErpId(null);
                               }
                             }}
@@ -1565,11 +1787,15 @@ ingestedCount:number;
                                 ? "Push Vouchers"
                                 : "Sync now"}
                           </button>
-                          <button
+                          <button disabled={!finance}
                             type="button"
                             onClick={async () => {
-                              await apiFetch(`/api/connectors/${c.id}`, { method: "DELETE" });
-                              await loadAll();
+                              try {
+                                await apiFetch(`/api/connectors/${c.id}`, { method: "DELETE" });
+                                await loadAll();
+                              } catch (err) {
+                                setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                              }
                             }}
                             className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:text-[#E11D48]"
                           >
@@ -1622,11 +1848,14 @@ ingestedCount:number;
                     Zero-Touch Inbound Email Webhooks
                   </h2>
                   <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-[#047857]">
-                    {inboundStatus?.hmacVerificationEnabled ? "HMAC-SHA256 Signed" : "Adapter Active"}
+                    {inboundStatus?.hmacVerificationEnabled
+                      ? "HMAC-SHA256 Signed"
+                      : "Adapter Active"}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
-                  Route forwarded channel emails directly into PulseShelf Vault via Postmark, SendGrid, or custom HMAC webhooks.
+                  Route forwarded channel emails directly into PulseShelf Vault via Postmark,
+                  SendGrid, or custom HMAC webhooks.
                 </p>
               </div>
               <button
@@ -1636,8 +1865,12 @@ ingestedCount:number;
                   setTestingWebhook(true);
                   try {
                     await apiFetch("/api/imports/simulate-email", { method: "POST" });
-                    setBanner("Simulated signed inbound email webhook and archived batch in Vault.");
+                    setBanner(
+                      "Simulated signed inbound email webhook and archived batch in Vault.",
+                    );
                     await loadAll();
+                  } catch (err) {
+                    setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                   } finally {
                     setTestingWebhook(false);
                   }
@@ -1685,7 +1918,8 @@ ingestedCount:number;
                   Compliance Audit Trail Explorer ({auditLogs.length})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Searchable immutable record of logins, COGS/Rate-Card changes, Claims, Tax &amp; Tally exports
+                  Searchable immutable record of logins, COGS/Rate-Card changes, Claims, Tax &amp;
+                  Tally exports
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1710,19 +1944,23 @@ ingestedCount:number;
                 <button
                   type="button"
                   onClick={async () => {
-                    const token = getStoredToken();
-                    const res = await fetch("/api/audit-logs/export", {
-                      credentials: "include",
-                      headers: token ? { Authorization: `Bearer ${token}` } : {},
-                    });
-                    if (!res.ok) return;
-                    const blob = await res.blob();
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `PulseShelf_Audit_Trail_${me.activeOrganization.slug}.csv`;
-                    a.click();
-                    URL.revokeObjectURL(url);
+                    try {
+                      const token = getStoredToken();
+                      const res = await fetch("/api/audit-logs/export", {
+                        credentials: "include",
+                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                      });
+                      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `PulseShelf_Audit_Trail_${me.activeOrganization.slug}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    } catch (err) {
+                      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                    }
                   }}
                   className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs text-[#047857]"
                 >
@@ -1744,14 +1982,18 @@ ingestedCount:number;
               if (filteredLogs.length === 0) {
                 return (
                   <div className="p-8 text-center text-xs text-slate-500">
-                    No matching audit events recorded (or Audit Log is restricted to Founder / CA roles).
+                    No matching audit events recorded (or Audit Log is restricted to Founder / CA
+                    roles).
                   </div>
                 );
               }
               return (
                 <div className="divide-y divide-slate-100 text-xs">
                   {filteredLogs.map((log) => (
-                    <div key={log.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 hover:bg-emerald-50/35">
+                    <div
+                      key={log.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 hover:bg-emerald-50/35"
+                    >
                       <div className="flex items-center gap-3">
                         <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#047857]">
                           {log.action}

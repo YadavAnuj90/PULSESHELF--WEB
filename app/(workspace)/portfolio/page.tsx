@@ -17,8 +17,10 @@ import {
 } from "lucide-react";
 import {
   useWorkspace,
+  WorkspaceActionError,
   WorkspacePageFrame,
   WorkspaceSectionLoader,
+  WorkspaceLoadError,
 } from "@/components/WorkspaceProvider";
 import { ApiClientError, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 
@@ -83,6 +85,7 @@ function formatInr(n: number) {
 export default function PortfolioHqPage() {
   const router = useRouter();
   const { workspaceEpoch, switchOrganization } = useWorkspace();
+  const [actionError, setActionError] = useState("");
   const [data, setData] = useState<PortfolioPayload | null>(() =>
     getCachedApi<PortfolioPayload>(reportPath("/api/workspace/portfolio")),
   );
@@ -95,7 +98,8 @@ export default function PortfolioHqPage() {
   const loadPortfolio = useCallback(
     async (manual = false) => {
       if (manual) setRefreshing(true);
-      try {
+      setLoading(true);
+    try {
         const res = await cachedApiFetch<PortfolioPayload>(reportPath("/api/workspace/portfolio"));
         setData(res);
       } catch (err) {
@@ -121,7 +125,7 @@ export default function PortfolioHqPage() {
         credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -129,6 +133,8 @@ export default function PortfolioHqPage() {
       a.download = `PulseShelf_Client_Executive_${brand.slug}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
       setDownloadingOrgId(null);
     }
@@ -139,11 +145,14 @@ export default function PortfolioHqPage() {
     try {
       await switchOrganization(orgId);
       router.push(dest);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
       setSwitchingOrgId(null);
     }
   }
 
+  if (!loading && !data) return <WorkspaceLoadError retry={loadPortfolio} />;
   if (loading && !data) {
     return (
       <WorkspacePageFrame title="Portfolio" subtitle="Claims and recovery across your workspaces">
@@ -181,6 +190,7 @@ export default function PortfolioHqPage() {
         </div>
       }
     >
+      {actionError && <WorkspaceActionError message={actionError} dismiss={() => setActionError("")} />}
       {/* Portfolio Executive KPI Strip */}
       <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">

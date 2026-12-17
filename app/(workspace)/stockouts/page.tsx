@@ -21,8 +21,10 @@ import {
 import { triggerCsvDownload } from "@/lib/sample-csv";
 import {
   useWorkspace,
+  WorkspaceActionError,
   WorkspacePageFrame,
   WorkspaceSectionLoader,
+  WorkspaceLoadError,
 } from "@/components/WorkspaceProvider";
 import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 import { useTabSync } from "@/lib/use-tab-sync";
@@ -216,7 +218,8 @@ interface PinCodeMonitorSummary {
 }
 
 export default function StockoutsSimulatorPage() {
-  const { workspaceEpoch } = useWorkspace();
+  const { me, workspaceEpoch } = useWorkspace();
+  const [actionError, setActionError] = useState("");
   const [subTab, setSubTab] = useState<
     "allocator" | "batches" | "radar" | "replenish" | "dockqc" | "pincodes"
   >("allocator");
@@ -303,6 +306,7 @@ export default function StockoutsSimulatorPage() {
     );
   });
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState<boolean>(() => !getCachedApi("/api/simulator/open-pos"));
   const [running, setRunning] = useState(false);
   const [banner, setBanner] = useState("");
@@ -344,6 +348,8 @@ export default function StockoutsSimulatorPage() {
         });
         setSummary(res.summary);
         setAllocations(res.allocations);
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : "Allocation failed.");
       } finally {
         setRunning(false);
       }
@@ -352,37 +358,24 @@ export default function StockoutsSimulatorPage() {
   );
 
   const loadAll = useCallback(async () => {
+    setLoadFailed(false);
+    setLoading(true);
     try {
       const [openRes, batchRes, dsRes, qcRes, pinRes] = await Promise.all([
         cachedApiFetch<{ ok: true; skuDemand: SkuDemand[] }>("/api/simulator/open-pos"),
-        cachedApiFetch<{ ok: true; batches: BatchRecord[] }>("/api/simulator/batches").catch(
-          () => ({ ok: true as const, batches: [] as BatchRecord[] }),
-        ),
+        cachedApiFetch<{ ok: true; batches: BatchRecord[] }>("/api/simulator/batches"),
         cachedApiFetch<{
           ok: true;
           summary: DarkStoreSummary;
           byCityPlatform?: CityPlatformRollup[];
           darkStores: DarkStoreRow[];
-        }>(`/api/simulator/replenishment?targetDays=${targetCoverDays}`).catch(() => ({
-          ok: true as const,
-          summary: {
-            totalClusters: 0,
-            oosCount: 0,
-            lowDohCount: 0,
-            healthyCount: 0,
-            circuitBreakerTrippedCount: 0,
-            totalDailyAdWasteInr: 0,
-            monthlyAdWasteRunRateInr: 0,
-          },
-          byCityPlatform: [] as CityPlatformRollup[],
-          darkStores: [] as DarkStoreRow[],
-        })),
-        cachedApiFetch<DockQcResponse>("/api/simulator/dock-qc").catch(() => null),
+        }>(`/api/simulator/replenishment?targetDays=${targetCoverDays}`),
+        cachedApiFetch<DockQcResponse>("/api/simulator/dock-qc"),
         cachedApiFetch<{
           ok: true;
           summary: PinCodeMonitorSummary;
           monitors: PinCodeMonitorRow[];
-        }>("/api/simulator/pincode-monitors").catch(() => null),
+        }>("/api/simulator/pincode-monitors"),
       ]);
 
       setSkuDemand(openRes.skuDemand);
@@ -405,10 +398,8 @@ export default function StockoutsSimulatorPage() {
       }
       setStockBySku(initialStock);
       await runSimulation(initialStock, enforceGate);
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 401) {
-        return;
-      }
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -493,35 +484,43 @@ export default function StockoutsSimulatorPage() {
   }
 
   async function downloadPicklistCsv() {
-    const token = getStoredToken();
-    const res = await fetch(`/api/simulator/picklist-csv?targetDays=${targetCoverDays}`, {
-      credentials: "include",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `PulseShelf_Replenishment_PickList_${targetCoverDays}d.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const token = getStoredToken();
+      const res = await fetch(`/api/simulator/picklist-csv?targetDays=${targetCoverDays}`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `PulseShelf_Replenishment_PickList_${targetCoverDays}d.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   async function downloadAsnPdf(poId: string, poNumber: string) {
-    const token = getStoredToken();
-    const res = await fetch(`/api/simulator/po/${poId}/asn-pdf`, {
-      credentials: "include",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `PulseShelf_ASN_${poNumber}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const token = getStoredToken();
+      const res = await fetch(`/api/simulator/po/${poId}/asn-pdf`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `PulseShelf_ASN_${poNumber}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   async function handleSaveBatch(e: React.FormEvent) {
@@ -622,6 +621,7 @@ export default function StockoutsSimulatorPage() {
     },
   }[subTab];
 
+  if (!loading && loadFailed) return <WorkspaceLoadError retry={loadAll} />;
   if (loading && skuDemand.length === 0) {
     return (
       <WorkspacePageFrame title={pageMeta.title} subtitle={pageMeta.subtitle}>
@@ -636,7 +636,7 @@ export default function StockoutsSimulatorPage() {
       subtitle={pageMeta.subtitle}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <button disabled={me?.rbac?.effectiveRole === "agency"}
             type="button"
             onClick={() => setShowSyncModal(true)}
             className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs text-[#0B0F14]"
@@ -661,6 +661,7 @@ export default function StockoutsSimulatorPage() {
         </div>
       }
     >
+      {actionError && <WorkspaceActionError message={actionError} dismiss={() => setActionError("")} />}
       {banner && (
         <div className="flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-medium text-[#047857]">
           <CheckCircle2 size={15} /> <span>{banner}</span>
@@ -973,13 +974,17 @@ export default function StockoutsSimulatorPage() {
                           </div>
                         </td>
                         <td className="py-3 pl-3 pr-2 text-right">
-                          <button
+                          <button disabled={me?.rbac?.effectiveRole === "agency"}
                             type="button"
                             onClick={async () => {
-                              await apiFetch(`/api/simulator/batches/${b.id}`, {
-                                method: "DELETE",
-                              });
-                              await loadAll();
+                              try {
+                                await apiFetch(`/api/simulator/batches/${b.id}`, {
+                                  method: "DELETE",
+                                });
+                                await loadAll();
+                              } catch (err) {
+                                setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                              }
                             }}
                             className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:text-rose-600"
                           >
@@ -998,6 +1003,7 @@ export default function StockoutsSimulatorPage() {
             onSubmit={handleSaveBatch}
             className="card-corp space-y-3.5 rounded-2xl p-6 lg:col-span-4"
           >
+            <fieldset className="contents" disabled={me?.rbac?.effectiveRole === "agency"}>
             <h2 className="font-display text-base font-bold text-[#0B0F14]">
               Add / Update Warehouse Lot
             </h2>
@@ -1086,6 +1092,7 @@ export default function StockoutsSimulatorPage() {
             >
               <Plus size={14} /> {savingBatch ? "Saving Lot..." : "Save Warehouse Batch"}
             </button>
+          </fieldset>
           </form>
         </div>
       )}
@@ -1146,7 +1153,7 @@ export default function StockoutsSimulatorPage() {
                   or below safety DOH
                 </p>
               </div>
-              <button
+              <button disabled={me?.rbac?.effectiveRole === "agency"}
                 type="button"
                 onClick={() => setShowSyncModal(true)}
                 className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
@@ -1596,7 +1603,7 @@ export default function StockoutsSimulatorPage() {
                           {row.verdict !== "DOCK_READY" && row.batchId && (
                             <button
                               type="button"
-                              disabled={verifyingPoId === row.poId}
+                              disabled={me?.rbac?.effectiveRole === "agency" || verifyingPoId === row.poId}
                               onClick={async () => {
                                 setVerifyingPoId(row.poId);
                                 try {
@@ -1616,6 +1623,8 @@ export default function StockoutsSimulatorPage() {
                                   );
                                   setDockQc(res);
                                   setBanner(`Dock QC verified & stamped for ${row.poNumber}.`);
+                                } catch (err) {
+                                  setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                                 } finally {
                                   setVerifyingPoId(null);
                                 }
@@ -1686,6 +1695,7 @@ export default function StockoutsSimulatorPage() {
           </div>
 
           <form onSubmit={handleAddPinMonitor} className="card-corp rounded-2xl p-5">
+            <fieldset className="contents" disabled={me?.rbac?.effectiveRole === "agency"}>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
                 <h2 className="font-display text-sm font-bold text-[#0B0F14]">
@@ -1697,7 +1707,7 @@ export default function StockoutsSimulatorPage() {
               </div>
               <button
                 type="button"
-                disabled={pollingPins || pinMonitors.length === 0}
+                disabled={me?.rbac?.effectiveRole === "agency" || pollingPins || pinMonitors.length === 0}
                 onClick={handlePollPinCodes}
                 className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-50"
               >
@@ -1758,6 +1768,7 @@ export default function StockoutsSimulatorPage() {
                 <Plus size={13} /> {savingPin ? "Adding..." : "Add PIN Monitor"}
               </button>
             </div>
+          </fieldset>
           </form>
 
           <div className="card-corp overflow-hidden rounded-2xl">
@@ -1830,7 +1841,7 @@ export default function StockoutsSimulatorPage() {
                           ₹{new Intl.NumberFormat("en-IN").format(m.dailyAdSpendInr)}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
+                          <button disabled={me?.rbac?.effectiveRole === "agency"}
                             type="button"
                             onClick={() => handleDeletePinMonitor(m.id)}
                             className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"

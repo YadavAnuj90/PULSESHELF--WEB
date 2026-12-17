@@ -22,6 +22,7 @@ import { getStoredToken } from "@/lib/api";
 import { buildImportSampleCsv, triggerCsvDownload } from "@/lib/sample-csv";
 import {
   useWorkspace,
+  WorkspaceActionError,
   WorkspacePageFrame,
   WorkspaceSectionLoader,
 } from "@/components/WorkspaceProvider";
@@ -90,6 +91,7 @@ interface ImportsResponse {
 
 export default function ImportsPage() {
   const { me, workspaceEpoch } = useWorkspace();
+  const [actionError, setActionError] = useState("");
   const [data, setData] = useState<ImportsResponse | null>(() =>
     getCachedApi<ImportsResponse>("/api/imports"),
   );
@@ -100,6 +102,13 @@ export default function ImportsPage() {
   const [docType, setDocType] = useState<
     "PO" | "GRN" | "DEBIT_NOTE" | "CREDIT_NOTE" | "PAYOUT" | "BANK_UTR" | "SOR_STOCK"
   >("GRN");
+  useEffect(()=>{
+    const source=new URLSearchParams(window.location.search).get("source");
+    if(source&&["Blinkit","Zepto","Instamart","Minutes","BigBasket"].includes(source)){
+      setPlatform(source as typeof platform);
+      setDocType("PO");
+    }
+  },[]);
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
 
@@ -160,22 +169,28 @@ export default function ImportsPage() {
   }
 
   async function handleDownloadFailedRowsCsv(batchId: string) {
-    const token = getStoredToken();
-    const res = await fetch(`/api/imports/${batchId}/failed-rows.csv`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      credentials: "include",
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `PulseShelf_Failed_Rows_${batchId}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const token = getStoredToken();
+      const res = await fetch(`/api/imports/${batchId}/failed-rows.csv`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `PulseShelf_Failed_Rows_${batchId}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   const loadAll = useCallback(async () => {
+    setLoading(true);
+    setErrorBanner("");
     try {
       setData(await apiFetch<ImportsResponse>("/api/imports"));
     } catch (err) {
@@ -199,14 +214,44 @@ export default function ImportsPage() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      fd.append("platform", platform);
-      fd.append("docType", docType);
+      const words = file.name.toLowerCase().replace(/[^a-z]+/g, " ");
+      const platforms = (["Blinkit", "Zepto", "Instamart", "Minutes", "BigBasket"] as const).filter(
+        (x) => words.split(" ").includes(x.toLowerCase()),
+      );
+      const hints: [typeof docType, RegExp][] = [
+        ["PO", /\b(po|purchase order)\b/],
+        ["GRN", /\b(grn|goods receipt)\b/],
+        ["DEBIT_NOTE", /\b(dn|debit note)\b/],
+        ["CREDIT_NOTE", /\b(cn|credit note)\b/],
+        ["PAYOUT", /\b(settlement|payout|remittance)\b/],
+        ["BANK_UTR", /\b(bank statement|utr)\b/],
+        ["SOR_STOCK", /\bsor stock\b/],
+      ];
+      const types = hints.filter(([, rx]) => rx.test(words));
+      const inferredPlatform = platforms.length === 1 ? platforms[0] : platform;
+      const inferredType = types.length === 1 ? types[0][0] : docType;
+      const suggest =
+        !overrideSheet &&
+        (inferredPlatform !== platform || inferredType !== docType) &&
+        confirm(
+          "Use " +
+            inferredPlatform +
+            " · " +
+            inferredType +
+            " from the file name? Cancel keeps your selected channel and document type.",
+        );
+      const source = suggest ? inferredPlatform : platform,
+        report = suggest ? inferredType : docType;
+      fd.append("platform", source);
+      fd.append("docType", report);
       if (overrideSheet) fd.append("sheetName", overrideSheet);
 
       const res = await apiFetch<PreviewResponse>("/api/imports/preview", {
         method: "POST",
         body: fd,
       });
+      setPlatform(source);
+      setDocType(report);
       setPendingFile(file);
       setPreview(res);
       setColumnMapping(res.suggestedMapping);
@@ -275,6 +320,8 @@ export default function ImportsPage() {
         `Idempotent re-parse completed on ${batchId} (${res.parserVersion}) · Rebuilt ${res.rebuiltRows} rows from archived raw file.`,
       );
       await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
       setReparsingId(null);
     }
@@ -338,6 +385,7 @@ export default function ImportsPage() {
         </Link>
       }
     >
+      {actionError && <WorkspaceActionError message={actionError} dismiss={() => setActionError("")} />}
       {banner && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-medium text-[#047857]">
           <span className="flex items-center gap-2">
@@ -372,7 +420,8 @@ export default function ImportsPage() {
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">Channel</label>
               <select
-                aria-label="Channel" value={platform}
+                aria-label="Channel"
+                value={platform}
                 onChange={(e) => setPlatform(e.target.value as typeof platform)}
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-medium text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
               >
@@ -386,7 +435,8 @@ export default function ImportsPage() {
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">Document Type</label>
               <select
-                aria-label="Document type" value={docType}
+                aria-label="Document type"
+                value={docType}
                 onChange={(e) => setDocType(e.target.value as typeof docType)}
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-medium text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
               >
@@ -435,7 +485,7 @@ export default function ImportsPage() {
           </div>
 
           <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-[#F7F8FA] px-5 py-9 text-center transition hover:border-[#059669] hover:bg-emerald-50/40">
-            <input
+            <input disabled={me.rbac?.effectiveRole === "agency"}
               type="file"
               accept=".csv,.xlsx,.xls,.pdf"
               className="hidden"
@@ -508,7 +558,7 @@ export default function ImportsPage() {
         </div>
       </div>
 
-      <DataCentre key={workspaceEpoch} manage={Boolean(me.rbac?.canExportTally)} reload={loadAll} />
+      {me.rbac?.effectiveRole !== "agency" && <DataCentre key={workspaceEpoch} manage={Boolean(me.rbac?.canExportTally)} reload={loadAll} />}
       {/* Import history Table */}
       <div className="card-corp overflow-hidden rounded-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-6 py-4">
@@ -568,7 +618,7 @@ export default function ImportsPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <div className="inline-flex items-center gap-2">
-                        <button
+                        <button disabled={me.rbac?.effectiveRole === "agency"}
                           type="button"
                           onClick={() => openBatchDiagnostics(b.batchId)}
                           className="btn-ghost inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] text-[#0B0F14]"
@@ -588,7 +638,7 @@ export default function ImportsPage() {
                         </button>
                         <button
                           type="button"
-                          disabled={reparsingId === b.batchId}
+                          disabled={me.rbac?.effectiveRole === "agency" || reparsingId === b.batchId}
                           onClick={() => handleReparse(b.batchId)}
                           className="btn-ghost inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] text-[#047857]"
                         >
@@ -621,7 +671,7 @@ export default function ImportsPage() {
                 <div className="flex items-center gap-2">
                   <FileSpreadsheet size={18} className="text-[#059669]" />
                   <h2 className="font-display text-lg font-bold text-[#0B0F14]">
-                    Confirm Column Mapping — {preview.fileName}
+                    Confirm Column Mapping — {platform} · {docType} · {preview.fileName}
                   </h2>
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
@@ -653,7 +703,7 @@ export default function ImportsPage() {
             {preview.format === "xlsx" && preview.sheetNames.length > 1 && (
               <div className="mt-4 flex items-center gap-3 text-xs">
                 <span className="font-medium text-slate-600">Worksheet Tab:</span>
-                <select
+                <select disabled={me.rbac?.effectiveRole === "agency"}
                   value={selectedSheet}
                   onChange={(e) => handleSelectFile(pendingFile, e.target.value)}
                   className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 font-medium text-[#0B0F14] outline-none"
@@ -785,10 +835,14 @@ export default function ImportsPage() {
               </button>
               <button
                 type="button"
-                disabled={reparsingId === diagBatchId}
+                disabled={me.rbac?.effectiveRole === "agency" || reparsingId === diagBatchId}
                 onClick={async () => {
-                  await handleReparse(diagBatchId);
-                  await openBatchDiagnostics(diagBatchId);
+                  try {
+                    await handleReparse(diagBatchId);
+                    await openBatchDiagnostics(diagBatchId);
+                  } catch (err) {
+                    setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                  }
                 }}
                 className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-50"
               >

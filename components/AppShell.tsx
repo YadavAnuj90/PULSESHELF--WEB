@@ -28,6 +28,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Sparkles,
   Sun,
   X,
 } from "lucide-react";
@@ -93,6 +94,18 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: null },
       { href: "/portfolio", label: "Portfolio", icon: Building2, roles: null },
+      {
+        href: "/intelligence",
+        label: "AI Intelligence",
+        icon: Sparkles,
+        roles: null,
+        children: [
+          { label: "AI Finance Copilot", tab: "copilot", href: "/intelligence?tab=copilot" },
+          { label: "Predictive Radar", tab: "predictive", href: "/intelligence?tab=predictive" },
+          { label: "Agreement AI", tab: "agreements", href: "/intelligence?tab=agreements" },
+          { label: "Automation & Accuracy", tab: "automation", href: "/intelligence?tab=automation" },
+        ],
+      },
     ],
   },
   {
@@ -109,7 +122,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
           { label: "CN Reversals", tab: "cn-lifecycle", href: "/reconciliation?tab=cn-lifecycle" },
         ],
       },
-      { href: "/claims",label:"Claims desk",icon:Files,roles:null },
+      { href: "/claims",label:"Claims desk",icon:Files,roles:["founder","ca","ops"] },
       { href: "/actions", label: "Action centre", icon: ListChecks, roles: ["founder", "ca"] },
     ],
   },
@@ -136,6 +149,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: "Supply & Ops",
     items: [
       { href: "/market", label: "Market intelligence", icon: MapPin, roles: ["founder", "ca"] },
+      { href: "/planning", label: "Inventory planning", icon: Warehouse, roles: ["founder", "ca", "ops"] },
       { href: "/supply", label: "Supply desk", icon: Warehouse, roles: ["founder", "ca", "ops"] },
       { href: "/skus", label: "SKU Master", icon: Boxes, roles: null },
       {
@@ -158,6 +172,11 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: "Workspace",
     items: [
       { href: "/imports", label: "Imports & Vault", icon: FileSpreadsheet, roles: null },
+      { href:"/revenue",label:"Revenue assurance",icon:ListChecks,roles:["founder","ca"] },
+      { href:"/success",label:"Customer success",icon:ListChecks,roles:["founder","ca"] },
+      { href:"/commerce",label:"India commerce",icon:ListChecks,roles:["founder","ca"] },
+      { href:"/benchmarks",label:"Benchmarks",icon:ListChecks,roles:["founder","ca"] },
+      { href:"/platform",label:"Enterprise hub",icon:SlidersHorizontal,roles:["founder","ca"] },
       { href:"/enterprise",label:"Control room",icon:SlidersHorizontal,roles:null },
       {
         href: "/settings",
@@ -200,10 +219,19 @@ export default function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const routeRoles = pathname === "/reconciliation/investigate"
+    ? ["founder", "ca", "ops"]
+    : NAV_GROUPS.flatMap(group => group.items).find(item => item.href === pathname)?.roles;
+  const liveOnly = activeOrganization.workspaceMode === "SANDBOX" && [
+    "/actions", "/finance", "/margins", "/market", "/planning", "/supply",
+    "/revenue", "/commerce", "/success",
+  ].includes(pathname);
+  const restricted = routeRoles && !routeRoles.includes(user.role);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showAddBrand, setShowAddBrand] = useState(false);
   const [newBrand, setNewBrand] = useState("");
+  const [workspaceError, setWorkspaceError] = useState("");
   const [creating, setCreating] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [brandSearch, setBrandSearch] = useState("");
@@ -324,6 +352,7 @@ export default function AppShell({
   async function handleCreateBrand(e: React.FormEvent) {
     e.preventDefault();
     if (newBrand.trim().length < 2) return;
+    setWorkspaceError("");
     setCreating(true);
     try {
       const res = await apiFetch<{ ok: true; token: string }>("/api/workspace/organizations", {
@@ -335,6 +364,8 @@ export default function AppShell({
       setShowAddBrand(false);
       if (onWorkspaceCreated) await onWorkspaceCreated();
       else router.refresh();
+    } catch (err) {
+      setWorkspaceError(err instanceof Error ? err.message : "Could not create the workspace.");
     } finally {
       setCreating(false);
     }
@@ -448,7 +479,12 @@ export default function AppShell({
                         onClick={() => {
                           setSwitcherOpen(false);
                           setBrandSearch("");
-                          if (!isActive) onSwitchOrganization(org.id);
+                          if (!isActive) {
+                            setWorkspaceError("");
+                            Promise.resolve(onSwitchOrganization(org.id)).catch((err) =>
+                              setWorkspaceError(err instanceof Error ? err.message : "Could not switch workspaces."),
+                            );
+                          }
                         }}
                         className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
                           isActive
@@ -557,7 +593,10 @@ export default function AppShell({
 
                         {isExpanded && item.children && (
                           <ul className="mt-1 ml-3.5 space-y-0.5 border-l border-white/12 pl-2.5">
-                            {item.children.map((sub, idx) => {
+                            {item.children.filter(sub => {
+                              if (["billing", "audit", "drift"].includes(sub.tab)) return ["founder", "ca"].includes(user.role);
+                              return sub.tab !== "connectors" || user.role !== "agency";
+                            }).map((sub, idx) => {
                               const subActive =
                                 active && (activeSubTab === sub.tab || (!activeSubTab && idx === 0));
                               return (
@@ -893,10 +932,28 @@ export default function AppShell({
 
         <main id="workspace-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 space-y-5 px-3 py-4 sm:px-6 sm:py-6 xl:px-8">
           <DeskTools role={user.role}/>
-          {children}
+          {restricted ? (
+            <div className="card-corp rounded-xl p-6" role="status">
+              <h2 className="font-semibold">Workspace access required</h2>
+              <p className="my-3 text-sm">This page is available to {routeRoles.join(", ")} roles. Switch workspaces or ask the workspace owner for access.</p>
+              <Link href="/dashboard" className="font-semibold text-emerald-700">Return to dashboard</Link>
+            </div>
+          ) : liveOnly ? (
+            <div className="card-corp rounded-xl p-6" role="status">
+              <h2 className="font-semibold">Live workspace required</h2>
+              <p className="my-3 text-sm">This tool uses live records. Select a live workspace from the workspace menu to continue.</p>
+              <Link href="/dashboard" className="font-semibold text-emerald-700">Return to sandbox dashboard</Link>
+            </div>
+          ) : children}
         </main>
       </div>
 
+      {workspaceError && (
+        <div role="alert" className="fixed bottom-5 right-5 z-[150] rounded-xl bg-rose-50 p-4 text-sm text-rose-800 shadow-lg">
+          {workspaceError}
+          <button className="ml-4 underline" onClick={() => setWorkspaceError("")}>Dismiss</button>
+        </div>
+      )}
       {/* Add Brand Workspace Modal */}
       {showAddBrand && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0F14]/50 p-4 backdrop-blur-sm">

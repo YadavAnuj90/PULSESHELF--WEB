@@ -16,8 +16,10 @@ import {
 } from "lucide-react";
 import {
   useWorkspace,
+  WorkspaceActionError,
   WorkspacePageFrame,
   WorkspaceSectionLoader,
+  WorkspaceLoadError,
 } from "@/components/WorkspaceProvider";
 import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi } from "@/lib/api";
 
@@ -86,6 +88,7 @@ NP-GHEE-500,A2 Cultured Cow Ghee 500ml,1199,580,04059020,12,270,SOR,BL-99102,,IM
 
 export default function SkusPage() {
   const { me, workspaceEpoch } = useWorkspace();
+  const [actionError, setActionError] = useState("");
   const [data, setData] = useState<SkuListResponse | null>(() =>
     getCachedApi<SkuListResponse>("/api/skus?")
   );
@@ -123,6 +126,7 @@ export default function SkusPage() {
   const [minutesId, setMinutesId] = useState("");
 
   const loadAll = useCallback(async () => {
+    setLoading(true);
     try {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set("search", search.trim());
@@ -240,8 +244,12 @@ export default function SkusPage() {
   }
 
   async function handleDeleteSku(id: string) {
-    await apiFetch(`/api/skus/${id}`, { method: "DELETE" });
-    await loadAll();
+    try {
+      await apiFetch(`/api/skus/${id}`, { method: "DELETE" });
+      await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   async function handleBulkImport(e: React.FormEvent) {
@@ -273,13 +281,17 @@ export default function SkusPage() {
   }
 
   async function handleResolveUnmapped(unmappedId: string) {
-    const skuId = resolveChoice[unmappedId];
-    if (!skuId) return;
-    await apiFetch(`/api/skus/unmapped/${unmappedId}/resolve`, {
-      method: "POST",
-      body: JSON.stringify({ skuId }),
-    });
-    await loadAll();
+    try {
+      const skuId = resolveChoice[unmappedId];
+      if (!skuId) return;
+      await apiFetch(`/api/skus/unmapped/${unmappedId}/resolve`, {
+        method: "POST",
+        body: JSON.stringify({ skuId }),
+      });
+      await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   function downloadTemplate() {
@@ -292,6 +304,7 @@ export default function SkusPage() {
     URL.revokeObjectURL(url);
   }
 
+  if (!loading && !data) return <WorkspaceLoadError retry={loadAll} />;
   if ((loading && !data) || !me || !data) {
     return (
       <WorkspacePageFrame
@@ -309,7 +322,7 @@ export default function SkusPage() {
       subtitle="Manage product costs, tax rates and supply models"
       actions={
         <div className="flex flex-wrap gap-2">
-          <button
+          <button disabled={!me.rbac?.canExportTally}
             type="button"
             onClick={() => {
               setFormError("");
@@ -319,7 +332,7 @@ export default function SkusPage() {
           >
             <FileUp size={14} className="text-[#047857]" /> Bulk Import CSV
           </button>
-          <button
+          <button disabled={!me.rbac?.canExportTally}
             type="button"
             onClick={openCreateModal}
             className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
@@ -329,6 +342,7 @@ export default function SkusPage() {
         </div>
       }
     >
+      {actionError && <WorkspaceActionError message={actionError} dismiss={() => setActionError("")} />}
 
       {importBanner && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-xs font-medium text-[#047857]">
@@ -430,7 +444,7 @@ export default function SkusPage() {
                   </select>
                   <button
                     type="button"
-                    disabled={!resolveChoice[u.id]}
+                    disabled={me.rbac?.effectiveRole === "agency" || !resolveChoice[u.id]}
                     onClick={() => handleResolveUnmapped(u.id)}
                     className="btn-primary rounded-xl px-3.5 py-2 text-xs disabled:opacity-40"
                   >
@@ -550,7 +564,7 @@ export default function SkusPage() {
                   </td>
                   <td className="px-5 py-4 text-right">
                     <div className="inline-flex items-center gap-1.5">
-                      <button
+                      <button disabled={!me.rbac?.canExportTally}
                         type="button"
                         onClick={() => openEditModal(sku)}
                         aria-label={`Edit ${sku.internalSku}`}
@@ -558,7 +572,7 @@ export default function SkusPage() {
                       >
                         <Pencil size={13} />
                       </button>
-                      <button
+                      <button disabled={!me.rbac?.canExportTally}
                         type="button"
                         onClick={() => handleDeleteSku(sku.id)}
                         aria-label={`Delete ${sku.internalSku}`}
@@ -815,10 +829,14 @@ export default function SkusPage() {
                   accept=".csv"
                   className="hidden"
                   onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    setCsvFileName(f.name);
-                    setCsvText(await f.text());
+                    try {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setCsvFileName(f.name);
+                      setCsvText(await f.text());
+                    } catch (err) {
+                      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                    }
                   }}
                 />
               </label>

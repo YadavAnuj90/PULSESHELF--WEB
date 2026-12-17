@@ -1,7 +1,7 @@
 "use client";
 import ReportDates from "./ReportDates"
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -37,6 +37,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 const WORKSPACE_ROUTES = [
   "/dashboard",
+  "/intelligence",
   "/portfolio","/claims","/actions","/enterprise","/market",
   "/imports",
   "/reconciliation",
@@ -55,12 +56,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<WorkspaceMeResponse | null>(() =>
     getCachedApi<WorkspaceMeResponse>("/api/auth/me"),
   );
+  const [meFailed, setMeFailed] = useState(false);
   const [loadingMe, setLoadingMe] = useState<boolean>(() => !getCachedApi("/api/auth/me"));
   const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
   const [headerTitle, setHeaderTitle] = useState<string | undefined>(undefined);
   const [headerSubtitle, setHeaderSubtitle] = useState<string | undefined>(undefined);
 
   const loadMe = useCallback(async () => {
+    setLoadingMe(true);
+    setMeFailed(false);
     try {
       const res = await cachedApiFetch<WorkspaceMeResponse>("/api/auth/me");
       setMe(res);
@@ -69,6 +73,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         clearToken();
         setMe(null);
         router.replace("/login?session=expired");
+      } else {
+        setMeFailed(true);
       }
     } finally {
       setLoadingMe(false);
@@ -123,6 +129,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (meFailed) return <WorkspaceLoadError retry={loadMe} />;
   if (!me) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F7F8FA] text-[#0B0F14]">
@@ -154,7 +161,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         onSwitchOrganization={switchOrganization}
         onWorkspaceCreated={reloadMe}
       >
-        {children}
+        <Fragment key={me.activeOrganization.id + ":" + me.rbac?.effectiveRole}>
+          {children}
+        </Fragment>
       </AppShell>
     </WorkspaceContext.Provider>
   );
@@ -204,6 +213,26 @@ export function WorkspaceSectionLoader({ label }: { label: string }) {
     <div role="status" className="flex min-h-[52vh] items-center justify-center gap-3 text-sm font-medium text-slate-600">
       <Loader2 className="animate-spin text-[#059669]" size={20} />
       <span>{label}</span>
+    </div>
+  );
+}
+
+export function WorkspaceLoadError({ retry }: { retry: () => void }) {
+  return (
+    <div role="alert" className="card-corp rounded-xl p-5 text-sm">
+      <p>Workspace data could not be loaded. Check your connection and try again.</p>
+      <button type="button" className="btn-primary mt-3 rounded-xl px-4 py-2" onClick={() => retry()}>
+        Retry
+      </button>
+    </div>
+  );
+}
+
+export function WorkspaceActionError({ message, dismiss }: { message: string; dismiss: () => void }) {
+  return (
+    <div role="alert" className="fixed right-4 bottom-4 z-[150] flex max-w-[min(90vw,30rem)] items-center gap-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 shadow-lg">
+      <span>{message}</span>
+      <button type="button" className="font-semibold underline" onClick={dismiss}>Dismiss</button>
     </div>
   );
 }

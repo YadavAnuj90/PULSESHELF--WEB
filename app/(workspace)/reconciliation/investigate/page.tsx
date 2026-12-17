@@ -304,7 +304,7 @@ function Workbench({ storage, manage }: { storage: string; manage: boolean }) {
                 href={
                   "data:text/csv;charset=utf-8," +
                   encodeURIComponent(
-                    ["kind,po,sku,ref,date,category,amount,qty,lineId", ...data.charges].join(",") +
+                    ["kind,po,sku,ref,date,category,amount,qty,lineId,gstin", ...data.charges].join(",") +
                       "\n",
                   )
                 }
@@ -312,7 +312,7 @@ function Workbench({ storage, manage }: { storage: string; manage: boolean }) {
               >
                 Download CSV headers
               </a>
-              <p>Use Invoice, ERP or Charges in kind. Dates use YYYY-MM-DD. Upload up to 1 MB.</p>
+              <p>Use Invoice, ERP or Charges in kind. Include the seller GSTIN when invoice numbers repeat across registrations. Dates use YYYY-MM-DD. Upload up to 1 MB.</p>
               <form
                 className="flex flex-wrap gap-2"
                 onSubmit={(e) => {

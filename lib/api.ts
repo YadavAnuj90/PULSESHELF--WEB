@@ -103,22 +103,31 @@ export async function apiFetch<T>(
   try {
     res = await fetch(path, {
       ...options,
+      signal: options.signal ?? (method === "GET" ? AbortSignal.timeout(45000) : undefined),
       headers,
       credentials: "include",
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      throw new ApiClientError(408, "This request timed out. Please try again.");
+    }
     throw new ApiClientError(
       0,
       "Could not reach PulseShelf API. Make sure the backend server is running on port 4000."
     );
   }
 
-  const data = (await res.json().catch(() => ({}))) as T & ApiErrorPayload;
+  const data = (await res.json().catch(() => {
+    if (res.ok && method === "GET" && res.status !== 204) {
+      throw new ApiClientError(502, "The server returned an unreadable response. Please retry.");
+    }
+    return {};
+  })) as T & ApiErrorPayload;
   if (!res.ok) {
     throw new ApiClientError(
       res.status,
-      data.error || `Request failed (${res.status})`,
-      data.fieldErrors
+      data?.error || `Request failed (${res.status})`,
+      data?.fieldErrors
     );
   }
 

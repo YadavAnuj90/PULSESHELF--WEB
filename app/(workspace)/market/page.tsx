@@ -62,6 +62,9 @@ type Keyword = Reading & {
   stockId?: string;
 };
 type Campaign = {
+  flaggedSpend: number;
+  headroom: number;
+  marginPct: number | null;
   target: string;
   latest: boolean;
   day: string;
@@ -83,7 +86,65 @@ type RecordRow = {
   createdAt: string;
   payload: { record: { kind: string; at?: string }; source: string; reliability: string };
 };
+type Site = Pick<Reading, "platform" | "city" | "pin" | "store"> & { ids: string[] };
+type Side = { items: number; known: number; available: number | null; discount: number | null };
+type Coverage = Site & {
+  latitude: number | null;
+  longitude: number | null;
+  observed: number;
+  known: number;
+  own: number;
+  inStock: number;
+  stale: number;
+};
 type Data = {
+  license: { reference?: string; expires?: string; platforms?: string[] } | null;
+  coverage: Coverage[];
+  health: (Pick<Reading, "source" | "platform" | "at" | "reliability"> & {
+    kind: string;
+    count: number;
+    age: number;
+    fresh: boolean;
+    ids: string[];
+  })[];
+  offers: (Reading & {
+    product: string;
+    offer: string;
+    ends: string;
+    active: boolean;
+    fresh: boolean;
+  })[];
+  benchmarks: {
+    platform: string;
+    city: string;
+    category: string;
+    own: Side;
+    rival: Side;
+    ids: string[];
+  }[];
+  growth: (Site & {
+    sku: string;
+    action: string;
+    rivals: number;
+    stock: number | null;
+    days: number;
+    demand: number | null;
+    units: number | null;
+    margin: number | null;
+    contribution: number | null;
+  })[];
+  studies: (Site & {
+    campaign: string;
+    study: string;
+    sku: string;
+    at: string;
+    exposed: number;
+    holdout: number;
+    exposedSales: number;
+    baseline: number;
+    incremental: number;
+    iroas: number | null;
+  })[];
   asOf: string;
   revision: number;
   formats: Record<string, string>;
@@ -150,6 +211,8 @@ const time = (s: string) =>
   new Date(s).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: false });
 const tabs = [
   "Opportunities",
+  "Coverage",
+  "Growth",
   "Availability",
   "Competitors",
   "Digital shelf",
@@ -158,6 +221,90 @@ const tabs = [
   "Sources",
   "Import",
 ];
+function StoreMap({ rows }: { rows: Coverage[] }) {
+  const points = rows.flatMap((s) =>
+    s.latitude == null || s.longitude == null ? [] : [{ ...s, x: s.longitude, y: s.latitude }],
+  );
+  if (!points.length)
+    return (
+      <p className="deskEmpty">
+        Import authorized coordinates under geo to plot stores. PINs without coordinates remain in
+        the table.
+      </p>
+    );
+  const west = Math.min(...points.map((p) => p.x)),
+    east = Math.max(...points.map((p) => p.x)),
+    north = Math.max(...points.map((p) => p.y)),
+    south = Math.min(...points.map((p) => p.y));
+  const ratio = Math.cos(((north + south) * Math.PI) / 360),
+    scale = Math.min(
+      590 / Math.max(0.01, (east - west) * ratio),
+      254 / Math.max(0.01, north - south),
+    );
+  return (
+    <figure>
+      <svg
+        viewBox="0 0 720 324"
+        role="img"
+        aria-label="Store coordinates, north up"
+        className="mx-auto max-h-96 w-full rounded-xl bg-slate-50"
+      >
+        <defs>
+          <pattern id="marketGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+            <path d="M36 0H0V36" stroke="#dee7ea" fill="none" />
+          </pattern>
+        </defs>
+        <rect width="720" height="324" fill="url(#marketGrid)" />
+        <text x="18" y="26" fontSize="13" fill="#475569">
+          N ↑
+        </text>
+        {points.map((p, i) => (
+          <g
+            key={i}
+            transform={
+              "translate(" +
+              (360 + (p.x - (west + east) / 2) * ratio * scale) +
+              " " +
+              (162 + ((north + south) / 2 - p.y) * scale) +
+              ")"
+            }
+          >
+            <title>
+              {p.platform +
+                " · " +
+                p.city +
+                " " +
+                p.pin +
+                " / " +
+                p.store +
+                " · " +
+                p.inStock +
+                " of " +
+                p.known +
+                " in stock"}
+            </title>
+            <circle
+              r="8"
+              stroke="white"
+              strokeWidth="2"
+              fill={!p.known ? "#64748b" : p.inStock === p.known ? "#047857" : "#bd510c"}
+            />
+            {points.length < 10 && (
+              <text textAnchor="middle" y="-13" fontSize="12" fill="#334155">
+                {p.pin}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <figcaption className="mt-2 text-xs text-slate-600">
+        {points.length} of {rows.length} store locations plotted · Green means all measured listings
+        in stock, orange indicates a stockout, grey means no current reading. Shared coordinates may
+        overlap.
+      </figcaption>
+    </figure>
+  );
+}
 function table(title: string, headers: string, rows: ReactNode[][]) {
   return (
     <section className={card}>
@@ -292,6 +439,23 @@ function Desk() {
       work(false);
     }
   }
+  useEffect(() => {
+    if (!d || busy || intent || tab === "Import" || tab === "Sources") return;
+    let active = true;
+    const id = window.setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const next = await apiFetch<Data>("/api/market");
+        if (active) set((last) => (!last || last.asOf < next.asOf ? next : last));
+      } catch {
+        if (active) error("Refresh failed. Showing the last snapshot. Reload before acting.");
+      }
+    }, 60000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [d, busy, intent, tab]);
   const match = (x: unknown) => JSON.stringify(x).toLowerCase().includes(q.trim().toLowerCase());
   function trace(list: (string | undefined)[], label = "Evidence") {
     return (
@@ -339,7 +503,8 @@ function Desk() {
         {tabs.map((t) => (
           <button
             disabled={busy}
-            aria-pressed={t === tab} className={t === tab ? primary : btn}
+            aria-pressed={t === tab}
+            className={t === tab ? primary : btn}
             key={t}
             onClick={() => {
               go(t);
@@ -373,6 +538,110 @@ function Desk() {
               value={q}
               onChange={(e) => query(e.target.value)}
             />
+          )}
+          {tab === "Coverage" && (
+            <>
+              <section className={card}>
+                <h2 className="font-semibold">Dark-store coverage</h2>
+                <p>
+                  Readings expire after 24 hours. Counts cover observed store listings only. This
+                  view refreshes every minute while open.
+                </p>
+                <StoreMap rows={d.coverage.filter(match)} />
+              </section>
+              {table(
+                "PIN and store coverage",
+                "Marketplace|City|PIN|Store|Listings|Current stock readings|Own / rival measured|In stock|Stale listings|Trace",
+                d.coverage
+                  .filter(match)
+                  .map((x) => [
+                    x.platform,
+                    x.city,
+                    x.pin,
+                    x.store,
+                    x.observed,
+                    x.known,
+                    x.own + " / " + (x.known - x.own),
+                    x.inStock,
+                    x.stale,
+                    trace(x.ids),
+                  ]),
+              )}
+              <section className={card}>
+                <h2 className="font-semibold">Feed authorization</h2>
+                {d.license?.reference ? (
+                  <p>
+                    {d.license.reference} · {d.license.platforms?.join(", ")} ·{" "}
+                    {d.license.expires && "expires " + time(d.license.expires) + " IST"}
+                  </p>
+                ) : (
+                  <p>
+                    No active licence reference configured. Manual uploads require your
+                    authorization declaration.
+                  </p>
+                )}
+                <p>
+                  Latest observation per source and platform. A signature identifies the configured
+                  sender. Coverage and rights remain subject to the provider agreement.
+                </p>
+              </section>
+              {table(
+                "Source freshness",
+                "Source|Origin|Platform|Feed|Rows|Latest IST|Age|Status|Trace",
+                d.health
+                  .filter(match)
+                  .map((x) => [
+                    x.source,
+                    x.reliability,
+                    x.platform,
+                    x.kind,
+                    x.count,
+                    time(x.at),
+                    x.age + " h",
+                    x.fresh ? "Within 24 h" : "Older than 24 h",
+                    trace(x.ids),
+                  ]),
+              )}
+            </>
+          )}
+          {tab === "Growth" && (
+            <>
+              <section className={card}>
+                <h2 className="font-semibold">Where to expand or replenish</h2>
+                <p>
+                  Seven-day demand uses the latest daily unit rate from each observed IST date over
+                  seven days. Estimates require three dates and a reading within 24 hours. Missing
+                  own listings need verification before expansion.
+                </p>
+                <p>
+                  Gap units are forecast demand rounded up less available inventory, floored at
+                  zero. Potential contribution uses the gap times net proceeds less variable cost
+                  per unit, with economics up to 30 days old. These scenarios are excluded from
+                  booked earnings.
+                </p>
+              </section>
+              {table(
+                "Assortment opportunities",
+                "Action|Marketplace|City|PIN / store|SKU|Rivals in stock|Own units|Days sampled|7d demand|Gap units|Unit margin|Potential contribution|Trace",
+                d.growth
+                  .filter(match)
+                  .map((x) => [
+                    x.action,
+                    x.platform,
+                    x.city,
+                    x.pin + " / " + x.store,
+                    x.sku,
+                    x.rivals,
+                    x.stock ?? "Unknown",
+                    x.days,
+                    x.demand ?? "—",
+                    x.units ?? "—",
+                    money(x.margin),
+                    money(x.contribution),
+                    trace(x.ids),
+                  ]),
+              )}
+            </>
           )}
           {tab === "Opportunities" && (
             <>
@@ -483,6 +752,41 @@ function Desk() {
                 Premium compares your price per gram, millilitre or item to the mapped competitor.
                 Comparisons require matching units. An unobserved listing needs verification.
               </p>
+              {table(
+                "Category benchmarks · fresh listings",
+                "Platform|City|Category|Own / rival products|Measured own / rival|Own availability|Rival availability|Mean own discount|Mean rival discount|Trace",
+                d.benchmarks
+                  .filter(match)
+                  .map((x) => [
+                    x.platform,
+                    x.city,
+                    x.category,
+                    x.own.items + " / " + x.rival.items,
+                    x.own.known + " / " + x.rival.known,
+                    pct(x.own.available),
+                    pct(x.rival.available),
+                    pct(x.own.discount),
+                    pct(x.rival.discount),
+                    trace(x.ids),
+                  ]),
+              )}
+              {table(
+                "Promotion history",
+                "Platform|Store|SKU|Product|Offer|Observed IST|Ends IST|Status|Trace",
+                d.offers
+                  .filter(match)
+                  .map((x) => [
+                    x.platform,
+                    x.pin + " / " + x.store,
+                    x.sku,
+                    x.product,
+                    x.offer,
+                    time(x.at),
+                    time(x.ends),
+                    !x.active ? "Ended" : x.fresh ? "Reported active" : "Recheck",
+                    trace([x.id]),
+                  ]),
+              )}
               {table(
                 "Matched products",
                 "Market / SKU|Own price|Rival price|Own premium|Own units|Rival units|Sources",
@@ -616,6 +920,54 @@ function Desk() {
                 Daily pacing is spend divided by budget. Contribution deducts attributed cost and
                 spend from paid sales. Recommendations use current stock. Paid and organic
                 attribution comes from the source report.
+              </p>
+              {table(
+                "Budget review",
+                "Day IST|Platform|Campaign|Contribution margin|Spend flagged|Unused budget|Recommendation|Trace",
+                d.campaigns
+                  .filter(match)
+                  .map((x) => [
+                    x.day,
+                    x.platform,
+                    x.campaign,
+                    pct(x.marginPct),
+                    money(x.flaggedSpend),
+                    money(x.headroom),
+                    x.recommendation === "Monitor" && x.flaggedSpend
+                      ? "Review keyword spend before scaling"
+                      : x.recommendation,
+                    trace(x.keywords.map((k) => k.id)),
+                  ]),
+              )}
+              <p>
+                Flagged spend counts each keyword slice with no orders or negative contribution
+                once. Unused budget is daily budget less spend, floored at zero. Neither represents
+                savings.
+              </p>
+              {table(
+                "Incremental sales · daily holdout estimates",
+                "Study|Time IST|Platform|Campaign|Store|SKU|Exposed / holdout|Exposed sales|Scaled control|Estimated lift|Incremental ROAS|Trace",
+                d.studies
+                  .filter(match)
+                  .map((x) => [
+                    x.study,
+                    time(x.at),
+                    x.platform,
+                    x.campaign,
+                    x.pin + " / " + x.store,
+                    x.sku,
+                    x.exposed + " / " + x.holdout,
+                    money(x.exposedSales),
+                    money(x.baseline),
+                    money(x.incremental),
+                    x.iroas ?? "—",
+                    trace(x.ids),
+                  ]),
+              )}
+              <p>
+                Sales lift subtracts holdout sales scaled to the exposed audience. Incremental ROAS
+                divides lift by matching daily spend. Use comparable randomized groups and a common
+                measurement window. These estimates do not establish statistical significance.
               </p>
               {table(
                 "Campaign performance",
@@ -791,11 +1143,19 @@ function Desk() {
                 observations. Platforms include Blinkit, Zepto, Instamart, Minutes and BigBasket.
               </p>
               <p>
-                {kind === "shelf"
-                  ? "Map own and rival product IDs to the same internal SKU. Use own or rival, daily unit demand for rate, g / ml / each for unit, and yes or no for description. Leave unknown metrics blank."
-                  : kind === "search"
-                    ? "Map products under shelf first. Use organic or sponsored. Record one result per position with the same snapshot time and depth."
-                    : "Use a stable campaign identifier. One daily row per store, SKU and keyword. Repeat the daily campaign budget. Split spend, paid and organic sales and paid product costs into non-overlapping rows."}
+                {kind === "geo"
+                  ? "Provide store latitude and longitude in decimal degrees in India. Use the same store and PIN as shelf."
+                  : kind === "promotion"
+                    ? "Map the product on shelf first. Supply the observed offer and its end timestamp."
+                    : kind === "economics"
+                      ? "Map an own listing first. Enter INR net proceeds and variable costs per unit. Include fees, freight and ad allocations once."
+                      : kind === "lift"
+                        ? "Import the daily campaign first. Enter study ID, exposed and holdout audience counts and total sales in INR for each group. One comparison per IST day, store, SKU and campaign."
+                        : kind === "shelf"
+                          ? "Map own and rival product IDs to the same internal SKU. Use own or rival, daily unit demand for rate, g / ml / each for unit, and yes or no for description. Leave unknown metrics blank."
+                          : kind === "search"
+                            ? "Map products under shelf first. Use organic or sponsored. Record one result per position with the same snapshot time and depth."
+                            : "Use a stable campaign identifier. One daily row per store, SKU and keyword. Repeat the daily campaign budget. Split spend, paid and organic sales and paid product costs into non-overlapping rows."}
               </p>
               <input
                 className={input + " w-full"}

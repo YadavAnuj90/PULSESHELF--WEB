@@ -46,7 +46,7 @@ export function CommandPalette({role,
 
   const items: CommandItem[] = useMemo(
     () => [
-      ...[["enterprise","Control room","Security and support"],["claims","Claims desk","Evidence and disputes"],["help","Help centre","Guides and onboarding"],["finance","Finance desk","Invoices and receivables"],["margins","Profit intelligence","Contribution and costs"],["actions","Action centre","Copilot and approvals"],["market","Market intelligence","Stores and campaigns"],["supply","Supply desk","Stock and batches"]].filter(([key])=>["founder","ca"].includes(role)||["enterprise","claims","help"].includes(key)||role==="ops"&&key==="supply").map(([id,label,hint])=>({id,label,hint,group:"Navigate" as const,href:"/"+id,icon:LayoutDashboard})),
+      ...[["enterprise","Control room","Security and support"],["claims","Claims desk","Evidence and disputes"],["help","Help centre","Guides and onboarding"],["finance","Finance desk","Invoices and receivables"],["margins","Profit intelligence","Contribution and costs"],["actions","Action centre","Copilot and approvals"],["market","Market intelligence","Stores and campaigns"],["supply","Supply desk","Stock and batches"]].filter(([key])=>["founder","ca"].includes(role)||["enterprise","help"].includes(key)||role==="ops"&&["claims","supply"].includes(key)).map(([id,label,hint])=>({id,label,hint,group:"Navigate" as const,href:"/"+id,icon:LayoutDashboard})),
       {
         id: "dashboard",
         label: "Dashboard",
@@ -135,14 +135,15 @@ export function CommandPalette({role,
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
+    const allowed = items.filter(item => item.href !== "/tax" || ["founder", "ca"].includes(role));
+    if (!q) return allowed;
+    return allowed.filter(
       (i) =>
         i.label.toLowerCase().includes(q) ||
         i.hint.toLowerCase().includes(q) ||
         i.group.toLowerCase().includes(q)
     );
-  }, [items, query]);
+  }, [items, query, role]);
 
   useEffect(() => {
     setActiveIdx(0);

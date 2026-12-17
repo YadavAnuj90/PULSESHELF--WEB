@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
@@ -20,6 +20,7 @@ import {
   WorkspacePageFrame,
   WorkspaceSectionLoader,
   useWorkspace,
+  WorkspaceActionError,
 } from "@/components/WorkspaceProvider";
 import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 import { useTabSync } from "@/lib/use-tab-sync";
@@ -226,6 +227,7 @@ interface PromosResponse {
 
 export default function ProfitabilityPage() {
   const { me, workspaceEpoch } = useWorkspace();
+  const [actionError, setActionError] = useState("");
   const user = me?.user ?? null;
   const activeOrganization = me?.activeOrganization ?? null;
 
@@ -294,6 +296,7 @@ export default function ProfitabilityPage() {
   const [driftData, setDriftData] = useState<DriftAuditResponse | null>(null);
   const [driftError, setDriftError] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => !getCachedApi("/api/profitability"));
+  const [loadError, setLoadError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -312,6 +315,8 @@ export default function ProfitabilityPage() {
   const [simAcos, setSimAcos] = useState("12");
   const [simLeakage, setSimLeakage] = useState("2");
   const [simUnits, setSimUnits] = useState("2500");
+  const simulation = useRef<AbortController | null>(null);
+  const [simError, setSimError] = useState("");
   const [simRunning, setSimRunning] = useState(false);
   const [simResult, setSimResult] = useState<WhatIfResponse | null>(null);
 
@@ -370,21 +375,26 @@ export default function ProfitabilityPage() {
   }
 
   async function handleDownloadAdPauseCsv() {
-    const token = getStoredToken();
-    const res = await fetch("/api/profitability/ad-guardrails/pause-sheet.csv", {
-      credentials: "include",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `PulseShelf_Ad_Pause_Action_Sheet.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const token = getStoredToken();
+      const res = await fetch("/api/profitability/ad-guardrails/pause-sheet.csv", {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `PulseShelf_Ad_Pause_Action_Sheet.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
+  const finance = Boolean(me?.rbac?.canExportTally);
   const canDownloadBoardPdf =
     data?.effectiveRole === "founder" ||
     data?.effectiveRole === "ca" ||
@@ -394,6 +404,7 @@ export default function ProfitabilityPage() {
 
   const loadAll = useCallback(
     async (isManual = false) => {
+      setLoadError("");
       if (isManual) setRefreshing(true);
       const cached = getCachedApi<ProfitabilityResponse>("/api/profitability");
       if (cached && !isManual) {
@@ -405,12 +416,14 @@ export default function ProfitabilityPage() {
       try {
         const [pnlRes, driftRes, promoRes, adRes] = await Promise.all([
           cachedApiFetch<ProfitabilityResponse>("/api/profitability"),
-          cachedApiFetch<DriftAuditResponse>("/api/rate-cards/drift-audit").catch((e) => {
+          finance ? cachedApiFetch<DriftAuditResponse>("/api/rate-cards/drift-audit").catch((e) => {
             if (e instanceof ApiClientError && e.status === 403) {
               setDriftError("Rate-Card Drift Audit is restricted to Founder and CA roles.");
+            } else {
+              setDriftError("Could not load the rate-card audit. Use Refresh to try again.");
             }
             return null;
-          }),
+          }) : null,
           cachedApiFetch<PromosResponse>("/api/profitability/promos").catch(() => null),
           cachedApiFetch<NonNullable<typeof adGuardData>>("/api/profitability/ad-guardrails").catch(
             () => null,
@@ -421,22 +434,20 @@ export default function ProfitabilityPage() {
           setDriftData(driftRes);
           setDriftError(null);
         }
-        if (promoRes) {
-          setPromosData(promoRes);
-        }
-        if (adRes) {
-          setAdGuardData(adRes);
-        }
+        setPromosData(promoRes);
+        setAdGuardData(adRes);
       } catch (err) {
-        if (err instanceof ApiClientError && err.status === 401) {
-          return;
-        }
+        setLoadError(
+          err instanceof ApiClientError && err.status > 0 && err.status < 500
+            ? err.message
+            : "Could not load profitability data. Please try again.",
+        );
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [workspaceEpoch],
+    [workspaceEpoch, finance],
   );
 
   useEffect(() => {
@@ -445,9 +456,15 @@ export default function ProfitabilityPage() {
 
   async function runWhatIfSimulation(e?: React.FormEvent) {
     if (e) e.preventDefault();
+    simulation.current?.abort();
+    const request = new AbortController();
+    simulation.current = request;
+    setSimError("");
+    setSimResult(null);
     setSimRunning(true);
     try {
       const res = await apiFetch<WhatIfResponse>("/api/profitability/what-if", {
+        signal: request.signal,
         method: "POST",
         body: JSON.stringify({
           ...(simSku ? { internalSku: simSku } : {}),
@@ -462,18 +479,30 @@ export default function ProfitabilityPage() {
           monthlyUnits: Number(simUnits || 1000),
         }),
       });
-      setSimResult(res);
+      if (!request.signal.aborted) setSimResult(res);
+    } catch (err) {
+      if (request.signal.aborted) return;
+      setSimError(
+        err instanceof ApiClientError && err.status > 0 && err.status < 500
+          ? err.message
+          : "The simulator is temporarily unavailable. Your inputs are saved on this page. Try again.",
+      );
     } finally {
-      setSimRunning(false);
+      if (simulation.current === request) {
+        simulation.current = null;
+        setSimRunning(false);
+      }
     }
   }
 
+  const simulatorReady = subTab === "whatif" && !!data;
   useEffect(() => {
-    if (subTab === "whatif" && !simResult) {
-      runWhatIfSimulation();
-    }
+    if (!simulatorReady) return;
+    if (!simResult) void runWhatIfSimulation();
+    return () => simulation.current?.abort();
+    // Run once on entry. Editing inputs should only recalculate on submit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subTab]);
+  }, [simulatorReady]);
 
   async function handleDownloadBoardPdf() {
     const token = getStoredToken();
@@ -562,10 +591,19 @@ export default function ProfitabilityPage() {
     },
   }[subTab];
 
-  if ((loading && !data) || !data) {
+  if (!data || (subTab === "promos" && !promosData) || (subTab === "adguard" && !adGuardData)) {
     return (
       <WorkspacePageFrame title={pageMeta.title} subtitle={pageMeta.subtitle}>
-        <WorkspaceSectionLoader label="Calculating True SKU P&L & Breakeven ACOS..." />
+        {loading ? (
+          <WorkspaceSectionLoader label="Calculating True SKU P&L & Breakeven ACOS..." />
+        ) : (
+          <div role="alert" className="card-corp space-y-3 rounded-xl p-5 text-sm">
+            <p>{loadError || "Profitability data is unavailable."}</p>
+            <button className="btn-primary rounded-xl px-4 py-2" onClick={() => void loadAll(true)}>
+              Retry loading profitability
+            </button>
+          </div>
+        )}
       </WorkspacePageFrame>
     );
   }
@@ -645,6 +683,12 @@ export default function ProfitabilityPage() {
         </div>
       }
     >
+      {actionError && <WorkspaceActionError message={actionError} dismiss={() => setActionError("")} />}
+      {loadError && (
+        <p role="alert" className="mb-4 text-sm text-rose-700">
+          {loadError} Showing the last available figures.
+        </p>
+      )}
       {data.canViewCogs && !!data.summary.missingCosts?.length && (
         <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           Margin is provisional. Costs are missing for {data.summary.missingCosts.length} SKUs.
@@ -1183,7 +1227,9 @@ export default function ProfitabilityPage() {
       {/* TAB 2: RATE-CARD DRIFT AUDITOR */}
       {subTab === "drift" && (
         <div className="space-y-6">
-          {driftError ? (
+          {!finance ? (
+            <p role="status">Rate-card drift is available to founders and CAs.</p>
+          ) : driftError ? (
             <div className="card-corp flex items-center gap-3 rounded-2xl p-6 text-xs text-amber-800">
               <Lock className="h-5 w-5 text-amber-600" />
               <span>{driftError}</span>
@@ -1494,6 +1540,14 @@ export default function ProfitabilityPage() {
           </form>
 
           <div className="space-y-5 lg:col-span-7">
+            {simError && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+                <p>{simError}</p>
+                <button type="button" className="mt-3 font-semibold underline" onClick={() => void runWhatIfSimulation()}>
+                  Retry simulation
+                </button>
+              </div>
+            )}
             {simResult && (
               <>
                 <div className="card-gradient-border grid gap-4 rounded-2xl p-5 sm:grid-cols-3">
@@ -1674,12 +1728,15 @@ export default function ProfitabilityPage() {
                     }),
                   });
                   setPromosData(res);
+                } catch (err) {
+                  setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                 } finally {
                   setSavingPromo(false);
                 }
               }}
               className="card-corp space-y-3.5 rounded-2xl p-6 lg:col-span-4"
             >
+            <fieldset className="contents" disabled={me?.rbac?.effectiveRole === "agency"}>
               <h3 className="font-display text-base font-bold text-[#0B0F14]">
                 Log Promo Co-Op Campaign
               </h3>
@@ -1791,7 +1848,8 @@ export default function ProfitabilityPage() {
               >
                 {savingPromo ? "Calculating ROI..." : "Save Promo Event"}
               </button>
-            </form>
+            </fieldset>
+          </form>
 
             <div className="card-corp overflow-hidden rounded-2xl lg:col-span-8">
               <div className="border-b border-slate-100 px-5 py-4">
@@ -1921,6 +1979,7 @@ export default function ProfitabilityPage() {
           </div>
 
           <form onSubmit={handleSaveAdGuardrail} className="card-corp rounded-2xl p-5 space-y-4">
+            <fieldset className="contents" disabled={me?.rbac?.effectiveRole === "agency"}>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
                 <h2 className="font-display text-sm font-bold text-[#0B0F14]">
@@ -1941,7 +2000,7 @@ export default function ProfitabilityPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={evaluatingAg}
+                  disabled={me?.rbac?.effectiveRole === "agency" || evaluatingAg}
                   onClick={handleEvaluateAdGuardrails}
                   className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-50"
                 >
@@ -2000,6 +2059,7 @@ export default function ProfitabilityPage() {
                 {savingAg ? "Saving..." : "+ Add Guardrail"}
               </button>
             </div>
+          </fieldset>
           </form>
 
           <div className="card-corp overflow-hidden rounded-2xl">

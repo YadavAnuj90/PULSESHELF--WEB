@@ -135,6 +135,8 @@ function table(title: string, headers: string, rows: ReactNode[][]) {
 }
 const tabs = ["Receivables", "Bank", "Journal", "Tax", "Close", "Sources", "Post entries"];
 const help: Record<string, string> = {
+  SALE_SPLIT:
+    "Enter one line per PO with its gross and tax share. Repeat the invoice, GSTIN, date, due date and HSN. Use a matching payout ID when allocating receipts.",
   SALE: "Use invoice gross including GST, one HSN per document. Enter the expected collection date under due.",
   BANK: "Use a bank account alias and unique UTR for each credit. Leave platform blank for unidentified receipts.",
   RETURN:
@@ -385,7 +387,8 @@ function Desk() {
               <button
                 key={t}
                 disabled={busy}
-                aria-pressed={t === tab} className={t === tab ? primary : btn}
+                aria-pressed={t === tab}
+                className={t === tab ? primary : btn}
                 onClick={() => change(t)}
               >
                 {t}

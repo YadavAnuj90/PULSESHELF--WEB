@@ -1,20 +1,23 @@
 "use client";
 import {reportPath} from "@/components/ReportDates"
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   Boxes,
+  Check,
   CheckCircle2,
   Circle,
   ChevronDown,
-  Sparkles,
+  Clock3,
+  Copy,
   Download,
-  FileCheck2,
+  FileText,
   FileUp,
+  Lock,
   MessageSquareText,
   X,
 } from "lucide-react";
@@ -22,6 +25,7 @@ import type { ReconciliationRow, WorkspaceOverview } from "./types";
 import { Overview } from "./Overview";
 import {
   useWorkspace,
+  WorkspaceActionError,
   WorkspacePageFrame,
   WorkspaceSectionLoader,
 } from "@/components/WorkspaceProvider";
@@ -79,7 +83,10 @@ interface PostureSnapshot {
 }
 
 export default function DashboardPage() {
-  const { workspaceEpoch, reloadMe, switchOrganization } = useWorkspace();
+  const { me, workspaceEpoch, reloadMe, switchOrganization } = useWorkspace();
+  const [actionError, setActionError] = useState("");
+  const finance = Boolean(me?.rbac?.canExportTally);
+  const canOperate = finance || me?.rbac?.effectiveRole === "ops";
 
   const [data, setData] = useState<WorkspaceOverview | null>(() =>
     getCachedApi<WorkspaceOverview>(reportPath("/api/workspace/overview")),
@@ -119,16 +126,16 @@ export default function DashboardPage() {
       const [res, portRes, taxRes, driftRes, reconRes, connRes] = await Promise.all([
         cachedApiFetch<WorkspaceOverview>(reportPath("/api/workspace/overview")),
         cachedApiFetch<PortfolioResponse>(reportPath("/api/workspace/portfolio")).catch(() => null),
-        cachedApiFetch<{
+        finance ? cachedApiFetch<{
           summary: { totalUnclaimedStatutoryCashInr: number; complianceScorePct: number };
-        }>("/api/tax/reconcile").catch(() => null),
-        cachedApiFetch<{ summary: { totalOverchargeRecoverableInr: number } }>(
+        }>("/api/tax/reconcile").catch(() => null) : null,
+        finance ? cachedApiFetch<{ summary: { totalOverchargeRecoverableInr: number } }>(
           "/api/rate-cards/drift-audit",
-        ).catch(() => null),
+        ).catch(() => null) : null,
         cachedApiFetch<{ recoveryStats?: { recoveryRatePct: number } }>(
           "/api/reconciliation",
         ).catch(() => null),
-        cachedApiFetch<{ connections: unknown[] }>("/api/connectors").catch(() => null),
+        canOperate ? cachedApiFetch<{ connections: unknown[] }>("/api/connectors").catch(() => null) : null,
       ]);
       setData(res);
       setPortfolio(portRes);
@@ -148,15 +155,19 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [workspaceEpoch]);
+  }, [workspaceEpoch, finance, canOperate]);
 
   useEffect(() => {
     loadOverview();
   }, [loadOverview]);
 
   async function handleSwitchOrg(organizationId: string) {
-    setSelectedRow(null);
-    await switchOrganization(organizationId);
+    try {
+      setSelectedRow(null);
+      await switchOrganization(organizationId);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   async function handleQuickUpload(file: File) {
@@ -185,22 +196,27 @@ export default function DashboardPage() {
   }
 
   async function downloadProtectedCsv(path: string, fallbackName: string) {
-    const token = getStoredToken();
-    const res = await fetch(path, {
-      credentials: "include",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fallbackName;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const token = getStoredToken();
+      const res = await fetch(path, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Download failed (${res.status}). Check access and available records.`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fallbackName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   async function handleStatusChange(id: string, status: ReconciliationRow["status"]) {
+    setActionError("");
     setUpdatingStatus(true);
     try {
       const res = await apiFetch<{ ok: true; item: ReconciliationRow }>(
@@ -212,6 +228,8 @@ export default function DashboardPage() {
       );
       setSelectedRow(res.item);
       await loadOverview();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
     } finally {
       setUpdatingStatus(false);
     }
@@ -254,12 +272,16 @@ export default function DashboardPage() {
     data.exceptions.length === 0;
 
   async function handleLoadSandbox() {
-    await apiFetch("/api/workspace/sandbox", {
-      method: "POST",
-      body: JSON.stringify({ action: "load" }),
-    });
-    await reloadMe();
-    await loadOverview();
+    try {
+      await apiFetch("/api/workspace/sandbox", {
+        method: "POST",
+        body: JSON.stringify({ action: "load" }),
+      });
+      await reloadMe();
+      await loadOverview();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+    }
   }
 
   const filteredExceptions = data.exceptions.filter((row) => {
@@ -282,7 +304,7 @@ export default function DashboardPage() {
       subtitle={data.activeOrganization.name}
       actions={
         <>
-          <button
+          <button disabled={!finance}
             type="button"
             onClick={() =>
               downloadProtectedCsv(
@@ -301,7 +323,7 @@ export default function DashboardPage() {
               type="file"
               accept=".csv,.xlsx,.xls,.pdf"
               className="sr-only"
-              disabled={uploading}
+              disabled={!canOperate || uploading}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) handleQuickUpload(f);
@@ -311,6 +333,7 @@ export default function DashboardPage() {
         </>
       }
     >
+      {actionError && !selectedRow && <WorkspaceActionError message={actionError} dismiss={() => setActionError("")} />}
       {/* Clean Live Onboarding Banner */}
       {isCleanLiveWorkspace && (
         <div className="onboardPanel card-gradient-border flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-white via-emerald-50/40 to-teal-50/40 p-5">
@@ -328,7 +351,7 @@ export default function DashboardPage() {
             <Link href="/imports" className="btn-primary rounded-xl px-4 py-2 text-xs">
               Import files →
             </Link>
-            <button
+            <button disabled={me?.rbac?.effectiveRole === "ops"}
               type="button"
               onClick={()=>{if(window.confirm("Load sample data into this workspace?"))void handleLoadSandbox()}}
               className="btn-ghost rounded-xl px-4 py-2 text-xs"
@@ -388,6 +411,7 @@ export default function DashboardPage() {
             <ChevronDown size={17} />
           </summary>
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
+            {finance && (<Link href="/success" className="text-sm font-semibold text-emerald-800">Open guided setup →</Link>)}
             {setup.steps.map((step, idx) => (
               <Link
                 key={step.key}
@@ -577,7 +601,7 @@ export default function DashboardPage() {
               {filteredExceptions.map((row) => (
                 <tr
                   key={row.id}
-                  onClick={() => setSelectedRow(row)}
+                  onClick={() => {setActionError(""); setSelectedRow(row)}}
                   className="cursor-pointer transition hover:bg-emerald-50/35"
                 >
                   <td className="whitespace-nowrap px-4 py-3.5">
@@ -626,7 +650,7 @@ export default function DashboardPage() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedRow(row);
+                        setActionError(""); setSelectedRow(row);
                       }}
                       className="btn-ghost inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] text-[#047857]"
                     >
@@ -702,7 +726,7 @@ export default function DashboardPage() {
           </div>
         </Link>
 
-        <Link
+        {finance && (<Link
           href="/tax"
           className="card-corp card-interactive relative flex flex-col justify-between overflow-hidden rounded-2xl p-5"
         >
@@ -721,11 +745,11 @@ export default function DashboardPage() {
             TDS 194-O: {formatInr(data.kpis.section194OTdsInr)} · Suspense:{" "}
             {formatCompactLakhs(data.kpis.claimsSuspenseInr)}
           </p>
-        </Link>
+        </Link>)}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Link
+        {finance && (<Link
           href="/tax"
           className="card-corp card-interactive flex items-center justify-between rounded-xl px-4 py-3 text-xs"
         >
@@ -738,7 +762,7 @@ export default function DashboardPage() {
           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-[#047857]">
             {posture.compliancePct !== null ? `${posture.compliancePct}% Match` : "Tax Matcher →"}
           </span>
-        </Link>
+        </Link>)}
 
         <Link
           href="/profitability"
@@ -887,136 +911,439 @@ export default function DashboardPage() {
           </p>
         </div>
       </div>
-      {/* Slide-Over Inspection Drawer */}
       {selectedRow && (
-        <div
-          role="dialog"
-          aria-label="Claim inspection"
-          aria-modal="true"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setSelectedRow(null);
-          }}
-          className="fixed inset-0 z-50 flex justify-end bg-[#0B0F14]/45 backdrop-blur-xs"
-        >
-          <div className="flex h-full w-full max-w-md flex-col justify-between overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="space-y-6">
-              <div className="flex items-start justify-between border-b border-slate-200 pb-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-[#047857]">
-                      {selectedRow.poNumber}
-                    </span>
-                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-[#047857]">
-                      {selectedRow.platform} · {selectedRow.model}
-                    </span>
-                  </div>
-                  <h3 className="font-display mt-2 text-lg font-bold text-[#0B0F14]">
-                    {selectedRow.issueType}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  autoFocus
-                  aria-label="Close inspection"
-                  onClick={() => setSelectedRow(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-teal-200 bg-teal-500/5 p-3.5">
-                  <p className="text-[11px] font-medium text-slate-500">Recoverable Claim</p>
-                  <p className="font-display mt-1 text-2xl font-bold text-[#047857]">
-                    {formatInr(selectedRow.outstandingInr ?? selectedRow.amountInr)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
-                  <p className="text-[11px] font-medium text-slate-500">Dispute SLA</p>
-                  <p className="font-display mt-1 text-2xl font-bold text-amber-700">
-                    {selectedRow.deadlineHours}h left
-                  </p>
-                </div>
-              </div>
-
-              {/* 3-Way Match Breakdown */}
-              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-[#F7F8FA] p-4 text-xs">
-                <p className="flex items-center gap-1.5 font-bold text-[#0B0F14]">
-                  <Sparkles size={13} className="text-[#059669]" /> 3-Way Match Audit
-                </p>
-                <div className="flex justify-between text-slate-600">
-                  <span>SKU</span>
-                  <span className="font-semibold text-[#0B0F14]">{selectedRow.sku}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>PO Qty → Invoiced → GRN Accepted</span>
-                  <span className="font-mono font-semibold text-[#0B0F14]">
-                    {selectedRow.poQty} → {selectedRow.invoicedQty} → {selectedRow.grnAcceptedQty}
-                  </span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>Expected Payout vs. Actual</span>
-                  <span className="font-mono font-semibold text-[#0B0F14]">
-                    {formatInr(selectedRow.expectedPayoutInr)} vs.{" "}
-                    {formatInr(selectedRow.actualPayoutInr)}
-                  </span>
-                </div>
-                <div className="flex justify-between border-t border-slate-200 pt-2 font-mono text-[11px] text-slate-500">
-                  <span>Batch: {selectedRow.batchId}</span>
-                  <span>
-                    Row #{selectedRow.sourceRowNumber} · {selectedRow.parserVersion}
-                  </span>
-                </div>
-              </div>
-
-              {/* Status Controls */}
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#0B0F14]">Update Claim Status</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ["DISPUTE_SUBMITTED", "Dispute Submitted"],
-                      ["CLAIMS_SUSPENSE", "Park in Tally Suspense"],
-                      ["RECOVERED", "Mark Recovered"],
-                      ["DISPUTE_READY", "Reset to Ready"],
-                    ] as const
-                  ).map(([st, label]) => (
-                    <button
-                      key={st}
-                      type="button"
-                      disabled={updatingStatus || selectedRow.status === st}
-                      onClick={() => handleStatusChange(selectedRow.id, st)}
-                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                        selectedRow.status === st
-                          ? "border-[#10B981] bg-teal-50 text-[#047857]"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 space-y-2.5 border-t border-slate-200 pt-4">
-              <button
-                type="button"
-                onClick={() =>
-                  downloadProtectedCsv(
-                    `/api/reconciliation/${selectedRow.id}/evidence`,
-                    `PulseShelf_Dispute_${selectedRow.poNumber}.csv`,
-                  )
-                }
-                className="btn-primary flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs"
-              >
-                <FileCheck2 size={15} /> Download Dispute Evidence Packet (CSV)
-              </button>
-            </div>
-          </div>
-        </div>
+        <ClaimDrawer
+          row={selectedRow}
+          canOperate={canOperate}
+          busy={updatingStatus}
+          close={() => setSelectedRow(null)}
+          update={(status) => handleStatusChange(selectedRow.id, status)}
+          download={() => downloadProtectedCsv(
+            `/api/reconciliation/${selectedRow.id}/evidence`,
+            `PulseShelf_Dispute_${selectedRow.poNumber}.csv`,
+          )}
+          error={actionError}
+        />
       )}
     </WorkspacePageFrame>
+  );
+}
+
+function ClaimDrawer({
+  row,
+  canOperate,
+  busy,
+  close,
+  update,
+  download,
+  error,
+}: {
+  row: ReconciliationRow;
+  canOperate: boolean;
+  busy: boolean;
+  close: () => void;
+  update: (status: ReconciliationRow["status"]) => void;
+  download: () => void;
+  error: string;
+}) {
+  const [closing, setClosing] = useState(false);
+  const [next, setNext] = useState<ReconciliationRow["status"] | "">("");
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleClose = useCallback(() => {
+    setClosing(true);
+    window.setTimeout(() => {
+      close();
+    }, 170);
+  }, [close]);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleClose();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [handleClose]);
+
+  const copyValue = (key: string, val: string) => {
+    void navigator.clipboard?.writeText(val);
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey(null), 1500);
+  };
+
+  const outstanding = row.outstandingInr ?? row.amountInr;
+  const short = row.invoicedQty - row.grnAcceptedQty;
+  const acceptancePct =
+    row.invoicedQty > 0
+      ? Math.max(0, Math.min(100, Math.round((row.grnAcceptedQty / row.invoicedQty) * 100)))
+      : 100;
+  const payoutGap = Math.max(0, row.expectedPayoutInr - row.actualPayoutInr);
+
+  const steps = [
+    ["DISPUTE_READY", "Ready for dispute"],
+    ["DISPUTE_SUBMITTED", "Dispute submitted"],
+    ["CLAIMS_SUSPENSE", "Park in Tally suspense"],
+    ["RECOVERED", "Mark recovered"],
+  ] as const;
+  const states: string[] = [
+    "OPEN",
+    "DISPUTE_READY",
+    "DISPUTE_SUBMITTED",
+    "CLAIMS_SUSPENSE",
+    "PARTIAL_RECOVERED",
+    "RECOVERED",
+  ];
+  const choices = steps.filter(
+    ([key]) => states.includes(row.status) && states.indexOf(key) > states.indexOf(row.status),
+  );
+  const statusLabel =
+    steps.find(([key]) => key === row.status)?.[1] ??
+    row.status.replaceAll("_", " ").toLowerCase();
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="claim-title"
+      onClick={handleClose}
+      className={`fixed inset-0 z-50 flex items-stretch justify-end bg-[#0B0F14]/55 backdrop-blur-[3px] ${
+        closing ? "ps-drawer-backdrop-exit" : "ps-drawer-backdrop-enter"
+      }`}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`flex h-dvh w-full flex-col overflow-hidden bg-white text-sm text-[#0B0F14] shadow-[0_24px_64px_-12px_rgba(11,15,20,0.34),0_4px_16px_-4px_rgba(11,15,20,0.12)] sm:my-3 sm:mr-3 sm:h-[calc(100dvh-1.5rem)] sm:w-[530px] sm:rounded-2xl sm:border sm:border-slate-200/90 ${
+          closing ? "ps-drawer-sheet-exit" : "ps-drawer-sheet-enter"
+        }`}
+      >
+        {/* Top Inspector Bar */}
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-6 py-4 backdrop-blur-sm">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-50 text-emerald-700 shadow-2xs">
+              <FileText size={18} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
+                Claim Inspector
+              </p>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <h2
+                  id="claim-title"
+                  className="truncate font-mono text-[15px] font-bold tracking-tight text-[#0B0F14]"
+                >
+                  {row.poNumber}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => copyValue("po", row.poNumber)}
+                  title="Copy PO reference"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  {copiedKey === "po" ? (
+                    <Check size={12} className="text-emerald-600" />
+                  ) : (
+                    <Copy size={12} />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <kbd className="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-400 sm:inline-block">
+              ESC
+            </kbd>
+            <button
+              type="button"
+              aria-label="Close claim details"
+              onClick={handleClose}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-100 hover:text-[#0B0F14]"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Audit Body */}
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 py-5">
+          {/* Context Metadata & Title */}
+          <section>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                {row.platform}
+              </span>
+              <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                {row.model === "SOR" ? "SOR Consignment" : "Outright PO"}
+              </span>
+              <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 first-letter:uppercase">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {statusLabel}
+              </span>
+            </div>
+
+            <h3 className="font-display mt-3 text-lg font-bold tracking-tight text-[#0B0F14]">
+              {row.issueType}
+            </h3>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+              <span className="font-medium text-slate-700">{row.sku}</span>
+              <span>·</span>
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600">
+                {row.internalSku}
+              </span>
+            </p>
+          </section>
+
+          {/* Obsidian-Emerald Exposure & Variance Card */}
+          <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
+            <div className="relative bg-gradient-to-br from-[#0B0F14] via-[#0F1820] to-[#082C24] px-5 py-4.5 text-white">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent" />
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-semibold tracking-[0.14em] text-emerald-300/80 uppercase">
+                    Net Outstanding Claim
+                  </p>
+                  <p className="font-mono mt-1.5 text-3xl font-bold tracking-tight text-white tabular-nums">
+                    {formatInr(outstanding)}
+                  </p>
+                </div>
+                {outstanding > 0 && (
+                  <div className="text-right">
+                    <p className="text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
+                      Dispute Window
+                    </p>
+                    <span
+                      className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                        row.deadlineHours > 24
+                          ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                          : row.deadlineHours > 0
+                            ? "border-amber-400/30 bg-amber-500/15 text-amber-200"
+                            : "border-rose-400/30 bg-rose-500/15 text-rose-200"
+                      }`}
+                    >
+                      <Clock3 size={12} />
+                      {row.deadlineHours > 0 ? `${row.deadlineHours}h left` : "Window Expired"}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 divide-x divide-slate-200/80 bg-[#F8FAFC] py-3.5">
+              <div className="px-4">
+                <p className="text-[11px] font-medium text-slate-500">Expected</p>
+                <p className="font-mono mt-0.5 text-[13px] font-semibold text-[#0B0F14] tabular-nums">
+                  {formatInr(row.expectedPayoutInr)}
+                </p>
+              </div>
+              <div className="px-4">
+                <p className="text-[11px] font-medium text-slate-500">Actual Paid</p>
+                <p className="font-mono mt-0.5 text-[13px] font-semibold text-[#0B0F14] tabular-nums">
+                  {formatInr(row.actualPayoutInr)}
+                </p>
+              </div>
+              <div className="px-4">
+                <p className="text-[11px] font-medium text-slate-500">Variance Gap</p>
+                <p className="font-mono mt-0.5 text-[13px] font-bold text-rose-600 tabular-nums">
+                  {formatInr(payoutGap)}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* 3-Way Quantity Reconciliation */}
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-bold tracking-wide text-[#0B0F14] uppercase">
+                Quantity Reconciliation
+              </h4>
+              {short > 0 ? (
+                <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-700">
+                  -{short} units short
+                </span>
+              ) : (
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700">
+                  100% matched
+                </span>
+              )}
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2.5">
+              {(
+                [
+                  ["Ordered", row.poQty, "text-slate-700"],
+                  ["Invoiced", row.invoicedQty, "text-slate-900"],
+                  ["Accepted", row.grnAcceptedQty, short > 0 ? "text-rose-600" : "text-emerald-700"],
+                ] as const
+              ).map(([label, n, tone]) => (
+                <div
+                  key={label}
+                  className="rounded-xl border border-slate-200/80 bg-[#F8FAFC] px-3 py-2.5 text-center"
+                >
+                  <p className="text-[11px] font-medium text-slate-500">{label}</p>
+                  <p className={`font-mono mt-0.5 text-lg font-bold tabular-nums ${tone}`}>{n}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Acceptance Ratio Bar */}
+            <div className="mt-3">
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>GRN acceptance fill rate</span>
+                <span className="font-mono font-semibold text-slate-700">{acceptancePct}%</span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    acceptancePct < 75 ? "bg-rose-500" : acceptancePct < 100 ? "bg-amber-500" : "bg-emerald-500"
+                  }`}
+                  style={{ width: `${acceptancePct}%` }}
+                />
+              </div>
+            </div>
+
+            {short > 0 && /short.receipt/i.test(row.issueType) && (
+              <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs leading-5 text-amber-900">
+                <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" />
+                <span>
+                  {short} units short. Verify contracted unit landing rate and settlement credit
+                  notes before disputing the full payout gap.
+                </span>
+              </div>
+            )}
+          </section>
+
+          {/* Custom Animated Source Records Accordion */}
+          <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white">
+            <button
+              type="button"
+              onClick={() => setSourcesOpen((prev) => !prev)}
+              aria-expanded={sourcesOpen}
+              className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-bold tracking-wide text-[#0B0F14] uppercase transition hover:bg-slate-50"
+            >
+              <span>Source Audit Trail</span>
+              <ChevronDown
+                size={15}
+                className={`text-slate-400 transition-transform duration-200 ${
+                  sourcesOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+            {sourcesOpen && (
+              <dl className="grid grid-cols-2 gap-3 border-t border-slate-200/80 bg-[#F8FAFC] p-4 text-xs">
+                {[
+                  ["Import Batch", row.batchId],
+                  ["Source Row", `#${row.sourceRowNumber}`],
+                  ["Parser Engine", row.parserVersion],
+                  ["Debit Note", row.debitNoteNumber || "Not supplied"],
+                ].map(([k, v]) => (
+                  <div
+                    key={String(k)}
+                    className="rounded-lg border border-slate-200/70 bg-white px-3 py-2"
+                  >
+                    <dt className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                      {k}
+                    </dt>
+                    <dd className="font-mono mt-0.5 truncate text-xs font-medium text-[#0B0F14]">
+                      {v}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+
+          {/* Workflow / RBAC Section */}
+          {!canOperate ? (
+            <div className="flex items-start gap-2.5 rounded-xl border border-slate-200/90 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">
+              <Lock size={14} className="mt-0.5 shrink-0 text-slate-400" />
+              <span>
+                Read-only workspace permission. Ask a Founder, CA, or Ops owner to advance claim
+                statuses.
+              </span>
+            </div>
+          ) : (
+            choices.length > 0 && (
+              <div className="rounded-2xl border border-slate-200/90 bg-[#F8FAFC] p-4">
+                <label
+                  htmlFor="claim-state"
+                  className="text-xs font-bold tracking-wide text-[#0B0F14] uppercase"
+                >
+                  Advance Workflow Stage
+                </label>
+                <div className="mt-2.5 flex gap-2">
+                  <select
+                    id="claim-state"
+                    value={next}
+                    disabled={busy}
+                    onChange={(e) => setNext(e.target.value as typeof next)}
+                    className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-[#0B0F14] outline-none focus:border-emerald-600"
+                  >
+                    <option value="">Select next status…</option>
+                    {choices.map(([key, label]) => (
+                      <option key={key} value={key}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!next || busy}
+                    onClick={() => {
+                      if (next) {
+                        update(next);
+                        setNext("");
+                      }
+                    }}
+                    className="rounded-xl bg-[#0B0F14] px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40"
+                  >
+                    {busy ? "Saving…" : "Apply"}
+                  </button>
+                </div>
+              </div>
+            )
+          )}
+        </div>
+
+        {/* Sticky Translucent Action Footer */}
+        <footer className="shrink-0 border-t border-slate-200/80 bg-slate-50/90 px-6 py-3.5 backdrop-blur-sm">
+          {error && (
+            <p role="alert" className="mb-2.5 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+            >
+              Close
+            </button>
+            <Link
+              href={`/reconciliation?tab=claims`}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-300 hover:text-emerald-700"
+            >
+              Full Desk <ArrowUpRight size={13} />
+            </Link>
+            <button
+              type="button"
+              onClick={download}
+              className="ml-auto inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#059669] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#047857]"
+            >
+              <Download size={14} /> Download evidence CSV
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>
   );
 }

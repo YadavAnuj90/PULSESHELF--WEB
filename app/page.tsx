@@ -4,6 +4,7 @@ import EcosystemConstellation from "@/components/landing/EcosystemConstellation"
 import ExecutionFlowGraph from "@/components/landing/ExecutionFlowGraph";
 import FinalCtaFooter from "@/components/landing/FinalCtaFooter";
 import GovernanceBand from "@/components/landing/GovernanceBand";
+import FeatureTour from "@/components/landing/FeatureTour";
 import HeroSection from "@/components/landing/HeroSection";
 import LandingNavbar from "@/components/landing/LandingNavbar";
 import LeakageEstimator from "@/components/landing/LeakageEstimator";
@@ -47,6 +48,7 @@ export default function HomePage() {
 
         {/* 2b. Live Infinite FinOps Telemetry Ticker */}
         <LiveTelemetryTicker />
+        <FeatureTour />
 
         {/* 3. The Silent Margin Bleed Strip */}
         <ProblemBento />
