@@ -19,35 +19,62 @@ const NAV_ITEMS: readonly NavItem[] = [
   { label: "Pricing", href: "/pricing", isRoute: true },
 ];
 
-export function PulseShelfBrandMark({ light = false }: { light?: boolean }) {
+export function PulseShelfBrandMark({
+  light = false,
+  showTagline = false,
+}: {
+  light?: boolean;
+  showTagline?: boolean;
+}) {
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <span className="relative flex size-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#059669] to-[#10B981] shadow-sm shadow-emerald-500/25">
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M3.5 13h3.2l2.3-6.2 3.8 11.4 2.3-6.8 1.6 1.6h3.8"
-            stroke="#FFFFFF"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
-      <span
-        className={`font-display text-lg font-bold tracking-[-0.03em] ${
-          light ? "text-white" : "text-[#0F172A]"
-        }`}
+    <span className="inline-flex items-center gap-3 select-none">
+      <svg
+        width={showTagline ? "36" : "30"}
+        height={showTagline ? "36" : "30"}
+        viewBox="0 0 36 36"
+        fill="none"
+        aria-hidden="true"
+        className="shrink-0 drop-shadow-[0_4px_14px_rgba(16,185,129,0.28)]"
       >
-        Pulse
-        <span className={light ? "text-[#34D399]" : "text-[#059669]"}>
-          Shelf
+        {/* Sculptural Chamfered "P" Spine & Upper Shelf Tier */}
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M4 4H22.5L27.5 9V16.5L22.5 21.5H12V32H4V4ZM12 10.5H20L21.5 12V14.5L20 16H12V10.5Z"
+          fill={light ? "#34D399" : "#059669"}
+        />
+        {/* Kinetic Upper Signal Shard (45° Chamfer Parallel) */}
+        <path
+          d="M27.5 4H32V11.5L27.5 7V4Z"
+          fill={light ? "#6EE7B7" : "#10B981"}
+        />
+        {/* Middle & Bottom Precision Shelf Ledger Bars */}
+        <path
+          d="M15.5 23H32L28.5 26.5H15.5V23Z"
+          fill={light ? "#0D9488" : "#0F766E"}
+        />
+        <path
+          d="M15.5 28.5H26.5L23.5 32H15.5V28.5Z"
+          fill={light ? "#10B981" : "#047857"}
+        />
+      </svg>
+
+      <span className="flex flex-col leading-none">
+        <span
+          className={`font-display text-[19px] font-extrabold tracking-[0.06em] uppercase ${
+            light ? "text-white" : "text-[#0F172A]"
+          }`}
+        >
+          Pulse
+          <span className={light ? "text-[#34D399]" : "text-[#059669]"}>
+            Shelf
+          </span>
         </span>
+        {showTagline && (
+          <span className="mt-1 font-mono text-[9px] font-semibold tracking-[0.22em] text-[#2DD4BF]/90 uppercase">
+            Quick-Commerce Operating System
+          </span>
+        )}
       </span>
     </span>
   );

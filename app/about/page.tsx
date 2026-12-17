@@ -6,8 +6,8 @@ export default function Page() {
     <PublicFrame>
       <Banner
         tag="About PulseShelf"
-        title="Where warehouse records meet finance."
-        intro="PulseShelf helps Indian brands, suppliers and their finance partners follow goods from dispatch to payment. A single purchase order connects the people who shipped the stock, checked the receipt and closed the books."
+        title="Where inventory operations meet financial truth."
+        intro="PulseShelf unifies the quick-commerce lifecycle for Indian brands, ops teams, and Chartered Accountants—linking every SKU batch and purchase order directly to hub receipts, GST filings, and realized bank settlements."
       />
       <Journey />
       <Assurance />

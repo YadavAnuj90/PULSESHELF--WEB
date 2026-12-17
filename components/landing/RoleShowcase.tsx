@@ -162,9 +162,9 @@ export default function RoleShowcase() {
         <ScrollReveal>
           <SectionHeader
             eyebrow="Role-Isolated Workspaces"
-            title="Built for Founders, CAs &"
-            highlight="Ops teams alike."
-            description="Collaborate across finance, external Chartered Accountants, warehouse dispatch, and ad agencies in one workspace—enforcing strict server-side COGS masking per seat."
+            title="One workspace for Founders, CAs"
+            highlight="& Ops—with zero data leaks."
+            description="Coordinate SKU replenishment, hub disputes, statutory GST tie-outs, and agency reporting under one tenant while enforcing server-side COGS masking per seat."
           />
         </ScrollReveal>
 

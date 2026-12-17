@@ -28,7 +28,7 @@ export default function SectionHeader({
       </div>
       <h2 className="font-display mt-4 text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl lg:text-[2.6rem] lg:leading-[1.12]">
         {title}{" "}
-        {highlight && <span className="text-[#34D399]">{highlight}</span>}
+        {highlight && <span className="ps-shimmer-text">{highlight}</span>}
       </h2>
       <p className="mt-4 text-base leading-relaxed text-slate-300 sm:text-lg">
         {description}

@@ -173,19 +173,19 @@ export default function ProductsExperience() {
             </span>
 
             <h1 className="font-display mt-5 text-4xl font-extrabold tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-              Six financial engines.{" "}
+              Six connected engines.{" "}
               <em
                 style={{ fontFamily: "var(--editorial)" }}
                 className="font-normal italic text-[#34D399]"
               >
-                One permanent ledger.
+                One unified ledger.
               </em>
             </h1>
 
             <p className="mt-4 text-base leading-relaxed text-slate-300 sm:text-lg">
-              Every module shares the same integer-paisa double-entry spine,
-              SHA-256 document vault, and server-side COGS masking—built
-              purposefully for Indian quick commerce.
+              From SKU mapping and FEFO dispatch gates to 3-way PO/GRN
+              matching, commercial agreement AI, statutory tax close, and
+              server-masked SKU P&amp;L.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">

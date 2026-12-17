@@ -34,7 +34,10 @@ export default function Footer() {
             <Link href="/">
               <Logo size={32} />
             </Link>
-            <p>Financial reconciliation for India’s quick-commerce brands.</p>
+            <p>
+              The quick-commerce operating system for Indian brands—unifying
+              SKUs, purchase orders, FEFO supply, and bank-verified settlements.
+            </p>
           </div>
           {Object.entries(links).map(([title, items]) => (
             <div key={title}>

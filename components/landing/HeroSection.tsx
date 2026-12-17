@@ -2,18 +2,16 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
+import AuroraField from "./AuroraField";
 import {
   Activity,
   ArrowRight,
   CheckCircle2,
   FileCheck2,
-  Landmark,
-  Layers,
   Pause,
   Play,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 
 interface DynamicHeadline {
@@ -47,28 +45,32 @@ interface ChannelTelemetryScene {
 
 const DYNAMIC_HEADLINES: readonly DynamicHeadline[] = [
   {
-    line1: "The financial OS",
-    line2Prefix: "for quick-commerce ",
-    accentWord: "brands.",
-    subline: "Every rupee shipped. Every rupee accounted for in integer paise.",
+    line1: "The operating system",
+    line2Prefix: "from SKU to ",
+    accentWord: "settlement.",
+    subline:
+      "Unify every SKU, purchase order, hub GRN, GST filing, and bank payout in one ledger.",
   },
   {
-    line1: "Reconcile every payout.",
-    line2Prefix: "Recover every ",
-    accentWord: "rupee.",
-    subline: "Audit PO, GRN, and RTV debit notes before dispute windows close.",
+    line1: "Control every SKU batch,",
+    line2Prefix: "PO, and ",
+    accentWord: "fill-rate.",
+    subline:
+      "Catch unmapped catalog codes, shelf-life gate holds, and short PO deliveries before billing.",
   },
   {
     line1: "Turn blind debit notes",
     line2Prefix: "into verified ",
     accentWord: "bank UTRs.",
-    subline: "Separate portal 'Claim Approved' promises from actual cash in bank.",
+    subline:
+      "Reconcile Outright & SOR invoices, claim deductions, and match NEFT/RTGS cash in bank.",
   },
   {
     line1: "Zero margin bleed.",
     line2Prefix: "Zero paise ",
     accentWord: "drift.",
-    subline: "Contract clause audits, FEFO gates, and TallyPrime XML in one ledger.",
+    subline:
+      "Protect true SKU-level net margin alongside GSTR-2B/8, Form 26AS, and TallyPrime XML.",
   },
 ];
 
@@ -215,24 +217,29 @@ const TELEMETRY_SCENES: readonly ChannelTelemetryScene[] = [
   },
 ];
 
-const HEADLINE_CYCLE_MS = 2600;
+const HEADLINE_CYCLE_MS = 3800;
 const SCENE_CYCLE_MS = 4200;
+
+const HEADLINE_TABS = ["SKUs & Orders", "PO Fill-Rates", "Billing & UTRs", "Tax & Margin"] as const;
 
 export default function HeroSection() {
   const [headlineIdx, setHeadlineIdx] = useState<number>(0);
+  const [headlinePaused, setHeadlinePaused] = useState<boolean>(false);
   const [sceneIdx, setSceneIdx] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
-  const currentHeadline =
-    DYNAMIC_HEADLINES[headlineIdx] ?? DYNAMIC_HEADLINES[0];
   const currentScene = TELEMETRY_SCENES[sceneIdx] ?? TELEMETRY_SCENES[0];
 
   useEffect(() => {
+    if (headlinePaused) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const id = window.setInterval(() => {
-      setHeadlineIdx((prev) => (prev + 1) % DYNAMIC_HEADLINES.length);
+      if (!reduced.matches && !document.hidden) {
+        setHeadlineIdx((prev) => (prev + 1) % DYNAMIC_HEADLINES.length);
+      }
     }, HEADLINE_CYCLE_MS);
     return () => window.clearInterval(id);
-  }, []);
+  }, [headlinePaused]);
 
   useEffect(() => {
     if (isPaused) return;
@@ -260,6 +267,7 @@ export default function HeroSection() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_58%_68%_at_78%_38%,rgba(16,185,129,0.24),transparent_70%),radial-gradient(ellipse_46%_54%_at_16%_14%,rgba(5,150,105,0.16),transparent_68%)]"
       />
+      <AuroraField />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.035)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_85%_75%_at_50%_40%,#000_50%,transparent_100%)] bg-[size:54px_54px]"
@@ -280,59 +288,115 @@ export default function HeroSection() {
               <ArrowRight size={14} className="text-emerald-300 motion-safe:transition-transform group-hover:translate-x-1" />
             </a>
 
-            {/* Dynamic Morphing H1 Headline (cycles every 2.6s across 4 power lines) */}
-            <div className="mt-6 min-h-[118px] sm:min-h-[136px] lg:min-h-[144px]">
-              <h1
-                key={currentHeadline.line1}
-                className="animate-phrase-in font-display text-4xl font-extrabold tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.6rem] lg:leading-[1.06]"
-              >
-                {currentHeadline.line1}
-                <br />
-                {currentHeadline.line2Prefix}
-                <em
-                  style={{ fontFamily: "var(--editorial)" }}
-                  className="font-normal italic text-[#34D399]"
-                >
-                  {currentHeadline.accentWord}
-                </em>
-              </h1>
-            </div>
-
-            {/* Dynamic Synced Sub-Slogan + Interactive Headline Step Dots */}
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <p
-                key={currentHeadline.subline}
-                className="animate-phrase-in font-display text-base font-semibold text-emerald-100/90 sm:text-lg"
-              >
-                {currentHeadline.subline}
-              </p>
-            </div>
-
+            {/* Smooth Vertical Slot-Glide Headline (Zero Blink / Blur-Morph Track) */}
             <div
-              className="mt-3 flex items-center gap-1.5"
-              role="tablist"
-              aria-label="Hero headline statements"
+              onMouseEnter={() => setHeadlinePaused(true)}
+              onMouseLeave={() => setHeadlinePaused(false)}
             >
-              {DYNAMIC_HEADLINES.map((h, idx) => (
-                <button
-                  key={h.line1}
-                  type="button"
-                  aria-label={h.line1}
-                  aria-selected={idx === headlineIdx}
-                  onClick={() => setHeadlineIdx(idx)}
-                  className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
-                    idx === headlineIdx
-                      ? "w-7 bg-[#10B981]"
-                      : "w-2 bg-white/20 hover:bg-emerald-400/60"
-                  }`}
-                />
-              ))}
+              <div className="relative mt-6 grid overflow-hidden">
+                {DYNAMIC_HEADLINES.map((item, idx) => {
+                  const isActive = idx === headlineIdx;
+                  const isPrev =
+                    idx ===
+                    (headlineIdx - 1 + DYNAMIC_HEADLINES.length) %
+                      DYNAMIC_HEADLINES.length;
+                  const motionClass = isActive
+                    ? "translate-y-0 opacity-100 blur-0"
+                    : isPrev
+                      ? "-translate-y-5 opacity-0 blur-[4px] pointer-events-none select-none"
+                      : "translate-y-5 opacity-0 blur-[4px] pointer-events-none select-none";
+
+                  const HeadingTag = idx === 0 ? "h1" : "p";
+
+                  return (
+                    <HeadingTag
+                      key={item.line1}
+                      aria-hidden={!isActive}
+                      className={`font-display col-start-1 row-start-1 text-4xl font-extrabold tracking-[-0.035em] text-white transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform sm:text-5xl lg:text-[3.55rem] lg:leading-[1.06] ${motionClass}`}
+                    >
+                      {item.line1}
+                      <br />
+                      {item.line2Prefix}
+                      <em
+                        style={{ fontFamily: "var(--editorial)" }}
+                        className="bg-gradient-to-r from-[#6EE7B7] via-[#34D399] to-[#10B981] bg-clip-text pr-1 font-normal text-transparent italic"
+                      >
+                        {item.accentWord}
+                      </em>
+                    </HeadingTag>
+                  );
+                })}
+              </div>
+
+              {/* Smooth Cross-Gliding Subline */}
+              <div className="relative mt-3.5 grid overflow-hidden">
+                {DYNAMIC_HEADLINES.map((item, idx) => {
+                  const isActive = idx === headlineIdx;
+                  const isPrev =
+                    idx ===
+                    (headlineIdx - 1 + DYNAMIC_HEADLINES.length) %
+                      DYNAMIC_HEADLINES.length;
+                  return (
+                    <p
+                      key={item.subline}
+                      aria-hidden={!isActive}
+                      className={`font-display col-start-1 row-start-1 text-base font-medium text-emerald-100/85 transition-all delay-75 duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] sm:text-lg ${
+                        isActive
+                          ? "translate-y-0 opacity-100"
+                          : isPrev
+                            ? "-translate-y-3 opacity-0 pointer-events-none select-none"
+                            : "translate-y-3 opacity-0 pointer-events-none select-none"
+                      }`}
+                    >
+                      {item.subline}
+                    </p>
+                  );
+                })}
+              </div>
+
+              {/* Editorial Chapter Selector Pills with Live Progress Track */}
+              <div
+                className="mt-4 flex flex-wrap items-center gap-1.5"
+                role="tablist"
+                aria-label="Hero headline statements"
+              >
+                {DYNAMIC_HEADLINES.map((h, idx) => {
+                  const active = idx === headlineIdx;
+                  return (
+                    <button
+                      key={h.line1}
+                      type="button"
+                      aria-label={h.line1}
+                      aria-selected={active}
+                      onClick={() => setHeadlineIdx(idx)}
+                      className={`relative cursor-pointer overflow-hidden rounded-lg border px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wide transition-all duration-300 ${
+                        active
+                          ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
+                          : "border-white/10 bg-white/[0.025] text-slate-400 hover:border-white/25 hover:text-slate-200"
+                      }`}
+                    >
+                      <span className="mr-1 opacity-60">0{idx + 1}</span>
+                      {HEADLINE_TABS[idx]}
+                      {active && !headlinePaused && (
+                        <span
+                          key={headlineIdx}
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-[#34D399]"
+                          style={{
+                            animation: `ps-tab-fill ${HEADLINE_CYCLE_MS}ms linear forwards`,
+                          }}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <p className="mt-5 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              Reconcile every PO, GRN, RTV debit note, and payout in integer
-              paise—audit deductions against commercial agreements, verify bank
-              UTR cash recovery, and close TallyPrime &amp; Zoho books cleanly.
+              Run your entire quick-commerce core—from SKU master catalogs, FEFO
+              batches, and purchase orders to hub GRN billing, deduction recovery,
+              GSTR-2B/8/26AS tax tie-outs, and verified bank UTR settlements.
             </p>
 
             {/* Primary & Secondary CTAs */}
@@ -363,10 +427,10 @@ export default function HeroSection() {
             <div className="mt-8 border-t border-white/10 pt-5">
               <div className="flex flex-wrap items-center gap-2">
                 {[
+                  "SKU & PO MASTER CORE",
+                  "FEFO & DOCK QC GATES",
                   "0-PAISA DR == CR LEDGER",
-                  "BANK-UTR VERIFIED",
-                  "SHA-256 PROOF VAULT",
-                  "COGS MASKED FOR OPS",
+                  "GSTR-2B/8 · BANK UTR",
                 ].map((badge) => (
                   <span
                     key={badge}
@@ -380,30 +444,30 @@ export default function HeroSection() {
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Next-Level Dark-Glass Live FinOps Command Terminal */}
+          {/* RIGHT COLUMN: Clean Institutional FinOps Reconciliation Surface */}
           <div
             className="lg:col-span-6"
             onMouseEnter={() => setIsPaused(true)}
             onMouseLeave={() => setIsPaused(false)}
           >
-            <div className="relative overflow-hidden rounded-3xl border border-emerald-500/25 bg-[#091319]/95 shadow-[0_30px_100px_-20px_rgba(16,185,129,0.34)] backdrop-blur-xl">
-              {/* Top Luminous Emerald Edge Refraction */}
+            <div className="relative overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0A1218]/95 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85),0_0_0_1px_rgba(16,185,129,0.08)] backdrop-blur-xl">
+              {/* Top subtle ambient hairline */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#34D399]/80 to-transparent"
+                className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/55 to-transparent"
               />
 
-              {/* Terminal Header Chrome */}
-              <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-4 py-3 sm:px-5">
+              {/* Compact Product Header Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-white/[0.02] px-5 py-3.5">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex items-center gap-1.5" aria-hidden="true">
-                    <span className="size-2.5 rounded-full bg-rose-400/75" />
-                    <span className="size-2.5 rounded-full bg-amber-400/75" />
-                    <span className="size-2.5 rounded-full bg-emerald-400/85" />
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider text-white">
-                    <Sparkles size={12} className="text-[#34D399]" />
-                    PULSESHELF ENGINE
+                  <span className="relative flex size-2">
+                    <span className="inline-flex size-2 rounded-full bg-[#10B981]" />
+                  </span>
+                  <span className="text-xs font-semibold tracking-tight text-white">
+                    3-Way Reconciliation
+                  </span>
+                  <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] font-medium text-slate-300">
+                    {currentScene.docRef}
                   </span>
                 </div>
 
@@ -411,23 +475,24 @@ export default function HeroSection() {
                   <button
                     type="button"
                     onClick={() => setIsPaused((p) => !p)}
-                    aria-label={isPaused ? "Resume live stream" : "Pause live stream"}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300 transition-colors hover:border-emerald-400/50 hover:text-white"
+                    aria-label={isPaused ? "Resume preview cycle" : "Pause preview cycle"}
+                    className="inline-flex size-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-400 transition hover:border-white/25 hover:text-white"
                   >
-                    {isPaused ? <Play size={9} /> : <Pause size={9} />}
-                    <span>{isPaused ? "PAUSED" : "AUTO"}</span>
+                    {isPaused ? <Play size={11} /> : <Pause size={11} />}
                   </button>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#34D399]">
-                    <span className="size-1.5 rounded-full bg-[#34D399]" />
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#34D399]">
                     Dr == Cr · 0p
                   </span>
                 </div>
               </div>
 
-              {/* Interactive Channel Switcher Tabs with Live Progress Bar */}
-              <div className="grid grid-cols-4 border-b border-white/[0.08] bg-[#070F14]">
+              {/* Clean Segmented Channel Tabs */}
+              <div className="grid grid-cols-4 border-b border-white/[0.08] bg-[#070E13]">
                 {TELEMETRY_SCENES.map((scene, idx) => {
                   const active = idx === sceneIdx;
+                  const shortName = scene.channel
+                    .replace("Swiggy ", "")
+                    .replace("Flipkart ", "");
                   return (
                     <button
                       key={scene.id}
@@ -436,110 +501,44 @@ export default function HeroSection() {
                         setSceneIdx(idx);
                         setIsPaused(true);
                       }}
-                      className={`relative cursor-pointer px-2 py-2.5 text-center font-mono text-[11px] font-semibold transition-colors ${
+                      className={`relative cursor-pointer px-2 py-2.5 text-center text-xs font-medium transition-colors ${
                         active
-                          ? "bg-emerald-500/10 text-[#34D399]"
-                          : "text-slate-400 hover:bg-white/[0.03] hover:text-slate-200"
+                          ? "bg-white/[0.04] font-semibold text-white"
+                          : "text-slate-400 hover:bg-white/[0.02] hover:text-slate-200"
                       }`}
                     >
-                      <span className="block truncate">{scene.channel}</span>
+                      <span className="block truncate">{shortName}</span>
                       {active && !isPaused && (
                         <span
                           key={`scene-progress-${sceneIdx}`}
                           style={progressStyle}
-                          className="animate-progress-fill absolute right-0 bottom-0 left-0 h-0.5 bg-[#10B981]"
+                          className="animate-progress-fill absolute inset-x-0 bottom-0 h-[2px] bg-[#10B981]"
                         />
                       )}
                       {active && isPaused && (
-                        <span className="absolute right-0 bottom-0 left-0 h-0.5 bg-[#10B981]" />
+                        <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#10B981]" />
                       )}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Animated SVG Signal Pipeline (PO -> Ledger Core -> Bank UTR) */}
-              <div className="relative border-b border-white/[0.08] bg-[#071016] px-4 py-3 sm:px-5">
-                <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-slate-200">
-                    <Layers size={11} className="text-[#34D399]" />
-                    {currentScene.docRef}
-                  </span>
-
-                  {/* Live Animated Particle Connector */}
-                  <div className="relative flex-1 px-1" aria-hidden="true">
-                    <svg
-                      viewBox="0 0 180 24"
-                      className="h-6 w-full overflow-visible"
-                      fill="none"
-                    >
-                      <path
-                        id="hero-pipe-left"
-                        d="M 4 12 L 86 12"
-                        stroke="rgba(52,211,153,0.28)"
-                        strokeWidth="1.5"
-                        strokeDasharray="4 4"
-                      />
-                      <path
-                        id="hero-pipe-right"
-                        d="M 94 12 L 176 12"
-                        stroke="rgba(52,211,153,0.28)"
-                        strokeWidth="1.5"
-                        strokeDasharray="4 4"
-                      />
-                      <circle r="3" fill="#34D399">
-                        <animateMotion
-                          dur="1.4s"
-                          repeatCount="indefinite"
-                          path="M 4 12 L 86 12"
-                        />
-                      </circle>
-                      <circle r="3" fill="#10B981">
-                        <animateMotion
-                          dur="1.4s"
-                          begin="0.5s"
-                          repeatCount="indefinite"
-                          path="M 94 12 L 176 12"
-                        />
-                      </circle>
-                      <circle
-                        cx="90"
-                        cy="12"
-                        r="8"
-                        fill="#064E3B"
-                        stroke="#34D399"
-                        strokeWidth="1.5"
-                      />
-                      <circle cx="90" cy="12" r="3" fill="#34D399" />
-                    </svg>
-                  </div>
-
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 font-bold text-[#34D399]">
-                    <Landmark size={11} />
-                    BANK UTR
-                  </span>
-                </div>
-              </div>
-
               {/* Dynamic Channel Financial Readout */}
-              <div key={currentScene.id} className="animate-panel-in p-4 sm:p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                        {currentScene.channel} · {currentScene.track}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs font-medium text-slate-300">
-                      {currentScene.headlineMetricLabel}
-                    </p>
-                    <p className="mt-0.5 font-mono text-3xl font-extrabold tracking-tight text-white tabular-nums">
-                      {currentScene.headlineMetricValue}
-                    </p>
+              <div key={currentScene.id} className="animate-panel-in p-5 sm:p-6">
+                {/* Channel Context + Exception Pill */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-slate-400">
+                    <span className="font-semibold text-slate-200">
+                      {currentScene.channel}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-[10px] tracking-wider uppercase">
+                      {currentScene.track}
+                    </span>
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] font-bold ${badgeToneClass}`}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${badgeToneClass}`}
                   >
                     {currentScene.statusTone === "rose" ? (
                       <ShieldAlert size={11} />
@@ -550,23 +549,43 @@ export default function HeroSection() {
                   </span>
                 </div>
 
-                {/* Live Recovery / Verification Progress Meter */}
-                <div className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
-                  <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
-                    <span className="text-slate-400">
-                      Settled / Cleared:{" "}
-                      <strong className="text-[#34D399]">
-                        {currentScene.recoveredValue}
-                      </strong>
-                    </span>
-                    <span className="text-slate-400">
-                      Open / Remaining:{" "}
-                      <strong className="text-white">
-                        {currentScene.openValue}
-                      </strong>
+                {/* 3-Column Financial Metrics Strip */}
+                <div className="mt-4 grid grid-cols-3 divide-x divide-white/[0.08] overflow-hidden rounded-xl border border-white/[0.08] bg-[#070E13]">
+                  <div className="px-3.5 py-3">
+                    <p className="truncate text-[11px] font-medium text-slate-400">
+                      {currentScene.headlineMetricLabel}
+                    </p>
+                    <p className="font-mono mt-1 text-lg font-bold tracking-tight text-white tabular-nums sm:text-xl">
+                      {currentScene.headlineMetricValue}
+                    </p>
+                  </div>
+                  <div className="px-3.5 py-3">
+                    <p className="truncate text-[11px] font-medium text-slate-400">
+                      Settled / Verified
+                    </p>
+                    <p className="font-mono mt-1 text-lg font-bold tracking-tight text-[#34D399] tabular-nums sm:text-xl">
+                      {currentScene.recoveredValue}
+                    </p>
+                  </div>
+                  <div className="px-3.5 py-3">
+                    <p className="truncate text-[11px] font-medium text-slate-400">
+                      Open / Remaining
+                    </p>
+                    <p className="font-mono mt-1 text-lg font-bold tracking-tight text-slate-200 tabular-nums sm:text-xl">
+                      {currentScene.openValue}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Proportional Settlement Bar */}
+                <div className="mt-3.5">
+                  <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-slate-400">
+                    <span>SETTLEMENT PROGRESS</span>
+                    <span className="font-semibold text-slate-200 tabular-nums">
+                      {currentScene.recoveredPct}% cleared
                     </span>
                   </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-[#059669] to-[#34D399] transition-all duration-500"
                       style={{ width: `${currentScene.recoveredPct}%` }}
@@ -574,50 +593,54 @@ export default function HeroSection() {
                   </div>
                 </div>
 
-                {/* Double-Entry Ledger Allocation Feed */}
-                <div className="mt-4 space-y-2">
-                  {currentScene.ledgerEntries.map((entry) => (
-                    <div
-                      key={`${currentScene.id}-${entry.code}`}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 font-mono text-[11px] transition-colors ${
-                        entry.highlight
-                          ? "border-emerald-500/30 bg-emerald-500/[0.08]"
-                          : "border-white/[0.07] bg-white/[0.02]"
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                            entry.side === "DR"
-                              ? "bg-amber-500/20 text-amber-300"
-                              : "bg-emerald-500/20 text-emerald-300"
-                          }`}
-                        >
-                          {entry.side}
-                        </span>
-                        <span className="shrink-0 font-bold text-slate-300">
-                          {entry.code}
-                        </span>
-                        <span className="truncate text-slate-400">
-                          {entry.label}
+                {/* Clean Double-Entry Ledger Table */}
+                <div className="mt-4 overflow-hidden rounded-xl border border-white/[0.08] bg-[#070E13]">
+                  <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-2 font-mono text-[9px] font-semibold tracking-wider text-slate-500 uppercase">
+                    <span>Ledger Allocation</span>
+                    <span>Value / Status</span>
+                  </div>
+                  <div className="divide-y divide-white/[0.06]">
+                    {currentScene.ledgerEntries.map((entry) => (
+                      <div
+                        key={`${currentScene.id}-${entry.code}`}
+                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
+                          entry.highlight ? "bg-emerald-500/[0.04]" : ""
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+                              entry.side === "DR"
+                                ? "bg-amber-500/15 text-amber-300"
+                                : "bg-emerald-500/15 text-emerald-300"
+                            }`}
+                          >
+                            {entry.side}
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] font-semibold text-slate-200">
+                            {entry.code}
+                          </span>
+                          <span className="truncate text-slate-400">
+                            {entry.label}
+                          </span>
+                        </div>
+                        <span className="font-mono shrink-0 text-[11px] font-semibold text-white tabular-nums">
+                          {entry.amount}
                         </span>
                       </div>
-                      <span className="shrink-0 font-bold text-white tabular-nums">
-                        {entry.amount}
-                      </span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
 
-                {/* Bottom Live Audit Proof Footer */}
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-3 font-mono text-[10px] text-slate-400">
+                {/* Clean Audit Proof Footer */}
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3 text-[11px] text-slate-400">
                   <span className="flex min-w-0 items-center gap-1.5 truncate">
                     <Activity size={12} className="shrink-0 text-[#34D399]" />
                     <span className="truncate text-slate-300">
                       {currentScene.proofNote}
                     </span>
                   </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-[#34D399]">
+                  <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] font-semibold text-[#34D399]">
                     <FileCheck2 size={11} />
                     AUDITED
                   </span>

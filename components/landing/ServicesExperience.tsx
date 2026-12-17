@@ -129,11 +129,11 @@ export default function ServicesExperience() {
           <div className="mx-auto max-w-3xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 font-mono text-[11px] font-semibold tracking-wider text-[#34D399] uppercase">
               <span className="size-1.5 rounded-full bg-[#34D399]" />
-              ADVISORY &amp; WHITE-GLOVE FINOPS SERVICES
+              ADVISORY &amp; WHITE-GLOVE IMPLEMENTATION
             </span>
 
             <h1 className="font-display mt-5 text-4xl font-extrabold tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-              Hands-on FinOps services for{" "}
+              Hands-on FinOps &amp; catalog onboarding for{" "}
               <em
                 style={{ fontFamily: "var(--editorial)" }}
                 className="font-normal italic text-[#34D399]"
@@ -143,10 +143,10 @@ export default function ServicesExperience() {
             </h1>
 
             <p className="mt-4 text-base leading-relaxed text-slate-300 sm:text-lg">
-              Software alone isn&apos;t enough when you have 90 days of messy
-              portal exports and unmapped SKUs. Our FinOps specialists and CA
-              onboarding team get your books clean in days—without disrupting
-              your ERP.
+              Software works fastest when historical chaos is cleared first. Our
+              implementation team maps your SKUs, reconciles 90 days of POs
+              &amp; debit notes, and configures TallyPrime or Zoho without
+              touching your ERP.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">

@@ -62,11 +62,11 @@ export default function AuthShell({
       <aside className={styles.art}>
         <Lines />
         <div className="authPitch">
-          <p>QUICK-COMMERCE FINANCE</p>
+          <p>QUICK-COMMERCE OPERATING SYSTEM</p>
           <h2>
-            Every payout.
+            Every SKU shipped.
             <br />
-            <em>Accounted for.</em>
+            <em>Every rupee verified.</em>
           </h2>
           <PayoutView />
         </div>

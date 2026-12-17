@@ -13,6 +13,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import { PulseShelfBrandMark } from "./LandingNavbar";
 import ScrollReveal from "./ScrollReveal";
+import SpotlightCard from "./SpotlightCard";
 
 const SAMPLE_SCANNER_CSV = [
   "Platform,PO Number,SKU,Expected,Actual",
@@ -280,87 +281,168 @@ export default function FinalCtaFooter() {
       <section className="relative overflow-hidden bg-[#050B0F] py-20 sm:py-24">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <ScrollReveal>
-            <div className="relative overflow-hidden rounded-3xl border border-emerald-500/30 bg-[radial-gradient(ellipse_70%_70%_at_50%_0%,rgba(16,185,129,0.22),#091319_72%)] px-6 py-14 text-center shadow-[0_30px_90px_-20px_rgba(16,185,129,0.28)] sm:px-12 sm:py-16">
-              <h2 className="font-display mx-auto max-w-2xl text-3xl font-extrabold tracking-[-0.03em] text-white sm:text-4xl">
-                Stop guessing what marketplaces{" "}
-                <em
-                  style={{ fontFamily: "var(--editorial)" }}
-                  className="font-normal italic text-[#34D399]"
-                >
-                  owe you.
-                </em>
-              </h2>
-              <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-slate-300">
-                Replace fragile payout spreadsheets with an integer-paisa
-                reconciliation ledger, commercial clause auditing, and
-                bank-UTR-verified recovery tracking.
-              </p>
+            <SpotlightCard className="relative overflow-hidden rounded-3xl border border-emerald-500/30 bg-[radial-gradient(ellipse_75%_65%_at_50%_0%,rgba(16,185,129,0.20),#091319_72%)] shadow-[0_32px_100px_-24px_rgba(16,185,129,0.32)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-[#34D399]/75 to-transparent"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_75%_65%_at_50%_20%,#000_25%,transparent_100%)]"
+              />
 
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
-                <Link
-                  href="/scanner"
-                  className="btn-sheen group inline-flex items-center gap-2 rounded-full bg-[#10B981] px-6 py-3.5 text-sm font-bold text-[#041210] shadow-lg shadow-emerald-500/25 transition-all hover:bg-[#34D399]"
-                >
-                  <span>Run Free Leakage Scanner</span>
-                  <ArrowRight
-                    size={16}
-                    className="transition-transform group-hover:translate-x-0.5"
-                  />
-                </Link>
-                <Link
-                  href="/demo"
-                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:border-emerald-400/50 hover:bg-white/[0.1]"
-                >
-                  Book a Pilot Demo
-                </Link>
+              <div className="relative px-6 pt-12 pb-10 text-center sm:px-12 sm:pt-14 sm:pb-12">
+                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 font-mono text-[10px] font-semibold tracking-[0.14em] text-[#34D399] uppercase">
+                  <span className="size-1.5 rounded-full bg-[#34D399]" />
+                  14-Day Pilot · Zero ERP Replacement
+                </span>
+
+                <h2 className="font-display mx-auto mt-5 max-w-2xl text-3xl font-extrabold tracking-[-0.03em] text-white sm:text-4xl lg:text-[2.65rem] lg:leading-[1.1]">
+                  Unify SKUs, orders, and{" "}
+                  <br className="hidden sm:inline" />
+                  <em
+                    style={{ fontFamily: "var(--editorial)" }}
+                    className="bg-gradient-to-r from-[#6EE7B7] via-[#34D399] to-[#10B981] bg-clip-text pr-1 font-normal text-transparent italic"
+                  >
+                    every rupee owed.
+                  </em>
+                </h2>
+                <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
+                  Run one operating system from purchase order and FEFO
+                  dispatch through 3-way reconciliation, GSTR-2B/8 tax close,
+                  and verified bank UTRs.
+                </p>
+
+                <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+                  <Link
+                    href="/scanner"
+                    className="btn-sheen group inline-flex items-center gap-2 rounded-full bg-[#10B981] px-6 py-3.5 text-sm font-bold text-[#041210] shadow-lg shadow-emerald-500/25 transition-all hover:bg-[#34D399]"
+                  >
+                    <span>Run Free Leakage Scanner</span>
+                    <ArrowRight
+                      size={16}
+                      className="transition-transform group-hover:translate-x-0.5"
+                    />
+                  </Link>
+                  <Link
+                    href="/demo"
+                    className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:border-emerald-400/50 hover:bg-white/[0.1]"
+                  >
+                    Book a Pilot Demo
+                  </Link>
+                </div>
               </div>
 
-              <p className="mt-5 font-mono text-xs text-slate-400">
-                Bring one month of Blinkit, Zepto, or Instamart settlement
-                sheets for a live walkthrough.
-              </p>
-            </div>
+              {/* Integrated 3-Step Pilot Strip */}
+              <div className="relative grid divide-y divide-white/[0.08] border-t border-white/[0.08] bg-[#060E13]/85 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                {[
+                  {
+                    step: "01",
+                    title: "Upload 1-Month Sheets",
+                    detail: "Blinkit, Zepto, Instamart & Minutes POs + payouts",
+                  },
+                  {
+                    step: "02",
+                    title: "Audit SKU, GRN & Tax",
+                    detail: "Contract drift, shortages & GSTR-2B/8 in integer paise",
+                  },
+                  {
+                    step: "03",
+                    title: "Recover & Close Books",
+                    detail: "SHA-256 Proof Pack ZIPs + balanced TallyPrime XML",
+                  },
+                ].map((item) => (
+                  <div key={item.step} className="px-6 py-4 text-left">
+                    <div className="flex items-center gap-2 font-mono text-[10px] font-bold tracking-wider text-[#34D399] uppercase">
+                      <span>{item.step}</span>
+                      <span className="h-px flex-1 bg-white/[0.08]" />
+                    </div>
+                    <p className="mt-1.5 text-xs font-semibold text-white">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
+                      {item.detail}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </SpotlightCard>
           </ScrollReveal>
         </div>
       </section>
 
       {/* Multi-Column Enterprise Footer */}
-      <footer className="border-t border-white/[0.08] bg-[#04090D] pt-16 pb-12 text-sm text-slate-400">
+      <footer className="relative border-t border-white/[0.08] bg-[#04090D] pt-16 pb-12 text-sm text-slate-400">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/40 to-transparent"
+        />
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">
             <div className="lg:col-span-4">
               <Link href="/" aria-label="PulseShelf Home">
-                <PulseShelfBrandMark light />
+                <PulseShelfBrandMark light showTagline />
               </Link>
               <p className="mt-4 max-w-sm text-xs leading-relaxed text-slate-400">
-                The financial operating system for India&apos;s quick-commerce
-                brands—unifying 3-way PO/GRN/Payout reconciliation, commercial
-                agreement verification, bank-UTR recovery, and CA-ready tax
-                tie-outs.
+                The quick-commerce operating system for Indian D2C
+                brands—unifying SKU catalogs, purchase orders, FEFO dispatch
+                gates, 3-way reconciliation, bank-UTR recovery, and CA-ready GST
+                books.
               </p>
-              <p className="mt-4 font-mono text-[11px] text-[#34D399]">
-                Built for Blinkit · Zepto · Swiggy Instamart · Flipkart Minutes
-              </p>
+
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {["Blinkit", "Zepto", "Instamart", "Minutes", "BigBasket"].map(
+                  (channel) => (
+                    <span
+                      key={channel}
+                      className="rounded-md border border-emerald-500/20 bg-emerald-500/[0.07] px-2 py-0.5 font-mono text-[10px] font-medium text-[#34D399]"
+                    >
+                      {channel}
+                    </span>
+                  ),
+                )}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <Link
+                  href="/status"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] font-medium text-slate-300 transition-colors hover:border-emerald-400/40 hover:text-white"
+                >
+                  <span className="size-1.5 rounded-full bg-[#10B981]" />
+                  All Systems Operational
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#34D399] transition-colors hover:text-emerald-300"
+                >
+                  Workspace Sign In <ArrowRight size={11} />
+                </Link>
+              </div>
             </div>
 
             <div className="lg:col-span-3">
               <h3 className="font-display text-xs font-bold tracking-wider text-white uppercase">
-                Product
+                Platform
               </h3>
               <ul className="mt-4 space-y-2.5 text-xs">
                 <li>
-                  <a href="#platform" className="transition-colors hover:text-[#34D399]">
-                    Permanent Financial Ledger
-                  </a>
+                  <Link href="/product" className="transition-colors hover:text-[#34D399]">
+                    SKU Master &amp; Product Suite
+                  </Link>
                 </li>
                 <li>
                   <a href="#execution" className="transition-colors hover:text-[#34D399]">
-                    Supply-to-Settlement Flow
+                    PO &amp; FEFO Dispatch Traceability
+                  </a>
+                </li>
+                <li>
+                  <a href="#platform" className="transition-colors hover:text-[#34D399]">
+                    3-Way Reco &amp; Bank UTRs
                   </a>
                 </li>
                 <li>
                   <Link href="/scanner" className="transition-colors hover:text-[#34D399]">
-                    Public Leakage Scanner
+                    Free Leakage Scanner
                   </Link>
                 </li>
                 <li>
@@ -378,23 +460,28 @@ export default function FinalCtaFooter() {
 
             <div className="lg:col-span-3">
               <h3 className="font-display text-xs font-bold tracking-wider text-white uppercase">
-                Solutions
+                Solutions &amp; Services
               </h3>
               <ul className="mt-4 space-y-2.5 text-xs">
                 <li>
-                  <a href="#roles" className="transition-colors hover:text-[#34D399]">
+                  <Link href="/solutions/brands" className="transition-colors hover:text-[#34D399]">
                     D2C Founders &amp; CFOs
-                  </a>
+                  </Link>
                 </li>
                 <li>
-                  <a href="#roles" className="transition-colors hover:text-[#34D399]">
+                  <Link href="/solutions/finance" className="transition-colors hover:text-[#34D399]">
                     Chartered Accountants &amp; Agencies
-                  </a>
+                  </Link>
                 </li>
                 <li>
-                  <a href="#roles" className="transition-colors hover:text-[#34D399]">
+                  <Link href="/solutions/controllers" className="transition-colors hover:text-[#34D399]">
                     Supply, Warehouse &amp; Growth Ops
-                  </a>
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/services" className="transition-colors hover:text-[#34D399]">
+                    FinOps &amp; Catalog Onboarding
+                  </Link>
                 </li>
                 <li>
                   <Link href="/calculator" className="transition-colors hover:text-[#34D399]">
@@ -411,18 +498,22 @@ export default function FinalCtaFooter() {
 
             <div className="lg:col-span-2">
               <h3 className="font-display text-xs font-bold tracking-wider text-white uppercase">
-                Governance &amp; Legal
+                Company &amp; Trust
               </h3>
               <ul className="mt-4 space-y-2.5 text-xs">
-                <li><Link href="/research" className="transition-colors hover:text-[#34D399]">Industry research</Link></li>
                 <li>
-                  <Link href="/trust" className="transition-colors hover:text-[#34D399]">
-                    Security &amp; Controls
+                  <Link href="/about" className="transition-colors hover:text-[#34D399]">
+                    About PulseShelf
                   </Link>
                 </li>
                 <li>
-                  <Link href="/status" className="transition-colors hover:text-[#34D399]">
-                    System Status
+                  <Link href="/research" className="transition-colors hover:text-[#34D399]">
+                    Industry Research
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/trust" className="transition-colors hover:text-[#34D399]">
+                    Security &amp; Controls
                   </Link>
                 </li>
                 <li>
@@ -446,14 +537,16 @@ export default function FinalCtaFooter() {
 
           <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.08] pt-6 text-xs text-slate-400">
             <p suppressHydrationWarning>
-              © 2026 PulseShelf Technologies. All rights reserved.
+              © 2026 PulseShelf Technologies · Built for Indian Quick Commerce.
             </p>
-            <div className="flex items-center gap-4 font-mono text-[11px] text-slate-400">
-              <span>Dr == Cr Double-Entry</span>
-              <span>·</span>
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400">
+              <span>SKU-to-UTR Lineage</span>
+              <span aria-hidden="true">·</span>
+              <span>0-Paisa Ledger</span>
+              <span aria-hidden="true">·</span>
               <span>SHA-256 Vault</span>
-              <span>·</span>
-              <span>Role-Based COGS Masking</span>
+              <span aria-hidden="true">·</span>
+              <span>COGS Masking</span>
             </div>
           </div>
         </div>

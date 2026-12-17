@@ -320,19 +320,19 @@ export default function PricingExperience() {
             </span>
 
             <h1 className="font-display mt-5 text-4xl font-extrabold tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-              Predictable FinOps pricing.{" "}
+              Clear, predictable pricing.{" "}
               <em
                 style={{ fontFamily: "var(--editorial)" }}
                 className="font-normal italic text-[#34D399]"
               >
-                Built for ROI.
+                Zero cut on recoveries.
               </em>
             </h1>
 
             <p className="mt-4 text-base leading-relaxed text-slate-300 sm:text-lg">
-              Flat monthly INR plans with zero revenue-share tax on your
-              recoveries. Start with a 14-day pilot on last month&apos;s
-              Blinkit, Zepto, or Instamart files.
+              Flat monthly INR plans covering SKU control, purchase orders,
+              3-way reconciliation, and statutory tax close. Keep 100% of every
+              rupee recovered—full 18% GST ITC eligible.
             </p>
 
             {/* Monthly / Annual Segmented Switch */}

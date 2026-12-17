@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import AutonomousRadarPulse from "@/components/landing/AutonomousRadarPulse";
-import EcosystemConstellation from "@/components/landing/EcosystemConstellation";
 import ExecutionFlowGraph from "@/components/landing/ExecutionFlowGraph";
 import FinalCtaFooter from "@/components/landing/FinalCtaFooter";
 import GovernanceBand from "@/components/landing/GovernanceBand";
@@ -15,9 +14,9 @@ import RoleShowcase from "@/components/landing/RoleShowcase";
 
 export const metadata: Metadata = {
   title:
-    "PulseShelf — Every Rupee Shipped. Every Rupee Accounted For. | Quick-Commerce FinOps OS",
+    "PulseShelf — From SKU & PO Control to Bank-Verified Settlement | Quick-Commerce OS",
   description:
-    "Reconcile Blinkit, Zepto, Swiggy Instamart, and Flipkart Minutes payouts in integer paise, audit deductions against commercial agreements, verify bank UTR recoveries, and protect true SKU-level profitability.",
+    "Unify SKUs, FEFO batches, purchase orders, hub GRN billing, deduction recovery, GSTR-2B/8/26AS tax tie-outs, and bank UTR settlements across Blinkit, Zepto, Instamart, and Minutes.",
   alternates: { canonical: "/" },
 };
 
@@ -56,10 +55,7 @@ export default function HomePage() {
         {/* 3b. Interactive Margin Leakage & Recovery Simulator */}
         <LeakageEstimator />
 
-        {/* 4. Interactive Visual #1 — Floating Ecosystem Constellation */}
-        <EcosystemConstellation />
-
-        {/* 5. Interactive Visual #2 — 3-Column Supply-to-Settlement Flow */}
+        {/* 4. Interactive Visual — 3-Column Supply-to-Settlement Flow */}
         <ExecutionFlowGraph />
 
         {/* 6. Core Platform Capabilities — Auto-Touring 5-Pillar Deep-Dive */}

@@ -139,10 +139,10 @@ export default function PlatformPillars() {
       >
         <ScrollReveal>
           <SectionHeader
-            eyebrow="Core Platform Capabilities"
-            title="Five financial engines."
+            eyebrow="Core Platform Engines"
+            title="Five connected engines."
             highlight="One permanent record."
-            description="Built for finance teams and Chartered Accountants who require deterministic integer-paisa accounting, source-document traceability, and reproducible margin math."
+            description="Built for founders, ops leads, and Chartered Accountants who demand unified SKU-to-PO control, deterministic integer-paisa ledgers, and audit-ready tax books."
           />
         </ScrollReveal>
 

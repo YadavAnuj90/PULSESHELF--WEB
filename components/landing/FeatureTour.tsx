@@ -17,6 +17,8 @@ import {
   Store,
   Workflow,
 } from "lucide-react";
+import AuroraField from "./AuroraField";
+import SpotlightCard from "./SpotlightCard";
 
 const features = [
   {
@@ -192,19 +194,20 @@ export default function FeatureTour() {
       ref={section}
       id="whats-new"
       aria-labelledby="tour-heading"
-      className="scroll-mt-16 border-b border-white/10 bg-[#050B0F] px-4 py-12 sm:px-8 lg:py-20"
+      className="relative scroll-mt-16 overflow-hidden border-b border-white/10 bg-[#050B0F] px-4 py-14 sm:px-8 lg:py-24"
     >
-      <div className="mx-auto max-w-[1216px]">
+      <AuroraField className="opacity-60" />
+      <div className="relative mx-auto max-w-[1216px]">
         <div className="mb-7 flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="mb-3 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-[.16em] text-emerald-300">
-              <Sparkles size={15} /> What’s new in PulseShelf
+              <Sparkles size={15} /> Inside the operating system
             </p>
             <h2
               id="tour-heading"
               className="font-display text-3xl font-bold tracking-tight text-balance sm:text-5xl"
             >
-              From shelf to <span className="text-emerald-300">settlement.</span>
+              From SKU dispatch to <span className="ps-shimmer-text">bank settlement.</span>
             </h2>
           </div>
           <div className="flex items-center gap-2">
@@ -242,18 +245,27 @@ export default function FeatureTour() {
                 aria-pressed={i === index}
                 aria-controls="tour-preview"
                 onClick={() => select(i)}
-                className="flex min-h-11 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[.025] px-2 text-left text-xs font-semibold text-slate-300 transition hover:border-emerald-300/50 aria-pressed:border-emerald-300/65 aria-pressed:bg-emerald-400/10 aria-pressed:text-emerald-200 sm:gap-3 sm:px-4 sm:text-sm"
+                className="group relative flex min-h-12 items-center gap-1.5 overflow-hidden rounded-xl border border-white/10 bg-white/[.025] px-2 text-left text-xs font-semibold text-slate-300 transition duration-300 hover:-translate-y-0.5 hover:border-emerald-300/50 hover:bg-white/[.06] aria-pressed:border-emerald-300/65 aria-pressed:bg-emerald-400/10 aria-pressed:text-emerald-200 aria-pressed:shadow-[0_8px_30px_-10px_rgba(52,211,153,0.5)] sm:gap-3 sm:px-4 sm:text-sm"
               >
-                <Icon className="size-4 shrink-0 sm:size-5" />
+                <Icon className="size-4 shrink-0 transition-transform duration-300 group-hover:scale-110 sm:size-5" />
                 {label}
+                {i === index && playing && visible && (
+                  <span
+                    key={index}
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-gradient-to-r from-emerald-300 to-cyan-300"
+                    style={{ animation: "ps-tab-fill 7500ms linear forwards" }}
+                  />
+                )}
               </button>
             ))}
           </div>
+          <SpotlightCard className="rounded-3xl border border-emerald-300/20 bg-[radial-gradient(ellipse_at_top_right,#10463f,#0a191e_65%)] shadow-[0_30px_90px_-30px_rgba(16,185,129,0.4)]">
           <div
             id="tour-preview"
             aria-live={playing ? "off" : "polite"}
             aria-atomic="true"
-            className="relative isolate overflow-hidden rounded-3xl border border-emerald-300/20 bg-[radial-gradient(ellipse_at_top_right,#10463f,#0a191e_65%)] p-5 sm:p-8"
+            className="relative isolate overflow-hidden rounded-3xl p-5 sm:p-8"
           >
             <div
               aria-hidden
@@ -277,7 +289,7 @@ export default function FeatureTour() {
               </p>
               <div className="mt-3 rounded-2xl border border-white/10 bg-[#040e13]/80 p-4 sm:p-5">
                 <div className="text-xs text-slate-400">{feature.metric}</div>
-                <div className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
+                <div className="mt-1 bg-gradient-to-r from-white via-emerald-100 to-emerald-300 bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
                   {feature.value}
                 </div>
                 {feature.rows.map(([label, value, width], i) => (
@@ -289,7 +301,7 @@ export default function FeatureTour() {
                     <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
                       <div
                         style={{ width: width + "%", animationDelay: i * 80 + "ms" }}
-                        className={`h-full origin-left rounded-full motion-safe:animate-[tourGrow_.65s_ease-out_both] ${["bg-emerald-300", "bg-cyan-300", "bg-violet-300"][i]}`}
+                        className={`h-full origin-left rounded-full shadow-[0_0_14px_rgba(52,211,153,0.55)] motion-safe:animate-[tourGrow_.65s_ease-out_both] ${["bg-emerald-300", "bg-cyan-300", "bg-violet-300"][i]}`}
                       />
                     </div>
                   </div>
@@ -297,6 +309,7 @@ export default function FeatureTour() {
               </div>
             </div>
           </div>
+          </SpotlightCard>
         </div>
       </div>
       <style>{`

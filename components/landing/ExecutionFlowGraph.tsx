@@ -226,10 +226,10 @@ export default function ExecutionFlowGraph() {
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <ScrollReveal>
           <SectionHeader
-            eyebrow="Supply-to-Settlement Traceability"
-            title="Trace every rupee from purchase order"
-            highlight="to verified bank credit."
-            description="Every deduction dispute and payout line links back to the exact PO revision, FEFO batch shelf-life gate, signed POD, and realized NEFT bank UTR."
+            eyebrow="End-to-End Traceability"
+            title="Trace every SKU and rupee"
+            highlight="from purchase order to bank credit."
+            description="Connect SKU catalogs, PO revisions, FEFO shelf-life checks, and Dock QC directly to hub GRNs, deduction disputes, GST filings, and NEFT bank UTRs."
           />
         </ScrollReveal>
 

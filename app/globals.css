@@ -647,3 +647,158 @@ html.dark .workspace-mesh select option {
     animation: none !important;
   }
 }
+
+/* ───────── Landing "wow" primitives ───────── */
+@property --ps-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes ps-spin {
+  to {
+    --ps-angle: 360deg;
+  }
+}
+
+@keyframes ps-drift-a {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(7%, 9%, 0) scale(1.14); }
+}
+@keyframes ps-drift-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.05); }
+  50% { transform: translate3d(-9%, 6%, 0) scale(0.92); }
+}
+@keyframes ps-drift-c {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(5%, -8%, 0) scale(1.18); }
+}
+@keyframes ps-shimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes ps-float-y {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+
+.ps-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  will-change: transform;
+}
+.ps-orb-a {
+  top: -12%; left: -6%; width: 46vw; height: 46vw; max-width: 640px; max-height: 640px;
+  background: radial-gradient(circle, rgba(16,185,129,0.34), transparent 68%);
+  animation: ps-drift-a 19s ease-in-out infinite;
+}
+.ps-orb-b {
+  top: 8%; right: -10%; width: 42vw; height: 42vw; max-width: 600px; max-height: 600px;
+  background: radial-gradient(circle, rgba(34,211,238,0.20), transparent 68%);
+  animation: ps-drift-b 23s ease-in-out infinite;
+}
+.ps-orb-c {
+  bottom: -18%; left: 32%; width: 38vw; height: 38vw; max-width: 520px; max-height: 520px;
+  background: radial-gradient(circle, rgba(217,119,6,0.13), transparent 68%);
+  animation: ps-drift-c 27s ease-in-out infinite;
+}
+.ps-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Animated emerald → cyan gradient text */
+.ps-shimmer-text {
+  background-image: linear-gradient(100deg, #34d399 0%, #a7f3d0 28%, #22d3ee 52%, #34d399 78%, #6ee7b7 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: ps-shimmer 7s linear infinite;
+}
+
+/* Cursor spotlight card */
+.ps-spot {
+  position: relative;
+  --mx: 50%;
+  --my: 0%;
+}
+.ps-spot > * {
+  position: relative;
+  z-index: 1;
+}
+.ps-spot::before,
+.ps-spot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.ps-spot::before {
+  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(52, 211, 153, 0.14), transparent 55%);
+}
+.ps-spot::after {
+  padding: 1px;
+  background: radial-gradient(260px circle at var(--mx) var(--my), rgba(52, 211, 153, 0.85), transparent 62%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.ps-spot:hover::before,
+.ps-spot:hover::after {
+  opacity: 1;
+}
+
+/* Rotating conic border beam */
+.ps-beam {
+  position: relative;
+}
+.ps-beam::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(from var(--ps-angle), transparent 0 58%, rgba(52, 211, 153, 0.15) 66%, #34d399 82%, #22d3ee 92%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: ps-spin 6s linear infinite;
+}
+
+.ps-float-y {
+  animation: ps-float-y 6s ease-in-out infinite;
+  will-change: transform;
+}
+.ps-float-y-slow {
+  animation: ps-float-y 8s ease-in-out -2s infinite;
+  will-change: transform;
+}
+
+@keyframes ps-scan {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
+}
+
+@keyframes ps-tab-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes ps-ripple {
+  0% { transform: translate(-50%, -50%) scale(0.55); opacity: 0.55; }
+  100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+}
+.ps-ripple {
+  animation: ps-ripple 4.2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}

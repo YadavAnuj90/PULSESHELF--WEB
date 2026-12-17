@@ -7,8 +7,14 @@ interface TickerItem {
 
 const TICKER_ITEMS: readonly TickerItem[] = [
   {
+    code: "SKU-MAP",
+    label: "148 SKUs · EAN-13 & HSN",
+    value: "All Channels Linked",
+    tone: "emerald",
+  },
+  {
     code: "BL-PO-88412",
-    label: "Double RTV Blocked",
+    label: "Order · Double RTV Blocked",
     value: "₹40,000",
     tone: "rose",
   },
@@ -19,6 +25,12 @@ const TICKER_ITEMS: readonly TickerItem[] = [
     tone: "emerald",
   },
   {
+    code: "PO-71230",
+    label: "Hub PO Fill-Rate Audit",
+    value: "98.2% Accepted",
+    tone: "emerald",
+  },
+  {
     code: "CLAUSE §4.2",
     label: "Take-Rate Drift",
     value: "+2.0% Flagged",
@@ -26,7 +38,7 @@ const TICKER_ITEMS: readonly TickerItem[] = [
   },
   {
     code: "BL-MUM-09",
-    label: "OOS Ad-Waste Breaker",
+    label: "Stockout & Ad-Waste Breaker",
     value: "₹3,600/day",
     tone: "rose",
   },
@@ -34,18 +46,6 @@ const TICKER_ITEMS: readonly TickerItem[] = [
     code: "GSTR-2B",
     label: "18% ITC Reconciled",
     value: "0p Variance",
-    tone: "emerald",
-  },
-  {
-    code: "GSTR-8",
-    label: "0.5% Sec 52 TCS",
-    value: "Matched",
-    tone: "emerald",
-  },
-  {
-    code: "FORM 26AS",
-    label: "0.1% Sec 194-O TDS",
-    value: "Tied Out",
     tone: "emerald",
   },
   {

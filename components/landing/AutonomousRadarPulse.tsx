@@ -111,10 +111,10 @@ export default function AutonomousRadarPulse() {
       >
         <ScrollReveal>
           <SectionHeader
-            eyebrow="Continuous FinOps Watchtower"
-            title="Every deduction, UTR, and dark-store signal"
+            eyebrow="Live Operations & Finance Watchtower"
+            title="Every SKU risk, PO gap, and bank UTR"
             highlight="on one live radar."
-            description="Select any telemetry card below to inspect how PulseShelf links operational proof to double-entry accounting."
+            description="Inspect how PulseShelf connects warehouse dispatch proof and dark-store inventory telemetry directly to financial disputes and accounting entries."
           />
         </ScrollReveal>
 
