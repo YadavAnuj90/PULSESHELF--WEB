@@ -2,9 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  Check,
   CheckCircle2,
-  Copy,
   CreditCard,
   Database,
   Download,
@@ -49,7 +47,7 @@ interface TeamInvite {
   id: string;
   email: string;
   role: string;
-  token: string;
+  expiresAt?: string;
 }
 
 interface BriefLog {
@@ -231,7 +229,6 @@ export default function SettingsPage() {
   const [invites, setInvites] = useState<TeamInvite[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"ca" | "ops" | "agency_buyer" | "founder">("ca");
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
   // Brief state
   const [whatsappNumber, setWhatsappNumber] = useState("");
@@ -290,15 +287,19 @@ export default function SettingsPage() {
     try {
       const [teamRes, briefRes, billRes, auditRes, inboundRes, rcRes, connRes, healthRes] =
         await Promise.all([
-          cachedApiFetch<{ ok: true; members: TeamMember[]; invites: TeamInvite[] }>("/api/team"),
-          cachedApiFetch<{
-            ok: true;
-            whatsappNumber: string;
-            mondayBriefEnabled: boolean;
-            whatsappCloudConfigured?: boolean;
-            previewText: string;
-            logs: BriefLog[];
-          }>("/api/notifications/brief-preview"),
+          finance
+            ? cachedApiFetch<{ ok: true; members: TeamMember[]; invites: TeamInvite[] }>("/api/team")
+            : null,
+          canConnect
+            ? cachedApiFetch<{
+                ok: true;
+                whatsappNumber: string;
+                mondayBriefEnabled: boolean;
+                whatsappCloudConfigured?: boolean;
+                previewText: string;
+                logs: BriefLog[];
+              }>("/api/notifications/brief-preview")
+            : null,
           finance ? cachedApiFetch<{
             ok: true;
             currentPlan: string;
@@ -342,13 +343,17 @@ export default function SettingsPage() {
             checkedAt: string;
           }>("/api/connectors/health") : null,
         ]);
-      setMembers(teamRes.members);
-      setInvites(teamRes.invites);
-      setWhatsappNumber(briefRes.whatsappNumber);
-      setMondayBriefEnabled(briefRes.mondayBriefEnabled);
-      setWhatsappCloudConfigured(Boolean(briefRes.whatsappCloudConfigured));
-      setBriefPreview(briefRes.previewText);
-      setBriefLogs(briefRes.logs);
+      if (teamRes) {
+        setMembers(teamRes.members);
+        setInvites(teamRes.invites);
+      }
+      if (briefRes) {
+        setWhatsappNumber(briefRes.whatsappNumber);
+        setMondayBriefEnabled(briefRes.mondayBriefEnabled);
+        setWhatsappCloudConfigured(Boolean(briefRes.whatsappCloudConfigured));
+        setBriefPreview(briefRes.previewText);
+        setBriefLogs(briefRes.logs);
+      }
       if (billRes) {
         setCurrentPlan(billRes.currentPlan);
         setGstin(billRes.gstin);
@@ -644,19 +649,12 @@ export default function SettingsPage() {
                       {inv.email} ·{" "}
                       <span className="font-semibold uppercase text-[#047857]">{inv.role}</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(
-                          `${window.location.origin}/invite/${inv.token}`,
-                        );
-                        setCopiedToken(inv.id);
-                        setTimeout(() => setCopiedToken(null), 1500);
-                      }}
-                      className="inline-flex items-center gap-1 font-semibold text-[#047857] hover:underline"
-                    >
-                      {copiedToken === inv.id ? <Check size={12} /> : <Copy size={12} />} Copy Link
-                    </button>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      Link shown once at creation
+                      {inv.expiresAt
+                        ? ` · Exp ${new Date(inv.expiresAt).toLocaleDateString("en-IN")}`
+                        : ""}
+                    </span>
                   </div>
                 ))}
               </div>
