@@ -124,15 +124,17 @@ export default function FinalCtaFooter() {
             <div className="grid items-start gap-8 rounded-3xl border border-white/[0.08] bg-[#0B151C]/95 p-6 shadow-2xl sm:p-10 lg:grid-cols-12">
               <div className="lg:col-span-5">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-[#34D399] uppercase">
-                  <Sparkles size={12} /> Instant Public Leakage Scanner
+                  <Sparkles size={12} /> 2-Minute Free Leakage Scanner
                 </span>
                 <h2 className="font-display mt-4 text-2xl font-bold tracking-[-0.03em] text-white sm:text-3xl">
-                  Test a settlement CSV before creating an account.
+                  Upload one CSV and see your leaks in{" "}
+                  <span className="text-[#34D399]">2 minutes.</span>
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                  Drop a UTF-8 payout summary (Platform, PO Number, SKU,
-                  Expected, Actual) or run our representative Blinkit/Zepto
-                  sample to inspect shortfalls and SHA-256 batch hashing live.
+                  No account or ERP integration needed. Drop one settlement CSV
+                  (Platform, PO Number, SKU, Expected, Actual) or test our
+                  sample Blinkit/Zepto file to pinpoint shortfalls and SHA-256
+                  batch evidence immediately.
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -294,7 +296,7 @@ export default function FinalCtaFooter() {
               <div className="relative px-6 pt-12 pb-10 text-center sm:px-12 sm:pt-14 sm:pb-12">
                 <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 font-mono text-[10px] font-semibold tracking-[0.14em] text-[#34D399] uppercase">
                   <span className="size-1.5 rounded-full bg-[#34D399]" />
-                  14-Day Pilot · Zero ERP Replacement
+                  Upload One CSV · See Leaks in 2 Minutes
                 </span>
 
                 <h2 className="font-display mx-auto mt-5 max-w-2xl text-3xl font-extrabold tracking-[-0.03em] text-white sm:text-4xl lg:text-[2.65rem] lg:leading-[1.1]">
@@ -308,9 +310,9 @@ export default function FinalCtaFooter() {
                   </em>
                 </h2>
                 <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-                  Run one operating system from purchase order and FEFO
-                  dispatch through 3-way reconciliation, GSTR-2B/8 tax close,
-                  and verified bank UTRs.
+                  Upload one CSV and see your leaks in 2 minutes—then run one
+                  operating system from purchase order and FEFO dispatch through
+                  3-way reconciliation, GST close, and verified bank UTRs.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
@@ -318,7 +320,7 @@ export default function FinalCtaFooter() {
                     href="/scanner"
                     className="btn-sheen group inline-flex items-center gap-2 rounded-full bg-[#10B981] px-6 py-3.5 text-sm font-bold text-[#041210] shadow-lg shadow-emerald-500/25 transition-all hover:bg-[#34D399]"
                   >
-                    <span>Run Free Leakage Scanner</span>
+                    <span>Upload One CSV Free</span>
                     <ArrowRight
                       size={16}
                       className="transition-transform group-hover:translate-x-0.5"

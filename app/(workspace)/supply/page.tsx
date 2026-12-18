@@ -107,8 +107,10 @@ const btn =
 const names: Record<string, string> = {
   accept: "Accept PO",
   reject: "Reject PO",
+  withdraw:"Cancel PO",
   revise: "Revise",
   reserve: "Reserve FEFO",
+  pick: "Confirm pick", pack:"Confirm packing",
   approve: "Approve QC",
   inspect: "Inspect",
   dispatch: "Dispatch",
@@ -211,6 +213,7 @@ function Desk() {
     [busy, working] = useState(false);
   useEffect(() => {
     let live = true;
+    if(!tick) query(new URLSearchParams(window.location.search).get("order")||"");
     apiFetch<Data>("/api/supply")
       .then((x) => {
         if (live) set(x);
@@ -378,9 +381,9 @@ function Desk() {
                     actions(
                       x.state === "Received"
                         ? ["accept", "reject"]
-                        : x.state === "Rejected"
+                        : x.state === "Rejected"||x.state==="Cancelled"
                           ? ["revise"]
-                          : [...(x.remaining ? ["reserve"] : []), "revise"],
+                          : [...(x.remaining ? ["reserve"] : []), "revise",...(x.state==="Accepted"?["withdraw"]:[])],
                       { line: x },
                     ),
                   ]),
@@ -424,7 +427,9 @@ function Desk() {
                   actions(
                     (
                       {
-                        Reserved: ["inspect", "cancel"],
+                        Reserved: ["pick","inspect", "cancel"],
+                        Picked: ["pack","cancel"],
+                        Packed:["inspect","cancel"],
                         Inspected: ["approve", "inspect", "cancel"],
                         Approved: ["dispatch", "cancel"],
                         Dispatched: ["deliver"],

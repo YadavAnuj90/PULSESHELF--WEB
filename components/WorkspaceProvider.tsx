@@ -18,7 +18,7 @@ import {
 } from "@/lib/api";
 
 export interface WorkspaceMeResponse {
-  rbac?: { canExportTally: boolean; effectiveRole?: string };
+  rbac?: { canExportTally: boolean; effectiveRole?: string; isSuperAdmin?: boolean };
   user: ShellUser;
   activeOrganization: ShellOrganization;
   organizations: ShellOrganization[];

@@ -51,7 +51,7 @@ const PLANS: readonly PlanTier[] = [
       "For scaling D2C brands stopping short-receipts and RTV leakage across Blinkit & Zepto.",
     monthlyInr: 14_999,
     annualMonthlyInr: 11_999,
-    limits: ["1 Brand Workspace", "Up to 150 SKUs", "3 Team Seats"],
+    limits: ["1 Brand Workspace", "Up to 100 SKUs", "3 Team Seats"],
     features: [
       "Dual-Track Outright PO & SOR Consignment reconciliation",
       "Integer-paisa permanent allocation ledger (Dr == Cr)",
@@ -72,7 +72,7 @@ const PLANS: readonly PlanTier[] = [
     popular: true,
     monthlyInr: 24_999,
     annualMonthlyInr: 19_999,
-    limits: ["Up to 3 Brands", "Up to 750 SKUs", "10 Team Seats"],
+    limits: ["1 Brand Workspace", "Up to 500 SKUs", "10 Team Seats"],
     features: [
       "Everything in Growth, plus:",
       "Bank NEFT/RTGS UTR auto-matcher (Accepted ≠ Received)",
@@ -94,7 +94,7 @@ const PLANS: readonly PlanTier[] = [
     badge: "1–20 BRANDS",
     monthlyInr: 39_999,
     annualMonthlyInr: 31_999,
-    limits: ["Up to 20 Brand Workspaces", "Up to 3,000 SKUs", "Unlimited Seats"],
+    limits: ["Up to 20 Brand Workspaces", "Up to 2,500 SKUs", "Unlimited Seats"],
     features: [
       "Everything in Scale, plus:",
       "Consolidated 1-to-20 Multi-Brand Portfolio HQ cockpit",
@@ -116,14 +116,14 @@ const COMPARISON_MATRIX: readonly ComparisonCategory[] = [
       {
         label: "Brand Workspaces Included",
         growth: "1 Brand",
-        scale: "Up to 3",
+        scale: "1",
         agency: "Up to 20",
       },
       {
         label: "Active SKU Catalog Limit",
-        growth: "150 SKUs",
-        scale: "750 SKUs",
-        agency: "3,000 SKUs",
+        growth: "100 SKUs",
+        scale: "500 SKUs",
+        agency: "2,500 SKUs",
       },
       {
         label: "Outright PO + SOR Consignment Dual-Track Ledger",

@@ -98,6 +98,7 @@ type Coverage = Site & {
   stale: number;
 };
 type Data = {
+ sellers:{at:string;platform:string;pin:string;store:string;product:string;seller:string;status:string;fresh:boolean;reference:string;rule?:string;ids:string[]}[];
   license: { reference?: string; expires?: string; platforms?: string[] } | null;
   coverage: Coverage[];
   health: (Pick<Reading, "source" | "platform" | "at" | "reliability"> & {
@@ -827,6 +828,10 @@ function Desk() {
           {tab === "Digital shelf" && (
             <>
               <p>
+                Seller checks use the most recent authorization on file at the time of observation. Verify unmatched sellers before acting.
+              </p>
+              {table("Seller verification","Platform|PIN / store|Product|Seller|Status|Reading|Observation|Authorization|History",d.sellers.filter(match).map(x=>[x.platform,x.pin+" / "+x.store,x.product,x.seller,x.status,x.fresh?"Current":"Stale",x.reference,x.rule||"No record",trace(x.ids)]))}
+              <p>
                 Search share counts recorded own positions divided by search depth. Partial
                 snapshots are lower bounds. Category visibility uses tracked listings only.
               </p>
@@ -1143,7 +1148,7 @@ function Desk() {
                 observations. Platforms include Blinkit, Zepto, Instamart, Minutes and BigBasket.
               </p>
               <p>
-                {kind === "geo"
+                {kind==="seller"?"Map your own product on shelf first. Use approved, revoked or observed with a dated source reference for each store.":kind === "geo"
                   ? "Provide store latitude and longitude in decimal degrees in India. Use the same store and PIN as shelf."
                   : kind === "promotion"
                     ? "Map the product on shelf first. Supply the observed offer and its end timestamp."

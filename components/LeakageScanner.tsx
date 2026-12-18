@@ -63,13 +63,14 @@ export default function LeakageScanner({ solo = false }: { solo?: boolean }) {
     <section id="scanner" className="blockSpace tint">
       <div className="wrap split">
         <div>
-          <div className="kicker">Free payout scanner</div>
+          <div className="kicker">2-Minute Leakage Scanner</div>
           <Heading className="headline">
-            Does the deposit <em>add up?</em>
+            Upload one CSV and see your leaks <em>in 2 minutes.</em>
           </Heading>
           <p className="lede">
-            Compare expected and paid amounts in a CSV. The scanner flags shortfalls for review.
-            Confirm the reason and claim eligibility with your records.
+            Compare expected and paid amounts across Blinkit, Zepto, Instamart,
+            and Minutes in seconds. The scanner flags shortfalls immediately so you
+            can inspect claim eligibility with your own records.
           </p>
           <p className="columns">
             Include Platform, PO Number, SKU, Expected and Actual in INR. Add a unique Reference for

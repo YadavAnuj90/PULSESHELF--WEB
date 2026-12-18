@@ -1,17 +1,29 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+} from "react";
 import Link from "next/link";
 import AuroraField from "./AuroraField";
+import CountUp from "./CountUp";
+import TiltFrame from "./TiltFrame";
 import {
   Activity,
   ArrowRight,
   CheckCircle2,
   FileCheck2,
+  Fingerprint,
+  Landmark,
+  Layers,
   Pause,
   Play,
   ShieldAlert,
   ShieldCheck,
+  Timer,
 } from "lucide-react";
 
 interface DynamicHeadline {
@@ -222,6 +234,86 @@ const SCENE_CYCLE_MS = 4200;
 
 const HEADLINE_TABS = ["SKUs & Orders", "PO Fill-Rates", "Billing & UTRs", "Tax & Margin"] as const;
 
+const HERO_STATS: readonly {
+  Icon: ComponentType<{ size?: number; className?: string }>;
+  label: string;
+  to?: number;
+  suffix?: string;
+  text?: string;
+}[] = [
+  { Icon: Layers, to: 10, label: "Modules in one workspace" },
+  { Icon: Landmark, to: 5, label: "Marketplaces, one ledger" },
+  { Icon: Timer, to: 2, suffix: " min", label: "To your first leak report" },
+  { Icon: Fingerprint, text: "0p", label: "Ledger drift · Dr == Cr" },
+];
+
+const TRACK_NODES = ["PO", "GRN", "PAYOUT", "BANK UTR"] as const;
+
+/** Tweens the numeric part of an Indian-rupee string whenever it changes. */
+function AnimatedAmount({ value, className }: { value: string; className?: string }) {
+  const match = /^(₹)([\d,]+)(.*)$/.exec(value);
+  const target = match ? Number(match[2].replaceAll(",", "")) : null;
+  const [display, setDisplay] = useState<number | null>(target);
+
+  useEffect(() => {
+    if (target === null) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    const start = performance.now();
+    const duration = 950;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      setDisplay(Math.round(target * (1 - Math.pow(1 - t, 4))));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, value]);
+
+  if (!match || target === null) return <span className={className}>{value}</span>;
+  return (
+    <span className={className}>
+      {match[1]}
+      {(display ?? target).toLocaleString("en-IN")}
+      {match[3]}
+    </span>
+  );
+}
+
+/** PO → GRN → Payout → Bank UTR match track with a travelling signal pulse. */
+function MatchTrack({ tone }: { tone: ChannelTelemetryScene["statusTone"] }) {
+  const flagged = tone === "rose" ? 1 : tone === "amber" ? 2 : -1;
+  const flagClass =
+    tone === "rose"
+      ? "border-rose-400/50 bg-rose-500/15 text-rose-300"
+      : "border-amber-400/50 bg-amber-500/15 text-amber-300";
+  return (
+    <div aria-hidden="true" className="relative mt-4 flex items-start justify-between px-1">
+      <div className="absolute inset-x-5 top-3 h-px bg-white/10" />
+      <div className="absolute inset-x-5 top-3 h-px overflow-hidden">
+        <span className="ps-track-dot" />
+      </div>
+      {TRACK_NODES.map((node, i) => {
+        const isFlag = i === flagged;
+        return (
+          <div key={node} className="relative z-10 flex flex-col items-center gap-1.5">
+            <span
+              className={`flex size-6 items-center justify-center rounded-full border bg-[#0A1218] ${
+                isFlag ? flagClass : "border-emerald-400/40 text-emerald-300"
+              }`}
+            >
+              {isFlag ? <ShieldAlert size={12} /> : <CheckCircle2 size={12} />}
+            </span>
+            <span className="font-mono text-[9px] font-semibold tracking-wider text-slate-400">
+              {node}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function HeroSection() {
   const [headlineIdx, setHeadlineIdx] = useState<number>(0);
   const [headlinePaused, setHeadlinePaused] = useState<boolean>(false);
@@ -229,6 +321,25 @@ export default function HeroSection() {
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
   const currentScene = TELEMETRY_SCENES[sceneIdx] ?? TELEMETRY_SCENES[0];
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const spotlightRaf = useRef(0);
+
+  useEffect(() => () => cancelAnimationFrame(spotlightRaf.current), []);
+
+  function onHeroPointerMove(e: React.PointerEvent<HTMLElement>) {
+    if (e.pointerType !== "mouse") return;
+    const el = sectionRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    cancelAnimationFrame(spotlightRaf.current);
+    spotlightRaf.current = requestAnimationFrame(() => {
+      el.style.setProperty("--hx", `${x}px`);
+      el.style.setProperty("--hy", `${y}px`);
+    });
+  }
 
   useEffect(() => {
     if (headlinePaused) return;
@@ -261,13 +372,26 @@ export default function HeroSection() {
         : "border-emerald-500/35 bg-emerald-500/15 text-emerald-300";
 
   return (
-    <section className="relative overflow-hidden bg-[#050B0F] pt-10 pb-14 text-white sm:pt-14 sm:pb-20 lg:pt-16 lg:pb-20">
+    <section
+      ref={sectionRef}
+      onPointerMove={onHeroPointerMove}
+      className="relative overflow-hidden bg-[#050B0F] pt-10 pb-14 text-white sm:pt-14 sm:pb-20 lg:pt-16 lg:pb-24"
+    >
       {/* Cinematic Obsidian + Luminous Emerald Aurora Backdrop */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_58%_68%_at_78%_38%,rgba(16,185,129,0.24),transparent_70%),radial-gradient(ellipse_46%_54%_at_16%_14%,rgba(5,150,105,0.16),transparent_68%)]"
       />
       <AuroraField />
+      {/* Cursor-following emerald spotlight */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 hidden lg:block"
+        style={{
+          background:
+            "radial-gradient(540px circle at var(--hx, 72%) var(--hy, 34%), rgba(52,211,153,0.12), transparent 60%)",
+        }}
+      />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.035)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_85%_75%_at_50%_40%,#000_50%,transparent_100%)] bg-[size:54px_54px]"
@@ -277,7 +401,7 @@ export default function HeroSection() {
         <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
           {/* LEFT COLUMN: Dynamic Morphing Power Headline & CTAs */}
           <div className="lg:col-span-6">
-            <a href="#whats-new" className="group inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-1.5 transition hover:border-emerald-300">
+            <a href="#whats-new" className="ps-beam group inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-1.5 transition hover:border-emerald-300">
               <span className="relative flex size-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34D399] opacity-75 motion-reduce:hidden" />
                 <span className="relative inline-flex size-2 rounded-full bg-[#10B981]" />
@@ -312,14 +436,14 @@ export default function HeroSection() {
                     <HeadingTag
                       key={item.line1}
                       aria-hidden={!isActive}
-                      className={`font-display col-start-1 row-start-1 text-4xl font-extrabold tracking-[-0.035em] text-white transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform sm:text-5xl lg:text-[3.55rem] lg:leading-[1.06] ${motionClass}`}
+                      className={`font-display col-start-1 row-start-1 text-4xl font-extrabold tracking-[-0.035em] text-white transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform text-balance sm:text-5xl lg:text-[4.1rem] lg:leading-[1.03] ${motionClass}`}
                     >
                       {item.line1}
                       <br />
                       {item.line2Prefix}
                       <em
                         style={{ fontFamily: "var(--editorial)" }}
-                        className="bg-gradient-to-r from-[#6EE7B7] via-[#34D399] to-[#10B981] bg-clip-text pr-1 font-normal text-transparent italic"
+                        className="ps-shimmer-text pr-1 font-normal italic [filter:drop-shadow(0_0_24px_rgba(52,211,153,0.35))]"
                       >
                         {item.accentWord}
                       </em>
@@ -403,9 +527,9 @@ export default function HeroSection() {
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <a
                 href="#scanner"
-                className="btn-sheen group inline-flex items-center gap-2 rounded-full bg-[#10B981] px-6 py-3.5 text-sm font-bold text-[#041210] shadow-lg shadow-emerald-500/25 transition-all hover:bg-[#34D399]"
+                className="btn-sheen group inline-flex items-center gap-2 rounded-full bg-[#10B981] px-6 py-3.5 text-sm font-bold text-[#041210] shadow-[0_12px_40px_-10px_rgba(16,185,129,0.75)] transition-all hover:-translate-y-0.5 hover:bg-[#34D399]"
               >
-                <span>Scan Your Files Free</span>
+                <span>Scan One CSV in 2 Mins</span>
                 <ArrowRight
                   size={16}
                   className="transition-transform duration-200 group-hover:translate-x-0.5"
@@ -422,25 +546,26 @@ export default function HeroSection() {
                 />
               </Link>
             </div>
+            <p className="mt-3 font-mono text-[11px] font-medium text-emerald-300/90">
+              Upload one CSV and see your leaks in 2 minutes — zero signup required.
+            </p>
 
-            {/* Institutional Engineering Proof Strip */}
-            <div className="mt-8 border-t border-white/10 pt-5">
-              <div className="flex flex-wrap items-center gap-2">
-                {[
-                  "SKU & PO MASTER CORE",
-                  "FEFO & DOCK QC GATES",
-                  "0-PAISA DR == CR LEDGER",
-                  "GSTR-2B/8 · BANK UTR",
-                ].map((badge) => (
-                  <span
-                    key={badge}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[10px] font-semibold tracking-wide text-slate-300"
-                  >
-                    <ShieldCheck size={12} className="text-[#10B981]" />
-                    {badge}
-                  </span>
-                ))}
-              </div>
+            {/* Live Product Proof Tiles */}
+            <div className="mt-8 grid grid-cols-2 gap-2.5 border-t border-white/10 pt-6 sm:grid-cols-4">
+              {HERO_STATS.map(({ Icon, label, to, suffix, text }) => (
+                <div
+                  key={label}
+                  className="group relative overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] p-3 transition duration-300 hover:-translate-y-0.5 hover:border-emerald-400/40 hover:bg-emerald-500/[0.06]"
+                >
+                  <Icon size={14} className="text-[#34D399]" />
+                  <p className="mt-2 font-mono text-xl font-bold tracking-tight text-white tabular-nums">
+                    {text ?? <CountUp to={to ?? 0} suffix={suffix} />}
+                  </p>
+                  <p className="mt-0.5 text-[10.5px] leading-tight font-medium text-slate-400">
+                    {label}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -450,7 +575,38 @@ export default function HeroSection() {
             onMouseEnter={() => setIsPaused(true)}
             onMouseLeave={() => setIsPaused(false)}
           >
-            <div className="relative overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0A1218]/95 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85),0_0_0_1px_rgba(16,185,129,0.08)] backdrop-blur-xl">
+            <TiltFrame max={4} className="relative">
+              {/* Breathing emerald halo */}
+              <div
+                aria-hidden="true"
+                className="ps-halo pointer-events-none absolute -inset-8 -z-10 rounded-[2.5rem] bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.3),transparent_68%)] blur-2xl"
+              />
+              {/* Floating proof chips */}
+              <div
+                aria-hidden="true"
+                className="ps-float-y pointer-events-none absolute -top-5 right-5 z-20 hidden items-center gap-2 rounded-xl border border-emerald-400/30 bg-[#06141A]/90 px-3 py-2 font-mono text-[10px] font-semibold tracking-wide text-emerald-300 shadow-[0_12px_40px_-12px_rgba(16,185,129,0.6)] backdrop-blur-md sm:flex"
+              >
+                <span className="relative flex size-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34D399] opacity-70" />
+                  <span className="relative inline-flex size-2 rounded-full bg-[#10B981]" />
+                </span>
+                UTR-9021 VERIFIED
+              </div>
+              <div
+                aria-hidden="true"
+                className="ps-float-y-slow pointer-events-none absolute -bottom-5 left-6 z-20 hidden items-center gap-2 rounded-xl border border-white/15 bg-[#06141A]/90 px-3 py-2 font-mono text-[10px] font-semibold tracking-wide text-slate-200 shadow-[0_12px_40px_-12px_rgba(0,0,0,0.8)] backdrop-blur-md sm:flex"
+              >
+                <ShieldCheck size={13} className="text-[#34D399]" />
+                SHA-256 PROOF PACK READY
+              </div>
+              <div
+                aria-hidden="true"
+                className="ps-float-y pointer-events-none absolute top-1/2 -left-7 z-20 hidden items-center gap-2 rounded-xl border border-amber-400/30 bg-[#06141A]/90 px-3 py-2 font-mono text-[10px] font-semibold tracking-wide text-amber-300 shadow-[0_12px_40px_-12px_rgba(217,119,6,0.5)] backdrop-blur-md xl:flex"
+              >
+                <Fingerprint size={13} />
+                0P DRIFT
+              </div>
+            <div className="ps-beam relative overflow-hidden rounded-2xl border border-white/[0.11] bg-[#0A1218]/95 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85),0_0_0_1px_rgba(16,185,129,0.08)] backdrop-blur-xl">
               {/* Top subtle ambient hairline */}
               <div
                 aria-hidden="true"
@@ -549,6 +705,8 @@ export default function HeroSection() {
                   </span>
                 </div>
 
+                <MatchTrack tone={currentScene.statusTone} />
+
                 {/* 3-Column Financial Metrics Strip */}
                 <div className="mt-4 grid grid-cols-3 divide-x divide-white/[0.08] overflow-hidden rounded-xl border border-white/[0.08] bg-[#070E13]">
                   <div className="px-3.5 py-3">
@@ -556,7 +714,7 @@ export default function HeroSection() {
                       {currentScene.headlineMetricLabel}
                     </p>
                     <p className="font-mono mt-1 text-lg font-bold tracking-tight text-white tabular-nums sm:text-xl">
-                      {currentScene.headlineMetricValue}
+                      <AnimatedAmount value={currentScene.headlineMetricValue} />
                     </p>
                   </div>
                   <div className="px-3.5 py-3">
@@ -564,7 +722,7 @@ export default function HeroSection() {
                       Settled / Verified
                     </p>
                     <p className="font-mono mt-1 text-lg font-bold tracking-tight text-[#34D399] tabular-nums sm:text-xl">
-                      {currentScene.recoveredValue}
+                      <AnimatedAmount value={currentScene.recoveredValue} />
                     </p>
                   </div>
                   <div className="px-3.5 py-3">
@@ -572,7 +730,7 @@ export default function HeroSection() {
                       Open / Remaining
                     </p>
                     <p className="font-mono mt-1 text-lg font-bold tracking-tight text-slate-200 tabular-nums sm:text-xl">
-                      {currentScene.openValue}
+                      <AnimatedAmount value={currentScene.openValue} />
                     </p>
                   </div>
                 </div>
@@ -585,11 +743,17 @@ export default function HeroSection() {
                       {currentScene.recoveredPct}% cleared
                     </span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#059669] to-[#34D399] transition-all duration-500"
+                      className="relative h-full overflow-hidden rounded-full bg-gradient-to-r from-[#059669] to-[#34D399] shadow-[0_0_14px_rgba(52,211,153,0.6)] transition-all duration-700"
                       style={{ width: `${currentScene.recoveredPct}%` }}
-                    />
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                        style={{ animation: "ps-scan 2.4s linear infinite" }}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -600,11 +764,12 @@ export default function HeroSection() {
                     <span>Value / Status</span>
                   </div>
                   <div className="divide-y divide-white/[0.06]">
-                    {currentScene.ledgerEntries.map((entry) => (
+                    {currentScene.ledgerEntries.map((entry, rowIdx) => (
                       <div
                         key={`${currentScene.id}-${entry.code}`}
-                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
-                          entry.highlight ? "bg-emerald-500/[0.04]" : ""
+                        style={{ animationDelay: `${140 + rowIdx * 110}ms` }}
+                        className={`ps-row-in flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs ${
+                          entry.highlight ? "bg-emerald-500/[0.06]" : ""
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
@@ -647,6 +812,7 @@ export default function HeroSection() {
                 </div>
               </div>
             </div>
+            </TiltFrame>
           </div>
         </div>
       </div>

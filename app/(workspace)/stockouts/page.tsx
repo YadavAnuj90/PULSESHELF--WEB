@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -1655,6 +1656,7 @@ export default function StockoutsSimulatorPage() {
       {/* TAB 6: LIVE PIN-CODE DARK-STORE AVAILABILITY TELEMETRY CONNECTOR */}
       {subTab === "pincodes" && (
         <div className="space-y-5">
+          {me?.rbac?.effectiveRole!=="agency"&&me?.activeOrganization.workspaceMode!=="SANDBOX"&&<Link href="/operations?tab=pins" className="text-sm font-semibold text-emerald-700">View PIN history and schedule alerts →</Link>}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="card-corp rounded-2xl p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -1828,7 +1830,7 @@ export default function StockoutsSimulatorPage() {
                               {m.lastStatus}
                             </span>
                           ) : (
-                            <span className="text-[11px] text-slate-400">Not polled yet</span>
+                            <span className="text-[11px] text-slate-400">Unknown or stale</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-right font-mono font-semibold text-[#0B0F14]">
