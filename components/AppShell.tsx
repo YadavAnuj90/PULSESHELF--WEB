@@ -27,7 +27,6 @@ import {
   Scale,
   Search,
   Settings,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -73,7 +72,6 @@ export interface ShellUser {
   name: string;
   email: string;
   role: string;
-  isSuperAdmin?: boolean;
 }
 
 interface NavSubItem {
@@ -181,7 +179,6 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href:"/benchmarks",label:"Benchmarks",icon:ListChecks,roles:["founder","ca"] },
       { href: "/platform",label:"Enterprise hub",icon:SlidersHorizontal,roles:["founder","ca"] },
       { href: "/enterprise",label:"Control room",icon:SlidersHorizontal,roles:null },
-      { href: "/superadmin", label: "SuperAdmin HQ", icon: ShieldAlert, roles: ["__superadmin__"] },
       {
         href: "/settings",
         label: "Settings",
@@ -231,8 +228,7 @@ export default function AppShell({
     "/revenue", "/commerce", "/success",
   ].includes(pathname);
   const restricted =
-    routeRoles &&
-    !(routeRoles.includes("__superadmin__") ? Boolean(user.isSuperAdmin) : routeRoles.includes(user.role));
+    routeRoles && !routeRoles.includes(user.role);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showAddBrand, setShowAddBrand] = useState(false);
@@ -551,11 +547,9 @@ export default function AppShell({
       {/* Scrollable Navigation Groups */}
       <nav className="mt-4 min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5" aria-label="Workspace navigation">
         {NAV_GROUPS.map((group) => {
-          const visibleItems = group.items.filter((item) => {
-            if (!item.roles) return true;
-            if (item.roles.includes("__superadmin__")) return Boolean(user.isSuperAdmin);
-            return item.roles.includes(user.role);
-          });
+          const visibleItems = group.items.filter(
+            (item) => !item.roles || item.roles.includes(user.role),
+          );
           if (visibleItems.length === 0) return null;
           return (
             <div key={group.label}>

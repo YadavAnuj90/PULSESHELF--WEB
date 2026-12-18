@@ -200,7 +200,7 @@ function Desk() {
     let live = true;
     set(undefined);
     fail("");
-    apiFetch<Report>("/api/platform")
+    apiFetch<Report>("/api/enterprise/group")
       .then((r) => {
         if (live) set(r);
       })
@@ -234,7 +234,7 @@ function Desk() {
     tell("");
     reveal("");
     try {
-      const r = await apiFetch<{ id: string; secret?: string }>("/api/platform", {
+      const r = await apiFetch<{ id: string; secret?: string }>("/api/enterprise/group", {
         method: "POST",
         body: JSON.stringify({ revision: data.revision, command }),
       });
