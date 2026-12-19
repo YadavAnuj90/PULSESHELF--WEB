@@ -17,8 +17,20 @@ import {
   saveToken,
 } from "@/lib/api";
 
+export interface WorkspaceBillingAccess {
+  end: string;
+  status: string;
+  days: number;
+  graceDays?: number;
+  graceEndsAt?: string | null;
+  graceDaysLeft?: number;
+  writable: boolean;
+  plan: string;
+}
+
 export interface WorkspaceMeResponse {
   rbac?: { canExportTally: boolean; effectiveRole?: string };
+  billing?: WorkspaceBillingAccess | null;
   user: ShellUser;
   activeOrganization: ShellOrganization;
   organizations: ShellOrganization[];
@@ -158,6 +170,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         user={{ ...me.user, role: me.rbac?.effectiveRole ?? me.user.role }}
         activeOrganization={me.activeOrganization}
         organizations={me.organizations}
+        billing={me.billing ?? null}
         onSwitchOrganization={switchOrganization}
         onWorkspaceCreated={reloadMe}
       >

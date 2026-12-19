@@ -1,103 +1,43 @@
 .shell {
   display: grid;
   min-height: 100svh;
-  color: #ffffff;
-  background:
-    radial-gradient(ellipse 60% 45% at 15% 0%, rgba(16, 185, 129, 0.13), transparent 68%),
-    #050b0f;
+  background: #ffffff;
+  color: #0b1220;
 }
 
-.shell form input:not([type="checkbox"], [type="radio"]) {
-  background: #0b151c !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  color: #f8fafc !important;
-  min-height: 46px;
-  font-size: 14px;
-  padding-block: 10px;
-  border-radius: 12px;
-}
-
-.shell form input:not([type="checkbox"], [type="radio"])::placeholder {
-  color: #64748b !important;
-}
-
-.shell form input:not([type="checkbox"], [type="radio"]):hover {
-  border-color: rgba(255, 255, 255, 0.24) !important;
-}
-
-.shell form input:not([type="checkbox"], [type="radio"]):focus {
-  background: #0d1a22 !important;
-  border-color: #10b981 !important;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18) !important;
-}
-
-.shell form input[aria-invalid="true"] {
-  border-color: rgba(244, 63, 94, 0.7) !important;
-  background: rgba(244, 63, 94, 0.08) !important;
-}
-
-.shell form label[for] {
-  font-size: 12px;
-  letter-spacing: 0.01em;
-  color: #cbd5e1 !important;
-}
-
-.shell form button,
-.shell input[type="checkbox"] {
-  cursor: pointer;
-}
-
-.shell form > button[type="submit"] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  background: #10b981;
-  color: #041210;
-  font-size: 14px;
-  font-weight: 700;
-  border-radius: 999px;
-  box-shadow: 0 12px 28px -8px rgba(16, 185, 129, 0.45);
-  transition: background-color 180ms ease, transform 150ms ease;
-}
-
-.shell form > button[type="submit"]:hover {
-  background: #34d399;
-}
-
-.shell form > button:disabled {
-  opacity: 0.65;
-  cursor: wait;
-}
-
-.art {
+.showcase {
   display: none;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 55% at 72% 18%, rgba(16, 185, 129, 0.22), transparent 68%),
+    radial-gradient(ellipse 55% 45% at 18% 92%, rgba(20, 184, 166, 0.14), transparent 68%),
+    #070e14;
 }
 
-.shell h1 {
-  font-family: var(--font-grotesk), var(--font-inter), sans-serif;
-  color: #ffffff;
-  font-weight: 800;
+.gridLines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 85% 80% at 55% 45%, #000 35%, transparent 100%);
 }
 
 @media (min-width: 1024px) {
   .shell {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(460px, 50%) minmax(480px, 50%);
   }
-  .art {
-    display: grid;
+
+  .showcase {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
     position: sticky;
-    isolation: isolate;
-    overflow: hidden;
     top: 0;
     height: 100svh;
-    place-items: center;
-    border-left: 1px solid rgba(255, 255, 255, 0.08);
-    background:
-      radial-gradient(ellipse 68% 65% at 55% 42%, rgba(16, 185, 129, 0.28), transparent 72%),
-      #071319;
-    color: white;
+    border-left: 1px solid rgba(15, 23, 42, 0.1);
   }
 }

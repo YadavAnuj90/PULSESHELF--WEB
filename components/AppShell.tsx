@@ -17,6 +17,7 @@ import {
   FileSpreadsheet,
   GitCompareArrows,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Moon,
@@ -24,6 +25,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  ReceiptText,
   Scale,
   Search,
   Settings,
@@ -197,6 +199,17 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
 ];
 
+export interface ShellBillingAccess {
+  end: string;
+  status: string;
+  days: number;
+  graceDays?: number;
+  graceEndsAt?: string | null;
+  graceDaysLeft?: number;
+  writable: boolean;
+  plan: string;
+}
+
 export default function AppShell({
   title,
   subtitle,
@@ -204,6 +217,7 @@ export default function AppShell({
   user,
   activeOrganization,
   organizations,
+  billing,
   onSwitchOrganization,
   onWorkspaceCreated,
   children,
@@ -214,6 +228,7 @@ export default function AppShell({
   user: ShellUser;
   activeOrganization: ShellOrganization;
   organizations: ShellOrganization[];
+  billing?: ShellBillingAccess | null;
   onSwitchOrganization: (orgId: string) => Promise<void> | void;
   onWorkspaceCreated?: () => Promise<void> | void;
   children: React.ReactNode;
@@ -245,6 +260,14 @@ export default function AppShell({
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [openModule, setOpenModule] = useState<string | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<string>("");
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const activeSectionLabel =
+    NAV_GROUPS.find((group) =>
+      group.items.some((item) => pathname === item.href || pathname.startsWith(item.href + "/")),
+    )?.label ?? "Workspace";
+  const currentPlanLabel = (billing?.plan || activeOrganization.plan || "pilot").toUpperCase();
 
   useEffect(() => {
     setOpenModule(pathname);
@@ -323,6 +346,7 @@ export default function AppShell({
         setMobileOpen(false);
         setProfileOpen(false);
         setAlertsOpen(false);
+        if (!loggingOut) setShowLogoutConfirm(false);
       }
     }
     document.addEventListener("mousedown", handleOutsideClick);
@@ -331,7 +355,7 @@ export default function AppShell({
       document.removeEventListener("mousedown", handleOutsideClick);
       document.removeEventListener("keydown", handleKeydown);
     };
-  }, []);
+  }, [loggingOut]);
 
   function getMonogram(label: string) {
     const parts = label.trim().split(/\s+/).filter(Boolean);
@@ -346,9 +370,15 @@ export default function AppShell({
     : organizations;
 
   async function handleLogout() {
-    await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    clearToken();
-    router.push("/login");
+    setLoggingOut(true);
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+      clearToken();
+      setShowLogoutConfirm(false);
+      router.push("/login");
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   async function handleCreateBrand(e: React.FormEvent) {
@@ -702,8 +732,9 @@ export default function AppShell({
           )}
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => setShowLogoutConfirm(true)}
             title="Log out"
+            aria-label="Log out"
             className="rounded-lg border border-white/15 bg-white/[0.04] p-2 text-zinc-200/70 transition hover:border-rose-400/50 hover:bg-rose-500/15 hover:text-rose-200"
           >
             <LogOut size={14} />
@@ -730,34 +761,54 @@ export default function AppShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/90 shadow-[0_1px_2px_rgba(11,31,75,0.03)] backdrop-blur-xl">
-          <div className="mx-auto flex min-h-16 max-w-[1480px] flex-wrap items-center gap-2 px-3 py-2 sm:px-6 sm:py-3 xl:px-8">
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <header className="sticky top-0 z-30 border-b border-slate-200/85 bg-white/92 shadow-[0_1px_3px_rgba(11,18,32,0.04)] backdrop-blur-xl">
+          <div className="mx-auto flex min-h-[68px] max-w-[1480px] flex-wrap items-center gap-2.5 px-3 py-2 sm:px-6 sm:py-2.5 xl:px-8">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open menu"
-                className="rounded-lg border border-slate-200 bg-white p-2 text-[#0B0F14] lg:hidden"
+                className="rounded-xl border border-slate-200 bg-white p-2 text-[#0B0F14] shadow-xs transition hover:border-slate-300 lg:hidden"
               >
                 <Menu size={18} />
               </button>
               <div className="min-w-0">
+                <div className="hidden items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-400 sm:flex">
+                  <span className="truncate max-w-[160px]">{activeOrganization.name}</span>
+                  <span className="text-slate-300">/</span>
+                  <span className="text-slate-500">{activeSectionLabel}</span>
+                </div>
                 <div className="flex items-center gap-2">
-                  <h1 className="font-display truncate text-base font-bold tracking-tight text-[#0B0F14] sm:text-xl">
+                  <h1 className="font-display truncate text-base font-bold tracking-tight text-[#0B0F14] sm:text-lg">
                     {title ?? activeOrganization.name}
                   </h1>
                   <span
-                    className={`hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold sm:inline-flex ${
+                    className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold sm:inline-flex ${
                       activeOrganization.workspaceMode === "SANDBOX"
                         ? "border-amber-300 bg-amber-50 text-amber-800"
                         : "border-emerald-200 bg-emerald-50 text-[#047857]"
                     }`}
                   >
-                    <ShieldCheck size={10} />
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        activeOrganization.workspaceMode === "SANDBOX"
+                          ? "bg-amber-500"
+                          : "bg-emerald-500 animate-pulse"
+                      }`}
+                    />
                     {activeOrganization.workspaceMode === "SANDBOX" ? "SANDBOX" : "LIVE"}
                   </span>
+                  <Link
+                    href="/settings?tab=billing"
+                    className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-[#047857] md:inline-flex"
+                    title="View subscription plan & GST invoices"
+                  >
+                    {currentPlanLabel}
+                  </Link>
                 </div>
-                {subtitle && <p className="hidden truncate text-xs text-slate-500 md:block">{subtitle}</p>}
+                {subtitle && (
+                  <p className="hidden truncate text-[11px] text-slate-500 md:block">{subtitle}</p>
+                )}
               </div>
             </div>
 
@@ -766,16 +817,27 @@ export default function AppShell({
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 workspace-tint p-2 text-xs text-slate-500 transition hover:border-emerald-600"
+                className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 text-xs text-slate-500 shadow-[inset_0_1px_1px_rgba(15,23,42,0.03)] transition hover:border-[#059669]/50 hover:bg-white hover:text-[#0B0F14] sm:px-3"
                 aria-label="Search workspace"
                 title="Global Command Search (Ctrl+K / ⌘K)"
               >
-                <Search size={13} />
-                <span className="hidden xl:inline">Search</span>
-                <kbd className="hidden xl:inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500">
+                <Search size={13} className="shrink-0 text-slate-400" />
+                <span className="hidden sm:inline xl:hidden">Search</span>
+                <span className="hidden xl:inline pr-3">Search POs, SKUs, pages...</span>
+                <kbd className="hidden items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-flex">
                   <Command size={9} />K
                 </kbd>
               </button>
+
+              {/* Quick Import Shortcut */}
+              <Link
+                href="/imports"
+                className="hidden h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 text-xs font-semibold text-[#047857] transition hover:border-emerald-300 hover:bg-emerald-100/80 xl:inline-flex"
+                title="Upload POs, GRNs, Debit Notes or Payout sheets"
+              >
+                <Plus size={13} />
+                Import
+              </Link>
 
               {actions}
               <div
@@ -783,12 +845,15 @@ export default function AppShell({
                 className="order-last flex w-full flex-wrap items-center gap-2 empty:hidden md:order-none md:w-auto md:max-w-[44%]"
               />
 
+              <span className="hidden h-5 w-px bg-slate-200 sm:block" aria-hidden="true" />
+
               {/* Light / Obsidian Dark Mode Toggle */}
               <button
                 type="button"
                 onClick={toggleDarkMode}
                 title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-                className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:border-[#059669]/40 hover:text-[#0B0F14]"
+                aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#059669]/40 hover:bg-slate-50 hover:text-[#0B0F14]"
               >
                 {darkMode ? <Sun size={15} className="text-amber-500" /> : <Moon size={15} />}
               </button>
@@ -800,22 +865,32 @@ export default function AppShell({
                   onClick={() => setAlertsOpen((prev) => !prev)}
                   aria-expanded={alertsOpen}
                   aria-label="Urgent SLA notifications"
-                  className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:border-[#059669]/40 hover:text-[#0B0F14]"
+                  className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                    alertsOpen
+                      ? "border-[#059669]/50 bg-emerald-50/60 text-[#0B0F14]"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-[#059669]/40 hover:bg-slate-50 hover:text-[#0B0F14]"
+                  }`}
                 >
                   <Bell size={15} />
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#E11D48]" />
+                  <span className="absolute right-2 top-2 flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-[#E11D48]" />
+                  </span>
                 </button>
 
                 {alertsOpen && (
-                  <div className="animate-dropdown-in absolute -right-12 top-full z-50 mt-2 w-72 max-w-[90vw] sm:right-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-                    <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2.5">
+                  <div className="animate-dropdown-in absolute -right-12 top-full z-50 mt-2 w-80 max-w-[90vw] sm:right-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-4 py-2.5">
                       <p className="text-xs font-bold text-[#0B0F14]">SLA &amp; Circuit Breaker Alerts</p>
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 font-mono text-[9px] font-bold text-rose-700">
+                        LIVE
+                      </span>
                     </div>
                     <div className="divide-y divide-slate-100 text-xs">
                       <Link
                         href="/reconciliation"
                         onClick={() => setAlertsOpen(false)}
-                        className="block px-4 py-3 hover:bg-slate-50"
+                        className="block px-4 py-3 transition hover:bg-slate-50"
                       >
                         <p className="font-semibold text-[#BE123C]">Expiring Claim Windows (&lt; 24h)</p>
                         <p className="mt-0.5 text-[11px] text-slate-500">
@@ -825,12 +900,21 @@ export default function AppShell({
                       <Link
                         href="/stockouts"
                         onClick={() => setAlertsOpen(false)}
-                        className="block px-4 py-3 hover:bg-slate-50"
+                        className="block px-4 py-3 transition hover:bg-slate-50"
                       >
                         <p className="font-semibold text-amber-700">Dark-Store OOS &amp; Ad-Waste Radar</p>
                         <p className="mt-0.5 text-[11px] text-slate-500">
                           Poll PIN hubs &amp; pause empty-shelf sponsored ads.
                         </p>
+                      </Link>
+                    </div>
+                    <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2">
+                      <Link
+                        href="/actions"
+                        onClick={() => setAlertsOpen(false)}
+                        className="text-[11px] font-semibold text-[#047857] hover:underline"
+                      >
+                        Open Action Centre →
                       </Link>
                     </div>
                   </div>
@@ -845,17 +929,23 @@ export default function AppShell({
                   aria-label="Account options"
                   aria-haspopup="menu"
                   aria-expanded={profileOpen}
-                  className={`flex items-center gap-2 rounded-full border p-1 text-left transition sm:pr-2 ${
+                  className={`flex h-9 items-center gap-2 rounded-full border pl-1 pr-1.5 text-left transition sm:pr-2.5 ${
                     profileOpen
                       ? "border-[#059669]/50 bg-emerald-50/60 shadow-xs"
                       : "border-slate-200 bg-white hover:border-[#059669]/35 hover:bg-slate-50"
                   }`}
                 >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B0F14] to-[#065F46] font-mono text-[11px] font-bold text-white">
+                  <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1220] to-[#059669] font-mono text-[10px] font-bold text-white shadow-xs">
                     {getMonogram(user.name)}
+                    <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
                   </span>
-                  <span className="hidden max-w-28 truncate text-xs font-semibold text-[#0B0F14] 2xl:inline">
-                    {user.name}
+                  <span className="hidden min-w-0 leading-tight lg:block">
+                    <span className="block max-w-28 truncate text-[11px] font-semibold text-[#0B0F14]">
+                      {user.name}
+                    </span>
+                    <span className="block font-mono text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                      {user.role}
+                    </span>
                   </span>
 
                   <ChevronDown
@@ -867,22 +957,31 @@ export default function AppShell({
                 {profileOpen && (
                   <div
                     role="menu"
-                    className="animate-dropdown-in absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+                    className="animate-dropdown-in absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
                   >
-                    <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-xs font-bold text-[#0B0F14]">{user.name}</p>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${
-                            activeOrganization.workspaceMode === "SANDBOX"
-                              ? "bg-amber-100 text-amber-700"
-                              : "bg-emerald-100 text-[#047857]"
-                          }`}
-                        >
-                          {activeOrganization.workspaceMode === "SANDBOX" ? "Sandbox" : "Live Mode"}
+                    <div className="border-b border-slate-100 bg-gradient-to-br from-[#0B1220] to-[#112233] px-4 py-3.5 text-white">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 font-mono text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/40">
+                          {getMonogram(user.name)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="truncate text-xs font-bold text-white">{user.name}</p>
+                            <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-emerald-200">
+                              {user.role}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-slate-300">{user.email}</p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono">
+                        <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-slate-200 truncate max-w-[160px]">
+                          {activeOrganization.name}
+                        </span>
+                        <span className="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-200">
+                          {currentPlanLabel}
                         </span>
                       </div>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500">{user.email}</p>
                     </div>
 
                     <div className="space-y-0.5 p-1.5">
@@ -895,12 +994,20 @@ export default function AppShell({
                         Portfolio HQ (1–20 Brands)
                       </Link>
                       <Link
+                        href="/settings?tab=billing"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 hover:text-[#0B0F14]"
+                      >
+                        <ReceiptText size={14} className="text-[#059669]" />
+                        Billing &amp; GST Invoices
+                      </Link>
+                      <Link
                         href="/settings"
                         onClick={() => setProfileOpen(false)}
                         className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 hover:text-[#0B0F14]"
                       >
                         <Settings size={14} className="text-[#047857]" />
-                        RBAC, Rate Cards &amp; Billing
+                        Team, Rate Cards &amp; Settings
                       </Link>
                       <Link
                         href="/"
@@ -919,7 +1026,7 @@ export default function AppShell({
                         type="button"
                         onClick={() => {
                           setProfileOpen(false);
-                          handleLogout();
+                          setShowLogoutConfirm(true);
                         }}
                         className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-[#E11D48] transition hover:bg-rose-50"
                       >
@@ -936,6 +1043,40 @@ export default function AppShell({
 
         <main id="workspace-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[1480px] flex-1 space-y-5 px-3 py-4 sm:px-6 sm:py-6 xl:px-8">
           <DeskTools role={user.role}/>
+          {billing && (billing.status === "suspended" || billing.status === "expired" || billing.status === "cancelled" || billing.status === "grace" || billing.status === "past_due" || billing.status === "cancelling" || (billing.status === "trial" && billing.days <= 5)) && (
+            <div
+              role="status"
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+                billing.status === "expired" || billing.status === "cancelled" || billing.status === "suspended"
+                  ? "border-rose-300 bg-rose-50 text-rose-900"
+                  : billing.status === "grace" || billing.status === "past_due" || billing.status === "trial"
+                    ? "border-amber-300 bg-amber-50 text-amber-900"
+                    : "border-slate-300 bg-slate-100 text-slate-800"
+              }`}
+            >
+              <span>
+                {billing.status === "suspended"
+                  ? "Workspace suspended by platform administrator. Contact support."
+                  : billing.status === "expired" || billing.status === "cancelled"
+                    ? "Read-Only Mode — Your subscription has ended. Renew in Billing to resume imports, claims & exports."
+                    : billing.status === "grace"
+                      ? `Grace Period Active — ${billing.graceDaysLeft ?? 1} day(s) left before workspace switches to read-only.`
+                      : billing.status === "past_due"
+                        ? "Payment Past Due — Update your Razorpay mandate or settle billing to prevent read-only lock."
+                        : billing.status === "trial"
+                          ? `14-Day Pilot ends in ${billing.days} day(s) — Activate a plan to keep write access.`
+                          : `Subscription scheduled to end on ${billing.end.slice(0, 10)}.`}
+              </span>
+              {billing.status !== "suspended" && (
+                <Link
+                  href="/settings?tab=billing"
+                  className="shrink-0 rounded-lg border border-current/25 bg-white/80 px-3 py-1 font-semibold transition hover:bg-white"
+                >
+                  {billing.status === "cancelling" ? "Resume Plan →" : "Manage Billing →"}
+                </Link>
+              )}
+            </div>
+          )}
           {restricted ? (
             <div className="card-corp rounded-xl p-6" role="status">
               <h2 className="font-semibold">Workspace access required</h2>
@@ -1004,6 +1145,140 @@ export default function AppShell({
           </form>
         </div>
       )}
+      {/* Logout Confirmation Modal */}
+      {showLogoutConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-dialog-title"
+          onClick={() => {
+            if (!loggingOut) setShowLogoutConfirm(false);
+          }}
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-[#060A12]/70 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-dropdown-in w-full max-w-[420px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-[0_28px_80px_-16px_rgba(11,18,32,0.55)]"
+          >
+            {/* Obsidian Architectural Header */}
+            <div className="relative overflow-hidden bg-gradient-to-br from-[#0B1220] via-[#0F1B2E] to-[#0B1220] px-6 pb-5 pt-6 text-white">
+              <div className="pointer-events-none absolute -left-8 -top-10 h-32 w-32 rounded-full bg-rose-500/20 blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-10 -right-8 h-32 w-32 rounded-full bg-emerald-500/15 blur-3xl" />
+
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500/25 to-rose-600/10 text-rose-300 ring-1 ring-rose-400/40 shadow-[0_0_24px_rgba(244,63,94,0.3)]">
+                  <LogOut size={20} />
+                </div>
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => setShowLogoutConfirm(false)}
+                  aria-label="Close confirmation dialog"
+                  className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-slate-300 transition hover:border-white/20 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="relative mt-4">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-rose-300/90">
+                  Session Security
+                </p>
+                <h2
+                  id="logout-dialog-title"
+                  className="font-display mt-1 text-xl font-bold tracking-tight text-white"
+                >
+                  Sign out of PulseShelf?
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300/85">
+                  You&apos;ll need to sign in again to access your reconciliation ledger, claims, and GST workspace.
+                </p>
+              </div>
+            </div>
+
+            {/* Identity & Security Body */}
+            <div className="space-y-4 px-6 py-5">
+              <div className="rounded-2xl border border-slate-200/90 bg-slate-50/80 p-4">
+                <div className="flex items-center gap-3">
+                  <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0B1220] to-[#059669] font-mono text-xs font-bold text-white shadow-sm">
+                    {getMonogram(user.name)}
+                    <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-slate-50 bg-emerald-500" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-bold text-[#0B0F14]">{user.name}</span>
+                      <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-[#047857]">
+                        {user.role}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
+                      {user.email}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 text-[11px]">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-slate-600">
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        activeOrganization.workspaceMode === "SANDBOX"
+                          ? "bg-amber-500"
+                          : "bg-emerald-500"
+                      }`}
+                    />
+                    <span className="truncate max-w-[190px] font-semibold text-[#0B0F14]">
+                      {activeOrganization.name}
+                    </span>
+                  </span>
+                  <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-slate-600">
+                    {currentPlanLabel} · {activeOrganization.workspaceMode === "SANDBOX" ? "SANDBOX" : "LIVE"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2 rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2.5 text-[11px] text-emerald-900">
+                <ShieldCheck size={14} className="mt-0.5 shrink-0 text-[#059669]" />
+                <span>
+                  Your ledger, claims &amp; GST vault remain encrypted. This only ends your current
+                  browser session.
+                </span>
+              </div>
+            </div>
+
+            {/* Balanced 2-Column Action Footer */}
+            <div className="grid grid-cols-2 gap-3 border-t border-slate-100 bg-slate-50/80 px-6 py-4">
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => setShowLogoutConfirm(false)}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-300/90 bg-white px-4 text-xs font-semibold text-[#0B0F14] shadow-xs transition hover:border-slate-400 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Stay Signed In
+                <kbd className="hidden rounded border border-slate-200 bg-slate-100 px-1 py-0.5 font-mono text-[9px] font-medium text-slate-500 sm:inline">
+                  Esc
+                </kbd>
+              </button>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => void handleLogout()}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-[#F43F5E] to-[#E11D48] px-4 text-xs font-semibold text-white shadow-[0_6px_18px_-4px_rgba(225,29,72,0.55)] transition hover:from-[#FB7185] hover:to-[#E11D48] disabled:opacity-60"
+              >
+                {loggingOut ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Signing out...
+                  </>
+                ) : (
+                  <>
+                    <LogOut size={14} /> Yes, Log Out
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <CommandPalette role={user.role}
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}

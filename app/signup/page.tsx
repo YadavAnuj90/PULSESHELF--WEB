@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Building2,
   Calculator,
+  Check,
+  CheckCircle2,
   Loader2,
   Lock,
   Mail,
@@ -18,29 +20,32 @@ import Field from "@/components/Field";
 import { ApiClientError, apiFetch, saveToken } from "@/lib/api";
 import { isEmail, passwordStrength } from "@/lib/validate";
 
-const labels = ["Too weak", "Weak", "Okay", "Good", "Strong"];
-const colors = [
+const strengthLabels = ["Too weak", "Weak", "Okay", "Good", "Strong"];
+const strengthColors = [
   "bg-rose-500",
   "bg-rose-500",
   "bg-amber-400",
   "bg-[#10B981]",
-  "bg-[#34D399]",
+  "bg-[#059669]",
 ];
 
 const WORKSPACE_ROLES = [
   {
     value: "brand",
-    label: "Brand",
+    label: "Brand / D2C",
+    desc: "Single brand",
     icon: Sparkles,
   },
   {
     value: "ca",
     label: "CA / Finance",
+    desc: "Audit & GST",
     icon: Calculator,
   },
   {
     value: "agency",
     label: "Agency",
+    desc: "1–20 brands",
     icon: Building2,
   },
 ] as const;
@@ -48,10 +53,24 @@ const WORKSPACE_ROLES = [
 export default function SignupPage() {
   const router = useRouter();
   const [pw, setPw] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState<string>("");
   const [role, setRole] = useState<string>("brand");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const p = new URLSearchParams(window.location.search).get("plan")?.toLowerCase() ?? "";
+    if (["growth", "scale", "partner", "agency"].includes(p)) {
+      const normalized = p === "agency" ? "partner" : p;
+      setSelectedPlan(normalized);
+      if (normalized === "partner") {
+        setRole("agency");
+      }
+    }
+  }, []);
+
   const strength = passwordStrength(pw);
   const hasMinLen = pw.length >= 8;
   const hasLetter = /[A-Za-z]/.test(pw);
@@ -72,8 +91,9 @@ export default function SignupPage() {
     if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
       er.password = "Use 8+ characters with letters and numbers.";
     }
-    if (!f.get("terms"))
+    if (!f.get("terms")) {
       er.terms = "Please accept the Terms and Privacy Policy.";
+    }
 
     setErrors(er);
     setServerError("");
@@ -95,7 +115,11 @@ export default function SignupPage() {
         },
       );
       saveToken(res.token);
-      router.push("/dashboard");
+      router.push(
+        selectedPlan
+          ? `/settings?tab=billing&plan=${encodeURIComponent(selectedPlan)}`
+          : "/dashboard",
+      );
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.fieldErrors) setErrors(err.fieldErrors);
@@ -110,14 +134,16 @@ export default function SignupPage() {
 
   return (
     <AuthShell
+      mode="signup"
+      eyebrow="14-Day Free Pilot"
       title="Create your workspace"
-      sub="Start your free 14-day pilot. No credit card required."
+      sub="Launch your quick-commerce FinOps ledger in 2 minutes. No credit card required."
       footer={
         <>
           Already have an account?{" "}
           <Link
             href="/login"
-            className="font-semibold text-[#34D399] hover:underline"
+            className="font-semibold text-[#047857] hover:text-[#059669] hover:underline"
           >
             Log in
           </Link>
@@ -125,7 +151,17 @@ export default function SignupPage() {
       }
     >
       <form onSubmit={onSubmit} noValidate className="space-y-3.5">
-        <div className="grid gap-3.5 sm:grid-cols-2">
+        {selectedPlan && (
+          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900">
+            <span>
+              Pilot pre-selected for{" "}
+              <strong className="uppercase">{selectedPlan}</strong> plan
+            </span>
+            <span className="font-mono text-[10px] font-bold text-[#047857]">No card upfront</span>
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field
             label="Full name"
             name="name"
@@ -136,11 +172,11 @@ export default function SignupPage() {
           />
           <Field
             label="Brand or firm"
-            autoComplete="organization"
-            error={errors.brandName}
             name="brandName"
-            placeholder="Your company"
+            autoComplete="organization"
+            placeholder="Acme Fresh Pvt Ltd"
             icon={<Building2 size={15} />}
+            error={errors.brandName}
           />
         </div>
 
@@ -155,29 +191,49 @@ export default function SignupPage() {
         />
 
         <fieldset>
-          <legend className="mb-1.5 text-xs font-semibold tracking-wide text-slate-300">
+          <legend className="mb-1.5 text-[12px] font-semibold tracking-tight text-slate-800">
             Workspace type
           </legend>
           <div className="grid grid-cols-3 gap-2">
-            {WORKSPACE_ROLES.map(({ value, label, icon: Icon }) => (
-              <label key={value} className="relative cursor-pointer">
-                <input
-                  type="radio"
-                  name="role"
-                  value={value}
-                  checked={role === value}
-                  onChange={() => setRole(value)}
-                  className="peer sr-only"
-                />
-                <span className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#0B151C] px-1 py-2.5 text-center text-xs font-semibold text-slate-300 transition-all hover:border-emerald-400/50 hover:text-white peer-checked:border-[#10B981] peer-checked:bg-emerald-500/15 peer-checked:text-[#34D399] peer-focus-visible:ring-2 peer-focus-visible:ring-[#10B981] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#050B0F]">
-                  <Icon size={17} />
-                  {label}
-                </span>
-              </label>
-            ))}
+            {WORKSPACE_ROLES.map(({ value, label, desc, icon: Icon }) => {
+              const selected = role === value;
+              return (
+                <label key={value} className="relative cursor-pointer">
+                  <input
+                    type="radio"
+                    name="role"
+                    value={value}
+                    checked={selected}
+                    onChange={() => setRole(value)}
+                    className="peer sr-only"
+                  />
+                  <span
+                    className={`relative flex h-full flex-col items-start rounded-xl border p-2.5 text-left transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#10B981] peer-focus-visible:ring-offset-2 ${
+                      selected
+                        ? "border-[#059669] bg-emerald-50/70 text-[#0B1220] shadow-xs"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      <Icon
+                        size={15}
+                        className={selected ? "text-[#059669]" : "text-slate-400"}
+                      />
+                      {selected && (
+                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#059669] text-white">
+                          <Check size={10} />
+                        </span>
+                      )}
+                    </div>
+                    <span className="mt-2 text-[11.5px] font-bold leading-tight">{label}</span>
+                    <span className="mt-0.5 text-[10px] text-slate-500">{desc}</span>
+                  </span>
+                </label>
+              );
+            })}
           </div>
           {errors.role && (
-            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-400">
+            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
               {errors.role}
             </p>
           )}
@@ -189,7 +245,7 @@ export default function SignupPage() {
             name="password"
             type="password"
             autoComplete="new-password"
-            placeholder="Create a password"
+            placeholder="Create a strong password"
             aria-describedby="password-requirements"
             icon={<Lock size={15} />}
             value={pw}
@@ -198,36 +254,40 @@ export default function SignupPage() {
           />
           <div
             id="password-requirements"
-            className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400"
+            className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500"
           >
             {[
-              [hasMinLen, "8+ characters"],
+              [hasMinLen, "8+ chars"],
               [hasLetter, "Letter"],
               [hasNumber, "Number"],
             ].map(([met, rule]) => (
               <span
                 key={String(rule)}
-                className={met ? "font-medium text-[#34D399]" : undefined}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${
+                  met
+                    ? "border-emerald-200 bg-emerald-50 text-[#047857]"
+                    : "border-slate-200 bg-slate-50 text-slate-400"
+                }`}
               >
-                {met ? "✓" : "○"} {rule}
+                <CheckCircle2 size={10} /> {rule}
               </span>
             ))}
             {pw && (
               <span
-                className="ml-auto font-semibold text-slate-200"
+                className="ml-auto font-mono text-[10px] font-bold uppercase text-slate-600"
                 aria-live="polite"
               >
-                {labels[strength]}
+                {strengthLabels[strength]}
               </span>
             )}
           </div>
           {pw && (
-            <div className="mt-2 flex gap-1" aria-hidden>
+            <div className="mt-2 flex gap-1" aria-hidden="true">
               {[0, 1, 2, 3].map((i) => (
                 <span
                   key={i}
-                  className={`h-1 flex-1 rounded-full ${
-                    i < strength ? colors[strength] : "bg-white/10"
+                  className={`h-1 flex-1 rounded-full transition-colors ${
+                    i < strength ? strengthColors[strength] : "bg-slate-200"
                   }`}
                 />
               ))}
@@ -236,24 +296,24 @@ export default function SignupPage() {
         </div>
 
         <div>
-          <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-300 sm:text-sm">
+          <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-600">
             <input
               type="checkbox"
               name="terms"
-              className="mt-0.5 h-4 w-4 accent-[#10B981]"
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#059669]"
             />
             <span>
               I agree to the{" "}
               <Link
                 href="/terms"
-                className="font-semibold text-[#34D399] hover:underline"
+                className="font-semibold text-[#047857] hover:underline"
               >
-                Terms
+                Terms of Service
               </Link>{" "}
               and{" "}
               <Link
                 href="/privacy"
-                className="font-semibold text-[#34D399] hover:underline"
+                className="font-semibold text-[#047857] hover:underline"
               >
                 Privacy Policy
               </Link>
@@ -261,33 +321,41 @@ export default function SignupPage() {
             </span>
           </label>
           {errors.terms && (
-            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-400">
+            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
               {errors.terms}
             </p>
           )}
         </div>
 
         {serverError && (
-          <p
+          <div
             role="alert"
-            className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-4 py-3 text-sm font-medium text-rose-200"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
           >
             {serverError}
-          </p>
+          </div>
         )}
 
-        <button type="submit" disabled={loading} aria-busy={loading}>
+        <button
+          type="submit"
+          disabled={loading}
+          aria-busy={loading}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white shadow-[0_8px_22px_-6px_rgba(5,150,105,0.5)] transition hover:bg-[#047857] disabled:cursor-wait disabled:opacity-65"
+        >
           {loading ? (
             <>
-              <Loader2 size={18} className="motion-safe:animate-spin" /> Creating
-              workspace…
+              <Loader2 size={16} className="motion-safe:animate-spin" /> Creating workspace…
             </>
           ) : (
             <>
-              Create workspace <ArrowRight size={17} />
+              Create Free Workspace <ArrowRight size={15} />
             </>
           )}
         </button>
+
+        <p className="text-center font-mono text-[10px] text-slate-400">
+          Setup in 2 minutes · Tally &amp; Zoho ready · Cancel anytime
+        </p>
       </form>
     </AuthShell>
   );

@@ -14,6 +14,7 @@ interface ReauthModalProps {
   title: string;
   description: string;
   requireReason?: boolean;
+  minReasonLength?: number;
   defaultReason?: string;
   confirmLabel?: string;
   onCancel: () => void;
@@ -25,6 +26,7 @@ export default function ReauthModal({
   title,
   description,
   requireReason = true,
+  minReasonLength = 5,
   defaultReason = "",
   confirmLabel = "Verify & Execute",
   onCancel,
@@ -42,8 +44,8 @@ export default function ReauthModal({
     e.preventDefault();
     setError(null);
 
-    if (requireReason && reason.trim().length < 5) {
-      setError("Audit reason must be at least 5 characters.");
+    if (requireReason && reason.trim().length < minReasonLength) {
+      setError(`Audit reason must be at least ${minReasonLength} characters.`);
       return;
     }
 
@@ -128,10 +130,10 @@ export default function ReauthModal({
               <textarea
                 rows={2}
                 required
-                minLength={5}
+                minLength={minReasonLength}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Document ticket reference or business justification (min 5 chars)..."
+                placeholder={`Document ticket reference or business justification (min ${minReasonLength} chars)...`}
                 className="w-full rounded-xl border border-slate-700/80 bg-[#080D13] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
               />
             </div>

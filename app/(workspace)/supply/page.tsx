@@ -20,7 +20,7 @@ type Line = {
   warnings: string[];
   versions: { id: string; qty: number; created: string }[];
   grns: { id: string; invoicedQty: number; grnAcceptedQty: number; grnDate: string }[];
-  financial?: { net: number; cash: number; open: number; status: string };
+  financial?: { invoiceOpen: number; posted: boolean; net: number; cash: number; open: number; status: string };
 };
 type Picked = {
   lot: string;
@@ -393,11 +393,14 @@ function Desk() {
                 <section className={card}>
                   <h2 className="font-semibold">Reconciliation trail</h2>
                   {table(
-                    "PO / SKU|Platform|Status|Net payout|Linked cash|Open discrepancies|Source IDs",
+                    "PO / SKU|Platform|Status|Invoice balance|Net payout|Linked cash|Open discrepancies|Source IDs",
                     lines.map((x) => [
                       x.po + " / " + x.sku,
                       x.platform,
                       x.financial?.status,
+                      x.financial?.posted || x.financial?.invoiceOpen
+                        ? money(x.financial.invoiceOpen)
+                        : "Awaiting invoice",
                       money(x.financial?.net),
                       money(x.financial?.cash),
                       money(x.financial?.open),

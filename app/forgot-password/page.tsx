@@ -62,6 +62,8 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell
+      mode="reset"
+      eyebrow="Account Recovery"
       title="Reset your password"
       sub="Enter your email to generate a 15-minute reset token."
       footer={

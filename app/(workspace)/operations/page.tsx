@@ -15,7 +15,16 @@ import {
   TrendingUp,
   Undo2,
 } from "lucide-react";
+import {
+  OrderFinance,
+  ShipmentTools,
+  type Books,
+  type BillingOption,
+  type ShipmentUpdate,
+} from "./OrderFinance";
 type Ship = {
+  model: string;
+  tracking: ShipmentUpdate[];
   asn: string;
   state: string;
   qty: number;
@@ -79,12 +88,12 @@ type ReviewData = {
     atRisk: number | null;
   }[];
 };
-function documentFor(line: DeskData["orders"][number], ship: Ship, invoice: boolean) {
+function documentFor(line: DeskData["orders"][number], ship: Ship) {
   const win = window.open("", "_blank");
   if (!win) throw Error("Allow pop-ups to print documents");
   win.opener = null;
   const doc = win.document;
-  doc.title = (invoice ? "Invoice draft " : "Delivery note ") + ship.asn;
+  doc.title = "Delivery note " + ship.asn;
   function add(tag: string, value: string) {
     const element = doc.createElement(tag);
     element.textContent = value;
@@ -94,7 +103,7 @@ function documentFor(line: DeskData["orders"][number], ship: Ship, invoice: bool
     "style",
     "body{max-width:850px;margin:48px auto;padding:16px;font:16px/1.6 system-ui;color:#133d34}h1{border-bottom:2px solid #088560}p{border-bottom:1px solid #ddd;padding:8px 0}",
   );
-  add("h1", invoice ? "PulseShelf · Invoice draft" : "PulseShelf · Delivery note");
+  add("h1", "PulseShelf · Delivery note");
   add("h2", line.platform + " · " + line.po + " · " + line.sku);
   add("p", ship.asn + " · " + ship.state);
   add(
@@ -112,13 +121,7 @@ function documentFor(line: DeskData["orders"][number], ship: Ship, invoice: bool
       p.warehouse + " · Batch " + p.batch + " · Expiry " + p.expiry + " · " + p.qty + " units",
     );
   add("h2", ship.qty + " units");
-  if (invoice && ship.value != null) {
-    add("h2", "PO value " + money(ship.value));
-    add(
-      "p",
-      "Draft only. Verify tax, buyer, seller and invoiced quantities in your accounting system before issue.",
-    );
-  } else add("p", "Received by _______________________     Date ____________");
+  add("p", "Received by _______________________     Date ____________");
   win.print();
 }
 type DeskData = ReviewData & {
@@ -169,6 +172,8 @@ type DeskData = ReviewData & {
   version: string;
   finance: boolean;
   user: string;
+  billing: BillingOption[];
+  carriers: string[];
   today: string;
   sheet: boolean;
   orderHeader: string;
@@ -190,8 +195,9 @@ type DeskData = ReviewData & {
     warnings: string[];
     versions: { id: string }[];
     financial?: { status: string; open: number; contribution: number | null };
+    books?: Books;
     shipments: Ship[];
-    timeline: { evidence:string;step: string; at: string; by: string }[];
+    timeline: { evidence: string; step: string; at: string; by: string }[];
   }[];
   channels: { channel: string; id: string; delivery: string; gross?: number; gap: number | null }[];
   alerts: {
@@ -411,6 +417,22 @@ function Desk() {
           action[k] = await v.text();
         } else action[k] = ["counted", "qty", "minutes"].includes(k) ? Number(v) : v;
       }
+      if (base.kind === "settle" && !action.receipt) delete action.receipt;
+      if (base.kind === "invoice") {
+        const lines = form.getAll("asn").map((asn, index) => {
+          const value = (key: string) => String(form.getAll(key)[index] ?? "");
+          return {
+            asn,
+            snapshot: value("snapshot") || undefined,
+            units: Number(value("units")),
+            gross: value("gross"),
+            igst: value("igst"),
+            cgst: value("cgst"),
+            sgst: value("sgst"),
+          };
+        });
+        Object.assign(action, lines[0], { extra: lines.slice(1) });
+      }
       if (base.kind === "bulk") {
         action.lines = form.getAll("lines");
         if (action.decision === "reject") delete action.due;
@@ -483,7 +505,9 @@ function Desk() {
         className="flex flex-wrap gap-3 items-end text-xs font-medium"
       >
         {children}
-        {!["schedule", "sync", "observe"].includes(String(base.kind)) &&
+        {!["schedule", "sync", "observe", "settle", "invoice", "registerCarrier"].includes(
+          String(base.kind),
+        ) &&
           field(
             "evidence",
             base.kind === "rma"
@@ -1128,7 +1152,7 @@ function Desk() {
                       {d.finance && (
                         <p>
                           Expected {money(r.expected!)} · Credited {money(r.settled!)} ·{" "}
-                          {r.stage === "Cancelled" ? "Cancelled" : money(open) + " open"}
+                          {r.stage === "Cancelled" ? "Cancelled" : money(open) + " in open claims"}
                         </p>
                       )}
                       {r.stage === "Opened" && (
@@ -1241,14 +1265,18 @@ function Desk() {
                   <p>
                     Due {x.due || "unscheduled"} {x.value != null && " · " + money(x.value)}{" "}
                     {x.financial &&
-                      " · " + x.financial.status + " · " + money(x.financial.open) + " open"}
+                      " · " +
+                        x.financial.status +
+                        " · " +
+                        money(x.financial.open) +
+                        " in open claims"}
                   </p>
                   <p className="text-amber-700">{x.warnings.join(" · ")}</p>
                   {x.financial?.contribution != null && (
                     <p>Matched payout less batch cost · {money(x.financial.contribution)}</p>
                   )}
                   {x.shipments.map((y) => (
-                    <p key={y.asn}>
+                    <div className="grid gap-2 border-t border-slate-200 pt-3" key={y.asn}>
                       {y.asn} · {y.state} · {y.qty} units · Appointment {y.appointment}
                       {["Approved", "Dispatched", "Delivered", "Received"].includes(y.state) && (
                         <span className="flex gap-3 flex-wrap">
@@ -1256,7 +1284,7 @@ function Desk() {
                             className="underline cursor-pointer"
                             onClick={() => {
                               try {
-                                documentFor(x, y, false);
+                                documentFor(x, y);
                               } catch {
                                 fail("Allow pop-ups to print");
                               }
@@ -1264,24 +1292,21 @@ function Desk() {
                           >
                             Print delivery note
                           </button>
-                          {d.finance && (
-                            <button
-                              className="underline cursor-pointer"
-                              onClick={() => {
-                                try {
-                                  documentFor(x, y, true);
-                                } catch {
-                                  fail("Allow pop-ups to print");
-                                }
-                              }}
-                            >
-                              Print invoice draft
-                            </button>
-                          )}
                         </span>
                       )}
-                    </p>
+                      <ShipmentTools
+                        billing={d.billing}
+                        ship={y}
+                        books={x.books}
+                        carriers={d.carriers}
+                        form={form}
+                        today={d.today}
+                      />
+                    </div>
                   ))}
+                  {x.books && (
+                    <OrderFinance po={x.po} books={x.books} today={d.today} form={form} />
+                  )}
                   {x.timeline.map((y, i) => (
                     <p key={i} className={muted}>
                       {date(y.at)} · {y.step} · {y.by} · {y.evidence}

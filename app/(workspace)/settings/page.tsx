@@ -1,21 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { triggerCsvDownload } from "@/lib/sample-csv";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Database,
   Download,
   History,
+  Loader2,
   MessageSquareText,
   Percent,
   Plug,
   RefreshCw,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserPlus,
   Users,
+  Zap,
 } from "lucide-react";
 import {
   useWorkspace,
@@ -58,7 +65,13 @@ interface BriefLog {
   sentAt: string;
 }
 
+const billingTime=(iso:string)=>new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true}).format(new Date(iso))+" IST";
 interface InvoiceRecord {
+  paidAt?:string;
+  liveCapture?:boolean;
+  razorpayPaymentId?:string;
+  razorpayOrderId:string;
+  terms?:{start:string;end:string;expires:string;credit:number;discount:number};
   id: string;
   plan: string;
   billingCycle: string;
@@ -67,9 +80,84 @@ interface InvoiceRecord {
   totalAmountInr: number;
   gstin?: string;
   invoiceNumber: string;
+  draftReference?: string;
+  creditNoteNumber?: string;
+  paymentMethod?: "RAZORPAY" | "AUTOPAY" | "NEFT" | "SANDBOX";
+  utrNumber?: string;
+  tdsDeductedInr?: number;
   status: string;
   issuedAt: string;
+  review?: string;
+  refunds?: Array<{
+    key: string;
+    amount: number;
+    tax: number;
+    reason: string;
+    status: string;
+  }>;
 }
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+function safeFileToken(raw: string): string {
+  return raw.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "invoice";
+}
+
+function exportPayments(invoices: InvoiceRecord[]) {
+  const rows = [["Invoice", "Status", "Mode", "Plan", "Cycle", "Payment ID", "Order ID", "Paid IST", "Service start IST", "Service end IST", "Taxable INR", "GST INR", "Total INR", "Refunded INR", "Net INR"]];
+  for (const i of invoices) {
+    if (!i.paidAt) continue;
+    const refunds = (i.refunds ?? []).reduce((n, r) => n + (r.status === "processed" ? r.amount : 0), 0);
+    const term = !i.review && i.terms;
+    rows.push([i.invoiceNumber, i.review ? "Review" : i.status,
+      i.liveCapture === undefined ? "Legacy" : i.liveCapture ? "Live" : "Test",
+      i.plan, i.billingCycle, i.razorpayPaymentId ?? "", i.razorpayOrderId, billingTime(i.paidAt),
+      term ? billingTime(term.start) : "", term ? billingTime(term.end) : "",
+      i.baseAmountInr.toFixed(2), i.gstAmountInr.toFixed(2), i.totalAmountInr.toFixed(2),
+      (refunds / 100).toFixed(2), ((Math.round(i.totalAmountInr * 100) - refunds) / 100).toFixed(2)]);
+  }
+  const cell = (s: string) => '"' + (/^\s*[=+@-]/.test(s) ? "'" : "") + s.replaceAll('"', '""') + '"';
+  triggerCsvDownload("PulseShelf_Payments.csv", rows.map(row => row.map(cell).join(",")).join("\r\n"));
+}
+
+interface BillingPlanCatalogItem {
+  monthly: number;
+  annual: number;
+  label: string;
+  maxBrands: number;
+  maxSkus: number;
+}
+
+interface BillingQuoteResponse {
+  plan: "growth" | "scale" | "partner";
+  cycle: "monthly" | "annual";
+  baseAmountInr: number;
+  gstAmountInr: number;
+  totalAmountInr: number;
+  terms: {
+    discount: number;
+    credit: number;
+    list: number;
+    coupon?: string;
+    quoteId: string;
+    start: string;
+    end: string;
+  };
+}
+
+const INDIA_GST_STATES = [
+  ["07", "07 · Delhi"],
+  ["06", "06 · Haryana"],
+  ["09", "09 · Uttar Pradesh"],
+  ["19", "19 · West Bengal"],
+  ["24", "24 · Gujarat"],
+  ["27", "27 · Maharashtra"],
+  ["29", "29 · Karnataka"],
+  ["32", "32 · Kerala"],
+  ["33", "33 · Tamil Nadu"],
+  ["36", "36 · Telangana"],
+  ["08", "08 · Rajasthan"],
+  ["03", "03 · Punjab"],
+] as const;
 
 interface AuditLogRecord {
   id: string;
@@ -248,11 +336,72 @@ export default function SettingsPage() {
     maxSkus: number;
     usedSkus: number;
   } | null>(null);
+  const [billingOwner, setBillingOwner] = useState(true);
+  const [billingLinked, setBillingLinked] = useState(false);
+  const [billingRecurring, setBillingRecurring] = useState<string | undefined>(undefined);
+  const [billingState, setBillingState] = useState<{
+    end: string;
+    status: string;
+    days: number;
+    graceDays?: number;
+    graceEndsAt?: string | null;
+    graceDaysLeft?: number;
+    writable: boolean;
+    plan: string;
+  } | null>(null);
+  const [billingCap, setBillingCap] = useState<Record<string, number> | null>(null);
+  const [billingUsage, setBillingUsage] = useState<Record<string, number> | null>(null);
+  const [billingPlans, setBillingPlans] = useState<
+    Record<"growth" | "scale" | "partner", BillingPlanCatalogItem>
+  >({
+    growth: { monthly: 14999, annual: 11999, label: "Growth Brand", maxBrands: 1, maxSkus: 100 },
+    scale: { monthly: 24999, annual: 19999, label: "Scale Command", maxBrands: 1, maxSkus: 500 },
+    partner: { monthly: 39999, annual: 31999, label: "Agency & CA Partner", maxBrands: 20, maxSkus: 2500 },
+  });
+  const [billEmail, setBillEmail] = useState("");
+  const [billAddress, setBillAddress] = useState("");
+  const [billStateCode, setBillStateCode] = useState("27");
+  const [billProfileNext, setBillProfileNext] = useState<{ plan: string; cycle: string } | undefined>(
+    undefined,
+  );
+  const [billCancelling, setBillCancelling] = useState(false);
+  const [couponCode, setCouponCode] = useState("");
+  const [quotePreview, setQuotePreview] = useState<BillingQuoteResponse | null>(null);
+  const [schedulePlan, setSchedulePlan] = useState<"growth" | "scale" | "partner">("growth");
+  const [scheduleCycle, setScheduleCycle] = useState<"monthly" | "annual">("monthly");
+  const [cancelReasonInput, setCancelReasonInput] = useState("");
+  const [managingBilling, setManagingBilling] = useState(false);
+  const [highlightedPlan, setHighlightedPlan] = useState("");
+  const [invoiceFilter, setInvoiceFilter] = useState<"all" | "paid" | "open">("all");
+  const [exportFy, setExportFy] = useState("2026-27");
+  const [exportingZip, setExportingZip] = useState(false);
+  const [lastPaidInvoice, setLastPaidInvoice] = useState<{ id: string; invoiceNumber: string } | null>(null);
+  const [syncingInvoiceId, setSyncingInvoiceId] = useState<string | null>(null);
+  const [emailingInvoiceId, setEmailingInvoiceId] = useState<string | null>(null);
   const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [billingTestMode, setBillingTestMode] = useState(false);
+  const [autoPayInTestMode, setAutoPayInTestMode] = useState(true);
+  const [showAllMeters, setShowAllMeters] = useState(false);
+  const [testCheckoutModal, setTestCheckoutModal] = useState<{
+    invoiceId: string;
+    plan: string;
+    cycle: string;
+    totalInr: number;
+    step: "creating" | "authorizing" | "issuing" | "done";
+    invoiceNumber?: string;
+  } | null>(null);
   const [whatsappCloudConfigured, setWhatsappCloudConfigured] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [purgeSlug, setPurgeSlug] = useState("");
   const [purging, setPurging] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const p = new URLSearchParams(window.location.search).get("plan")?.toLowerCase() ?? "";
+    if (["growth", "scale", "partner"].includes(p)) {
+      setHighlightedPlan(p);
+    }
+  }, []);
 
   useEffect(() => {
     if (!me?.activeOrganization) return;
@@ -300,12 +449,36 @@ export default function SettingsPage() {
                 logs: BriefLog[];
               }>("/api/notifications/brief-preview")
             : null,
-          finance ? cachedApiFetch<{
+          finance ? apiFetch<{
             ok: true;
             currentPlan: string;
+            owner?: boolean;
+            linked?: boolean;
+            recurring?: string;
+            state?: {
+              end: string;
+              status: string;
+              days: number;
+              graceDays?: number;
+              graceEndsAt?: string | null;
+              graceDaysLeft?: number;
+              writable: boolean;
+              plan: string;
+            };
+            cap?: Record<string, number>;
+            usage?: Record<string, number>;
+            profile?: {
+              email?: string;
+              address?: string;
+              state?: string;
+              next?: { plan: string; cycle: string };
+              cancelling?: boolean;
+            };
+            plans?: Record<"growth" | "scale" | "partner", BillingPlanCatalogItem>;
             gstin: string;
             quotas?: { maxBrands: number; usedBrands: number; maxSkus: number; usedSkus: number };
             razorpayConfigured?: boolean;
+            isTestMode?: boolean;
             invoices: InvoiceRecord[];
           }>("/api/billing") : null,
           finance ? cachedApiFetch<{
@@ -358,7 +531,22 @@ export default function SettingsPage() {
         setCurrentPlan(billRes.currentPlan);
         setGstin(billRes.gstin);
         setQuotas(billRes.quotas ?? null);
+        setBillingOwner(billRes.owner ?? true);
+        setBillingLinked(Boolean(billRes.linked));
+        setBillingRecurring(billRes.recurring);
+        setBillingState(billRes.state ?? null);
+        setBillingCap(billRes.cap ?? null);
+        setBillingUsage(billRes.usage ?? null);
+        if (billRes.plans) setBillingPlans(billRes.plans);
+        if (billRes.profile) {
+          setBillEmail(billRes.profile.email ?? "");
+          setBillAddress(billRes.profile.address ?? "");
+          if (billRes.profile.state) setBillStateCode(billRes.profile.state);
+          setBillProfileNext(billRes.profile.next);
+          setBillCancelling(Boolean(billRes.profile.cancelling));
+        }
         setRazorpayConfigured(Boolean(billRes.razorpayConfigured));
+        setBillingTestMode(Boolean(billRes.isTestMode));
         setInvoices(billRes.invoices);
       }
       if (auditRes) {
@@ -432,20 +620,260 @@ export default function SettingsPage() {
     }
   }
 
+  async function downloadBillingPdf(urlPath: string, fileName: string) {
+    try {
+      const token = getStoredToken();
+      const res = await fetch(urlPath, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        let msg = "PDF unavailable. Check payment status and supplier settings.";
+        try {
+          const data = (await res.json()) as { error?: string; message?: string };
+          if (data.error || data.message) msg = data.error || data.message || msg;
+        } catch {
+          // keep default message
+        }
+        setActionError(msg);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "PDF download failed.");
+    }
+  }
+
+  async function downloadFyZip() {
+    setExportingZip(true);
+    setActionError("");
+    try {
+      const token = getStoredToken();
+      const urlPath = `/api/billing/invoices/export-zip?fy=${encodeURIComponent(exportFy)}`;
+      const res = await fetch(urlPath, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        let msg = "No paid invoices available for this Financial Year.";
+        try {
+          const data = (await res.json()) as { error?: string; message?: string };
+          if (data.error || data.message) msg = data.error || data.message || msg;
+        } catch {
+          // keep default
+        }
+        setActionError(msg);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `PulseShelf_GST_Invoices_${exportFy === "ALL" ? "ALL" : `FY_${safeFileToken(exportFy)}`}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setBanner(`Downloaded bulk GST invoice archive (${exportFy === "ALL" ? "All Paid" : `FY ${exportFy}`}).`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "ZIP export failed.");
+    } finally {
+      setExportingZip(false);
+    }
+  }
+
+  async function syncInvoiceStatus(inv: InvoiceRecord) {
+    setSyncingInvoiceId(inv.id);
+    setActionError("");
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        synced: boolean;
+        alreadyPaid?: boolean;
+        message?: string;
+        invoice?: InvoiceRecord;
+      }>(`/api/billing/invoices/${inv.id}/sync`, { method: "POST" });
+      if (res.synced || res.alreadyPaid) {
+        setLastPaidInvoice({ id: inv.id, invoiceNumber: inv.invoiceNumber });
+        setBanner(`Payment confirmed! GST Invoice ${inv.invoiceNumber} is now ready to download.`);
+        await reloadMe();
+        await loadAll();
+      } else {
+        setBanner(res.message || "Payment is still awaiting capture from Razorpay.");
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not check payment status.");
+    } finally {
+      setSyncingInvoiceId(null);
+    }
+  }
+
+  async function emailInvoicePdf(inv: InvoiceRecord) {
+    setEmailingInvoiceId(inv.id);
+    setActionError("");
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        recipient: string;
+        driver: string;
+      }>(`/api/billing/invoices/${inv.id}/email`, {
+        method: "POST",
+        body: JSON.stringify(billEmail.trim() ? { email: billEmail.trim() } : {}),
+      });
+      setBanner(
+        `GST Invoice ${inv.invoiceNumber} queued to ${res.recipient} (${res.driver === "resend" ? "sent via Resend" : "simulated dev mode"}).`,
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not email invoice PDF.");
+    } finally {
+      setEmailingInvoiceId(null);
+    }
+  }
+
+  async function previewPlanQuote(plan: "growth" | "scale" | "partner") {
+    setActionError("");
+    try {
+      const q = await apiFetch<Omit<BillingQuoteResponse, "plan" | "cycle">>(
+        "/api/billing/quote",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            plan,
+            billingCycle,
+            gstin,
+            ...(couponCode.trim() ? { coupon: couponCode.trim().toUpperCase() } : {}),
+          }),
+        },
+      );
+      setQuotePreview({ ...q, plan, cycle: billingCycle });
+      setBanner(`Quoted ${plan.toUpperCase()} (${billingCycle}): ₹${q.totalAmountInr.toLocaleString("en-IN")} incl. 18% GST.`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not generate quote.");
+    }
+  }
+
+  async function manageBillingAction(payload: Record<string, unknown>, successText: string) {
+    setManagingBilling(true);
+    setActionError("");
+    try {
+      await apiFetch("/api/billing/manage", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      setBanner(successText);
+      await reloadMe();
+      await loadAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Billing update failed.");
+    } finally {
+      setManagingBilling(false);
+    }
+  }
+
+  async function runTestAutoComplete(
+    invoiceId: string,
+    meta: { plan: string; cycle: string; totalInr: number },
+  ) {
+    setTestCheckoutModal({
+      invoiceId,
+      plan: meta.plan,
+      cycle: meta.cycle,
+      totalInr: meta.totalInr,
+      step: "authorizing",
+    });
+    try {
+      await new Promise((r) => setTimeout(r, 450));
+      setTestCheckoutModal((prev) => (prev ? { ...prev, step: "issuing" } : null));
+      const res = await apiFetch<{
+        ok: true;
+        invoice: InvoiceRecord;
+        currentPlan: string;
+      }>(`/api/billing/invoices/${encodeURIComponent(invoiceId)}/test-complete`, {
+        method: "POST",
+      });
+      setTestCheckoutModal((prev) =>
+        prev
+          ? { ...prev, step: "done", invoiceNumber: res.invoice.invoiceNumber }
+          : null,
+      );
+      setLastPaidInvoice({
+        id: res.invoice.id,
+        invoiceNumber: res.invoice.invoiceNumber,
+      });
+      setBanner(
+        `Test payment auto-completed! Activated ${meta.plan.toUpperCase()} · GST Invoice ${res.invoice.invoiceNumber}.`,
+      );
+      await new Promise((r) => setTimeout(r, 900));
+      setTestCheckoutModal(null);
+      setQuotePreview(null);
+      await reloadMe();
+      await loadAll();
+    } catch (err) {
+      setTestCheckoutModal(null);
+      setActionError(err instanceof Error ? err.message : "Test payment auto-completion failed.");
+    }
+  }
+
+  async function completePendingTestInvoice(inv: InvoiceRecord) {
+    setSyncingInvoiceId(inv.id);
+    setActionError("");
+    try {
+      await runTestAutoComplete(inv.id, {
+        plan: inv.plan,
+        cycle: inv.billingCycle,
+        totalInr: inv.totalAmountInr,
+      });
+    } finally {
+      setSyncingInvoiceId(null);
+    }
+  }
+
   async function subscribePlan(plan: "growth" | "scale" | "partner") {
     setSubscribing(true);
+    setActionError("");
     try {
+      const matchingQuoteId =
+        quotePreview && quotePreview.plan === plan && quotePreview.cycle === billingCycle
+          ? quotePreview.terms.quoteId
+          : undefined;
+      if (!matchingQuoteId) {
+        await previewPlanQuote(plan);
+        return;
+      }
       const checkout = await apiFetch<{
         ok: true;
         mode: "razorpay" | "sandbox";
+        isTestMode?: boolean;
         razorpayKeyId: string | null;
         orderId: string;
         amountPaisa: number;
         invoice: InvoiceRecord;
       }>("/api/billing/checkout", {
         method: "POST",
-        body: JSON.stringify({ plan, billingCycle, gstin }),
+        body: JSON.stringify({
+          plan,
+          billingCycle,
+          gstin,
+          ...(couponCode.trim() ? { coupon: couponCode.trim().toUpperCase() } : {}),
+          ...(matchingQuoteId ? { quoteId: matchingQuoteId } : {}),
+        }),
       });
+
+      const shouldAutoComplete =
+        checkout.mode === "sandbox" || (Boolean(checkout.isTestMode) && autoPayInTestMode);
+
+      if (shouldAutoComplete) {
+        await runTestAutoComplete(checkout.invoice.id, {
+          plan,
+          cycle: billingCycle,
+          totalInr: checkout.invoice.totalAmountInr,
+        });
+        return;
+      }
 
       if (checkout.mode === "razorpay" && checkout.razorpayKeyId) {
         await new Promise<void>((resolve, reject) => {
@@ -464,6 +892,11 @@ export default function SettingsPage() {
               name: "PulseShelf",
               description: `${plan.toUpperCase()} (${billingCycle}) incl. 18% GST`,
               order_id: checkout.orderId,
+              prefill: {
+                name: me?.user?.name || "",
+                email: billEmail || me?.user?.email || "",
+              },
+              theme: { color: "#059669" },
               handler: async (resp: {
                 razorpay_order_id: string;
                 razorpay_payment_id: string;
@@ -482,6 +915,10 @@ export default function SettingsPage() {
                       }),
                     },
                   );
+                  setLastPaidInvoice({
+                    id: verified.invoice.id,
+                    invoiceNumber: verified.invoice.invoiceNumber,
+                  });
                   setBanner(
                     `Payment verified! Activated ${plan.toUpperCase()} · GST Invoice ${verified.invoice.invoiceNumber}.`,
                   );
@@ -490,7 +927,12 @@ export default function SettingsPage() {
                   reject(err);
                 }
               },
-              modal: { ondismiss: () => resolve() },
+              modal: {
+                ondismiss: () => {
+                  void loadAll();
+                  resolve();
+                },
+              },
             });
             rzp.open();
           };
@@ -505,16 +947,10 @@ export default function SettingsPage() {
           script.onerror = () => reject(new Error("Failed to load Razorpay Checkout."));
           document.body.appendChild(script);
         });
-      } else {
-        const res = await apiFetch<{ ok: true; invoice: InvoiceRecord }>("/api/billing/subscribe", {
-          method: "POST",
-          body: JSON.stringify({ plan, billingCycle, gstin }),
-        });
-        setBanner(
-          `Activated ${plan.toUpperCase()} plan · GST Invoice ${res.invoice.invoiceNumber} (₹${res.invoice.totalAmountInr.toLocaleString("en-IN")} incl. 18% GST).`,
-        );
       }
 
+      setQuotePreview(null);
+      await reloadMe();
       await loadAll();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
@@ -1293,129 +1729,954 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* TAB 3: Razorpay Billing & 18% GST */}
+      {/* TAB 3: Razorpay Billing, Grace Period, Quotas & 18% GST */}
       {tab === "billing" && (
-        <div className="space-y-5">
-          <div className="card-corp flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Active Subscription</p>
-              <div className="mt-1 flex flex-wrap items-center gap-2.5">
-                <p className="font-display text-2xl font-bold capitalize text-[#0B0F14]">
-                  {currentPlan} Workspace
-                </p>
-                <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#047857]">
-                  {razorpayConfigured ? "Razorpay Checkout Active" : "Instant Sandbox Billing"}
-                </span>
+        <div className="space-y-6">
+          {/* Executive Hero Subscription Card */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="relative overflow-hidden bg-[#0B1220] px-6 py-5 text-white">
+              <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-500/15 blur-3xl" />
+              <div className="relative flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-emerald-300">
+                      Subscription &amp; Billing Control
+                    </span>
+                    {billingTestMode ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
+                        <Zap size={10} /> TEST MODE
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200">
+                        <ShieldCheck size={10} /> {razorpayConfigured ? "LIVE RAZORPAY" : "SANDBOX"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <h2 className="font-display text-2xl font-bold capitalize tracking-tight text-white">
+                      {currentPlan} Workspace
+                    </h2>
+                    {billingState && (
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                          billingState.status === "active"
+                            ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-200"
+                            : billingState.status === "grace" ||
+                                billingState.status === "past_due" ||
+                                billingState.status === "trial"
+                              ? "border-amber-400/40 bg-amber-500/20 text-amber-200"
+                              : "border-rose-400/40 bg-rose-500/20 text-rose-200"
+                        }`}
+                      >
+                        {billingState.status.replace("_", " ")} ·{" "}
+                        {billingState.status === "grace"
+                          ? `${billingState.graceDaysLeft ?? 1}d grace left`
+                          : `${billingState.days}d left`}
+                      </span>
+                    )}
+                  </div>
+                  {billingState && (
+                    <p className="mt-1.5 font-mono text-[11px] text-slate-300 tabular-nums">
+                      {currentPlan === "pilot" ? "Trial ends" : "Paid through"}{" "}
+                      {billingTime(billingState.end)}
+                      {billingState.graceEndsAt
+                        ? ` · Grace ends ${billingTime(billingState.graceEndsAt)} (${billingState.graceDays ?? 3}d)`
+                        : ""}
+                      {billingRecurring ? ` · AutoPay: ${billingRecurring}` : ""}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-col items-end gap-2.5">
+                  <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuotePreview(null);
+                        setBillingCycle("monthly");
+                      }}
+                      className={`rounded-lg px-3 py-1.5 transition ${
+                        billingCycle === "monthly"
+                          ? "bg-white text-[#0B1220] shadow-sm"
+                          : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      Monthly
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuotePreview(null);
+                        setBillingCycle("annual");
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                        billingCycle === "annual"
+                          ? "bg-emerald-500 text-[#0B1220] shadow-sm"
+                          : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      Annual
+                      <span
+                        className={`rounded px-1 py-0.5 font-mono text-[9px] font-bold ${
+                          billingCycle === "annual"
+                            ? "bg-[#0B1220]/15 text-[#0B1220]"
+                            : "bg-emerald-500/20 text-emerald-300"
+                        }`}
+                      >
+                        -20%
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {billingTestMode && (
+                      <button
+                        type="button"
+                        onClick={() => setAutoPayInTestMode((v) => !v)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[10px] font-semibold transition ${
+                          autoPayInTestMode
+                            ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                            : "border-white/15 bg-white/5 text-slate-300 hover:bg-white/10"
+                        }`}
+                        title="When enabled in dev/test mode, checkout auto-settles and auto-closes instead of holding on a Razorpay QR timer."
+                      >
+                        <Zap size={10} />
+                        Auto-Pay (Test): {autoPayInTestMode ? "ON" : "OFF"}
+                      </button>
+                    )}
+                    <Link
+                      href="/success"
+                      className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
+                    >
+                      AutoPay Mandates →
+                    </Link>
+                  </div>
+                </div>
               </div>
-              {quotas && (
-                <p className="mt-1.5 font-mono text-[11px] text-slate-600">
-                  Quotas: {quotas.usedBrands}/{quotas.maxBrands} Brands · {quotas.usedSkus}/
-                  {quotas.maxSkus} SKUs
-                </p>
-              )}
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <input
-                value={gstin}
-                onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                placeholder="Company GSTIN"
-                className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 font-mono text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
-              />
-              <button
-                type="button"
-                onClick={() => setBillingCycle((c) => (c === "monthly" ? "annual" : "monthly"))}
-                className="btn-ghost rounded-xl px-3.5 py-2 text-xs"
-              >
-                Cycle: {billingCycle === "annual" ? "Annual (20% Off)" : "Monthly"}
-              </button>
-            </div>
+
+            {billingUsage && billingCap && (() => {
+              const allMeters = [
+                ["Brands", billingUsage.brands ?? quotas?.usedBrands ?? 1, billingCap.brands ?? quotas?.maxBrands ?? 1],
+                ["SKUs", billingUsage.skus ?? quotas?.usedSkus ?? 0, billingCap.skus ?? quotas?.maxSkus ?? 100],
+                ["Team Seats", billingUsage.seats ?? 1, billingCap.seats ?? 5],
+                ["Orders / mo", billingUsage.orders ?? 0, billingCap.orders ?? 500],
+                ["PIN Monitors", billingUsage.pins ?? 0, billingCap.pins],
+                ["Connections", billingUsage.integrations ?? 0, billingCap.integrations],
+                ["Records / mo", billingUsage.records ?? 0, billingCap.records],
+                ["API Calls / mo", billingUsage.api ?? 0, billingCap.api],
+                ["AI Requests / mo", billingUsage.ai ?? 0, billingCap.ai],
+                ["Syncs / mo", billingUsage.automations ?? 0, billingCap.automations],
+                ["Imports (MB)", Math.ceil((billingUsage.storage ?? 0) / 1000000), billingCap.storage / 1000000],
+              ] as const;
+              const visibleMeters = showAllMeters ? allMeters : allMeters.slice(0, 4);
+              return (
+                <div className="px-6 py-4">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {visibleMeters.map(([label, used, max]) => {
+                      const pct =
+                        max >= Number.MAX_SAFE_INTEGER
+                          ? 8
+                          : Math.min(100, Math.round((used / Math.max(1, max)) * 100));
+                      return (
+                        <div
+                          key={label}
+                          className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5"
+                        >
+                          <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                            <span>{label}</span>
+                            <span className="font-mono font-semibold text-[#0B0F14] tabular-nums">
+                              {used.toLocaleString("en-IN")}/
+                              {max >= Number.MAX_SAFE_INTEGER ? "∞" : max.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                pct >= 90 ? "bg-rose-500" : pct >= 70 ? "bg-amber-500" : "bg-[#059669]"
+                              }`}
+                              style={{ width: `${Math.max(pct, used > 0 ? 4 : 0)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-3 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">
+                      {billingTestMode && autoPayInTestMode
+                        ? "Test Mode Auto-Pay is ON — plan checkouts settle automatically and close in ~1s."
+                        : "All prices exclude 18% GST (100% ITC claimable with valid GSTIN)."}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllMeters((v) => !v)}
+                      className="inline-flex items-center gap-1 font-semibold text-[#047857] hover:underline"
+                    >
+                      {showAllMeters ? (
+                        <>
+                          Show fewer meters <ChevronUp size={13} />
+                        </>
+                      ) : (
+                        <>
+                          Show all {allMeters.length} usage meters <ChevronDown size={13} />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
+
+          {/* Streamlined GSTIN & Promo Strip */}
+          {billingOwner && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-xs shadow-sm">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="font-semibold text-[#0B0F14]">Checkout Details</span>
+                <input
+                  value={gstin}
+                  maxLength={15}
+                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                  placeholder="Company GSTIN (for 18% ITC)"
+                  className="w-56 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                />
+                {GSTIN_REGEX.test(gstin.trim().toUpperCase()) ? (
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-800">
+                    B2B ITC Ready
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800">
+                    Optional · B2C without GSTIN
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">Promo</span>
+                <input
+                  value={couponCode}
+                  onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                  placeholder="PROMO CODE"
+                  className="w-36 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                />
+              </div>
+            </div>
+          )}
+
+          {billingLinked && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+              This brand workspace is billed under its parent organization account. Switch to the primary billing workspace to modify plans.
+            </div>
+          )}
+
+          {quotePreview && (
+            <div className="rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-white to-teal-50/70 p-5 text-xs text-emerald-950 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Sparkles size={14} className="text-[#059669]" />
+                    <span className="font-bold uppercase tracking-wide text-[#047857]">
+                      Order Quote Ready · {quotePreview.plan} ({quotePreview.cycle})
+                    </span>
+                    <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] text-slate-600 ring-1 ring-slate-200">
+                      {billingTime(quotePreview.terms.start).slice(0, 12)} →{" "}
+                      {billingTime(quotePreview.terms.end).slice(0, 12)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] tabular-nums text-slate-700">
+                    <span>List: ₹{(quotePreview.terms.list / 100).toLocaleString("en-IN")}</span>
+                    {quotePreview.terms.credit > 0 && (
+                      <span className="text-emerald-700">
+                        Proration: -₹{(quotePreview.terms.credit / 100).toLocaleString("en-IN")}
+                      </span>
+                    )}
+                    {quotePreview.terms.discount > 0 && (
+                      <span className="text-emerald-700">
+                        Coupon: -₹{(quotePreview.terms.discount / 100).toLocaleString("en-IN")}
+                      </span>
+                    )}
+                    <span>GST (18%): ₹{quotePreview.gstAmountInr.toLocaleString("en-IN")}</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="text-right">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                      Net Payable
+                    </p>
+                    <p className="font-display text-xl font-bold text-[#0B0F14] tabular-nums">
+                      ₹{quotePreview.totalAmountInr.toLocaleString("en-IN")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!billingOwner || subscribing}
+                    onClick={() => void subscribePlan(quotePreview.plan)}
+                    className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-semibold shadow-sm disabled:opacity-50"
+                  >
+                    {subscribing ? (
+                      <>
+                        <Loader2 size={13} className="animate-spin" /> Processing...
+                      </>
+                    ) : billingTestMode && autoPayInTestMode ? (
+                      <>
+                        <Zap size={13} /> Confirm &amp; Auto-Pay (Test)
+                      </>
+                    ) : (
+                      <>Confirm &amp; Pay →</>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-4 md:grid-cols-3">
             {(
               [
-                ["growth", "Growth Brand", 14999, "Up to 2 channels · Sec 52 TCS export"],
-                ["scale", "Scale Command", 24999, "All 4 channels · SKU P&L & PO Sim"],
-                ["partner", "Agency & CA Partner", 39999, "Up to 20 brand workspaces · COGS RBAC"],
+                [
+                  "growth",
+                  billingPlans.growth.label,
+                  billingPlans.growth.monthly,
+                  billingPlans.growth.annual,
+                  `${billingPlans.growth.maxBrands} brand · Up to ${billingPlans.growth.maxSkus} SKUs`,
+                  ["3-way PO / GRN / Payout match", "Rule 46 GST invoices & CSV exports", "Unmapped SKU quarantine desk", "1-click KAM Claim Proof ZIPs"],
+                ],
+                [
+                  "scale",
+                  billingPlans.scale.label,
+                  billingPlans.scale.monthly,
+                  billingPlans.scale.annual,
+                  `1 brand · Up to ${billingPlans.scale.maxSkus} SKUs · All modules`,
+                  ["Everything in Growth Brand", "GSTR-2B / 8 / 26AS statutory tie-out", "True SKU margin & Ad-Waste breaker", "TallyPrime XML & Zoho Books sync"],
+                ],
+                [
+                  "partner",
+                  billingPlans.partner.label,
+                  billingPlans.partner.monthly,
+                  billingPlans.partner.annual,
+                  `Up to ${billingPlans.partner.maxBrands} brands · ${billingPlans.partner.maxSkus} SKUs`,
+                  ["Everything in Scale Command", "1-to-20 Multi-Brand Portfolio HQ", "Strict server-side COGS RBAC masking", "Enterprise API & priority support"],
+                ],
               ] as const
-            ).map(([key, name, price, desc]) => (
-              <div
-                key={key}
-                className={`flex flex-col justify-between rounded-2xl p-5 ${
-                  key === "scale" ? "card-gradient-border bg-white" : "card-corp"
-                }`}
-              >
-                <div>
-                  <h3 className="font-display text-lg font-bold text-[#0B0F14]">{name}</h3>
-                  <p className="mt-1 text-xs text-slate-500">{desc}</p>
-                  <p className="font-display mt-4 text-2xl font-bold text-[#0B0F14]">
-                    ₹
-                    {(billingCycle === "annual" ? Math.round(price * 0.8) : price).toLocaleString(
-                      "en-IN",
-                    )}
-                    <span className="text-xs font-normal text-slate-500"> /mo + 18% GST</span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={subscribing || currentPlan === key}
-                  onClick={() => subscribePlan(key)}
-                  className="btn-primary mt-5 rounded-xl px-4 py-2.5 text-xs disabled:opacity-50"
+            ).map(([key, name, monthlyPrice, annualPrice, desc, features]) => {
+              const displayPrice = billingCycle === "annual" ? annualPrice : monthlyPrice;
+              const isPopular = key === "scale";
+              const isSelected = highlightedPlan === key || (quotePreview?.plan === key && quotePreview.cycle === billingCycle);
+              const isExactCurrentActive =
+                currentPlan === key &&
+                billingState?.status === "active" &&
+                billingCycle === "monthly";
+              const annualSavings = (monthlyPrice - annualPrice) * 12;
+              return (
+                <div
+                  key={key}
+                  className={`relative flex flex-col justify-between rounded-2xl p-6 transition ${
+                    isSelected
+                      ? "border-2 border-emerald-500 bg-white shadow-md ring-4 ring-emerald-500/10"
+                      : isPopular
+                        ? "border-2 border-emerald-400/70 bg-white shadow-sm"
+                        : "border border-slate-200 bg-white shadow-sm hover:border-slate-300"
+                  }`}
                 >
-                  {currentPlan === key ? "Current Plan" : `Activate ${name}`}
-                </button>
-              </div>
-            ))}
-          </div>
+                  {isPopular && (
+                    <span className="absolute -top-2.5 right-5 rounded-full bg-[#059669] px-2.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white shadow-sm">
+                      Most Popular
+                    </span>
+                  )}
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-lg font-bold text-[#0B0F14]">{name}</h3>
+                      {currentPlan === key && billingState?.status === "active" && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-mono text-[9px] font-bold text-emerald-800">
+                          CURRENT
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">{desc}</p>
+                    <div className="mt-4 flex items-baseline gap-1.5">
+                      <span className="font-display text-3xl font-bold tracking-tight text-[#0B0F14] tabular-nums">
+                        ₹{displayPrice.toLocaleString("en-IN")}
+                      </span>
+                      <span className="text-xs text-slate-500">/mo + 18% GST</span>
+                    </div>
+                    {billingCycle === "annual" ? (
+                      <p className="mt-1 font-mono text-[10px] font-semibold text-emerald-700 tabular-nums">
+                        Save ₹{annualSavings.toLocaleString("en-IN")}/yr billed annually
+                      </p>
+                    ) : (
+                      <p className="mt-1 font-mono text-[10px] text-slate-400 tabular-nums">
+                        ₹{annualPrice.toLocaleString("en-IN")}/mo on annual billing
+                      </p>
+                    )}
 
-          {invoices.length > 0 && (
-            <div className="card-corp overflow-hidden rounded-2xl">
-              <div className="border-b border-slate-200 bg-slate-50 px-6 py-3.5 text-sm font-bold text-[#0B0F14]">
-                Subscription invoices
-              </div>
-              <div className="divide-y divide-slate-100 text-xs">
-                {invoices.map((inv) => (
-                  <div
-                    key={inv.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-6 py-3.5"
-                  >
-                    <span className="font-mono font-semibold text-[#047857]">
-                      {inv.invoiceNumber} · {inv.status}
-                    </span>
-                    <span className="capitalize text-[#0B0F14]">
-                      {inv.plan} ({inv.billingCycle}) {inv.gstin ? `· GSTIN: ${inv.gstin}` : ""}
-                    </span>
-                    <span className="font-mono font-semibold text-[#0B0F14]">
-                      ₹{inv.totalAmountInr.toLocaleString("en-IN")} (incl. ₹
-                      {inv.gstAmountInr.toLocaleString("en-IN")} GST)
-                    </span>
+                    <ul className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
+                      {features.map((feat) => (
+                        <li key={feat} className="flex items-start gap-2">
+                          <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-[#059669]" />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-6 flex gap-2">
                     <button
-                      type="button" disabled={inv.status!=="PAID"}
-                      onClick={async () => {
-                        try {
-                          const token = getStoredToken();
-                          const res = await fetch(`/api/billing/invoices/${inv.id}/pdf`, {
-                            credentials: "include",
-                            headers: token ? { Authorization: `Bearer ${token}` } : {},
-                          });
-                          if (!res.ok) {setBanner("Invoice unavailable. Check payment status and supplier settings.");return;}
-                          const blob = await res.blob();
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement("a");
-                          a.href = url;
-                          a.download = `PulseShelf_GST_Invoice_${inv.invoiceNumber}.pdf`;
-                          a.click();
-                          URL.revokeObjectURL(url);
-                        } catch (err) {
-                          setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
-                        }
-                      }}
-                      className="btn-ghost inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] text-[#047857]"
+                      type="button"
+                      disabled={!billingOwner || subscribing}
+                      onClick={() => previewPlanQuote(key)}
+                      className="btn-ghost rounded-xl px-3 py-2.5 text-xs disabled:opacity-50"
                     >
-                      <Download size={12} /> GST PDF
+                      Quote
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!billingOwner || subscribing}
+                      onClick={() => subscribePlan(key)}
+                      className={`flex-1 rounded-xl px-4 py-2.5 text-xs font-semibold transition disabled:opacity-50 ${
+                        isPopular || isSelected
+                          ? "btn-primary shadow-sm"
+                          : "border border-slate-900 bg-[#0B1220] text-white hover:bg-slate-800"
+                      }`}
+                    >
+                      {quotePreview?.plan !== key || quotePreview.cycle !== billingCycle
+                        ? "Review price"
+                        : isExactCurrentActive
+                          ? "Renew early"
+                          : currentPlan === key
+                            ? `Renew (${billingCycle})`
+                            : billingTestMode && autoPayInTestMode
+                              ? `Auto-Pay ${name}`
+                              : `Activate ${name}`}
                     </button>
                   </div>
-                ))}
+                </div>
+              );
+            })}
+          </div>
+
+          {billingOwner && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="card-corp space-y-3 rounded-2xl p-5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-[#0B0F14]">
+                    GST Tax Invoice Billing Profile
+                  </h3>
+                  {GSTIN_REGEX.test(gstin.trim().toUpperCase()) ? (
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-800">
+                      B2B ITC Ready · {gstin.trim().slice(0, 2)}
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                      B2C · Add GSTIN for 18% ITC
+                    </span>
+                  )}
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <input
+                    type="email"
+                    value={billEmail}
+                    onChange={(e) => setBillEmail(e.target.value)}
+                    placeholder="accounts@company.in"
+                    className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                  />
+                  <select
+                    value={billStateCode}
+                    onChange={(e) => setBillStateCode(e.target.value)}
+                    className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                  >
+                    {INDIA_GST_STATES.map(([code, label]) => (
+                      <option key={code} value={code}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  maxLength={15}
+                  value={gstin}
+                  onChange={(e) => {
+                    const next = e.target.value.toUpperCase();
+                    setGstin(next);
+                    if (/^\d{2}/.test(next)) setBillStateCode(next.slice(0, 2));
+                  }}
+                  placeholder="15-char GSTIN (e.g. 27AAACP1234A1Z5) to claim 18% ITC"
+                  className={`w-full rounded-xl border px-3 py-2 font-mono text-[#0B0F14] outline-none focus:bg-white ${
+                    gstin.trim() && !GSTIN_REGEX.test(gstin.trim().toUpperCase())
+                      ? "border-rose-400 bg-rose-50/40 focus:border-rose-500"
+                      : "border-slate-300 bg-slate-50 focus:border-[#059669]"
+                  }`}
+                />
+                {gstin.trim() && !GSTIN_REGEX.test(gstin.trim().toUpperCase()) && (
+                  <p className="text-[11px] font-medium text-rose-700">
+                    Enter a valid 15-character Indian GSTIN (format: 27AAACP1234A1Z5) or leave blank for B2C.
+                  </p>
+                )}
+                <input
+                  type="text"
+                  value={billAddress}
+                  onChange={(e) => setBillAddress(e.target.value)}
+                  placeholder="Registered billing address (required for production GST invoice)"
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                />
+                <button
+                  type="button"
+                  disabled={
+                    managingBilling ||
+                    !billEmail.trim() ||
+                    billAddress.trim().length < 3 ||
+                    Boolean(gstin.trim() && !GSTIN_REGEX.test(gstin.trim().toUpperCase()))
+                  }
+                  onClick={() =>
+                    manageBillingAction(
+                      {
+                        action: "details",
+                        email: billEmail.trim(),
+                        address: billAddress.trim(),
+                        state: billStateCode,
+                        gstin: gstin.trim().toUpperCase(),
+                      },
+                      "Saved GST billing profile & GSTIN details.",
+                    )
+                  }
+                  className="btn-ghost rounded-xl px-4 py-2 font-semibold text-[#047857] disabled:opacity-50"
+                >
+                  Save Billing Profile
+                </button>
+              </div>
+
+              <div className="card-corp space-y-3 rounded-2xl p-5 text-xs">
+                <h3 className="font-display text-sm font-bold text-[#0B0F14]">
+                  Prepaid Term Renewal Controls
+                </h3>
+                {billProfileNext && (
+                  <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-sky-900">
+                    Payment required for the next term · <strong className="uppercase">{billProfileNext.plan}</strong> ({billProfileNext.cycle})
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={schedulePlan}
+                    onChange={(e) => setSchedulePlan(e.target.value as "growth" | "scale" | "partner")}
+                    className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[#0B0F14]"
+                  >
+                    <option value="growth">Growth</option>
+                    <option value="scale">Scale</option>
+                    <option value="partner">Partner</option>
+                  </select>
+                  <select
+                    value={scheduleCycle}
+                    onChange={(e) => setScheduleCycle(e.target.value as "monthly" | "annual")}
+                    className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[#0B0F14]"
+                  >
+                    <option value="monthly">Monthly</option>
+                    <option value="annual">Annual</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={managingBilling}
+                    onClick={() =>
+                      manageBillingAction(
+                        { action: "schedule", plan: schedulePlan, cycle: scheduleCycle },
+                        `Saved ${schedulePlan.toUpperCase()} (${scheduleCycle}). Complete payment to renew.`,
+                      )
+                    }
+                    className="btn-ghost rounded-xl px-3 py-2 font-semibold text-[#047857] disabled:opacity-50"
+                  >
+                    Save Next Term
+                  </button>
+                </div>
+
+                {billCancelling ? (
+                  <button
+                    type="button"
+                    disabled={managingBilling}
+                    onClick={() =>
+                      manageBillingAction({ action: "resume" }, "Cancellation removed. Renew by making a payment.")
+                    }
+                    className="btn-primary rounded-xl px-4 py-2 font-semibold disabled:opacity-50"
+                  >
+                    Resume Cancelled Term
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <input
+                      value={cancelReasonInput}
+                      onChange={(e) => setCancelReasonInput(e.target.value)}
+                      placeholder="Cancellation reason (min 3 chars)"
+                      className="min-w-[180px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[#0B0F14]"
+                    />
+                    <button
+                      type="button"
+                      disabled={managingBilling || cancelReasonInput.trim().length < 3}
+                      onClick={() =>
+                        manageBillingAction(
+                          { action: "cancel", reason: cancelReasonInput.trim() },
+                          "Scheduled cancellation at end of current billing period.",
+                        )
+                      }
+                      className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                    >
+                      Cancel at Period End
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {invoices.length > 0 && (() => {
+            const paidInvoicesCount = invoices.filter(
+              (i) => i.status === "PAID" || i.status === "REFUNDED",
+            ).length;
+            const visibleInvoices = invoices.filter((i) => {
+              if (invoiceFilter === "paid") return i.status === "PAID" || i.status === "REFUNDED";
+              if (invoiceFilter === "open")
+                return i.status === "PENDING" || i.status === "FAILED" || i.status === "EXPIRED";
+              return true;
+            });
+            return (
+              <div className="card-corp overflow-hidden rounded-2xl">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5 text-sm font-bold text-[#0B0F14]">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span>Payments, invoices &amp; credit notes</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-800">
+                      {paidInvoicesCount} PAID
+                    </span>
+                    {paidInvoicesCount > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className="text-xs font-semibold text-emerald-800 underline"
+                          onClick={() => exportPayments(invoices)}
+                        >
+                          Export CSV
+                        </button>
+                        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+                          <select
+                            value={exportFy}
+                            onChange={(e) => setExportFy(e.target.value)}
+                            className="rounded-md bg-transparent px-1.5 py-0.5 font-mono text-[11px] text-slate-700 outline-none"
+                          >
+                            <option value="2026-27">FY 2026-27</option>
+                            <option value="2025-26">FY 2025-26</option>
+                            <option value="ALL">All Paid</option>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={exportingZip}
+                            onClick={() => void downloadFyZip()}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#059669] px-2 py-1 text-[10px] font-semibold text-white hover:bg-[#047857] disabled:opacity-50"
+                          >
+                            <Download size={10} />
+                            {exportingZip ? "Zipping..." : "FY ZIP"}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+                    {(
+                      [
+                        ["all", `All (${invoices.length})`],
+                        ["paid", `Paid (${paidInvoicesCount})`],
+                        ["open", `Open / Failed (${invoices.length - paidInvoicesCount})`],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setInvoiceFilter(key)}
+                        className={`rounded-lg px-2.5 py-1 transition ${
+                          invoiceFilter === key
+                            ? "bg-[#0B0F14] text-white"
+                            : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {lastPaidInvoice && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50/70 px-6 py-3 text-xs text-emerald-900">
+                    <span>
+                      Latest invoice ready: <strong className="font-mono">{lastPaidInvoice.invoiceNumber}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadBillingPdf(
+                          `/api/billing/invoices/${lastPaidInvoice.id}/pdf`,
+                          `PulseShelf_GST_Invoice_${safeFileToken(lastPaidInvoice.invoiceNumber)}.pdf`,
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#059669] px-3 py-1.5 font-semibold text-white hover:bg-[#047857]"
+                    >
+                      <Download size={12} /> Download GST Invoice PDF
+                    </button>
+                  </div>
+                )}
+
+                <div className="divide-y divide-slate-100 text-xs">
+                  {visibleInvoices.length === 0 ? (
+                    <div className="px-6 py-8 text-center text-slate-500">
+                      No invoices match this filter.
+                    </div>
+                  ) : (
+                    visibleInvoices.map((inv) => {
+                      const isDownloadable = inv.status === "PAID" || inv.status === "REFUNDED";
+                      const canSyncPending =
+                        inv.status === "PENDING" &&
+                        inv.razorpayOrderId &&
+                        !inv.razorpayOrderId.startsWith("order_rzp_") &&
+                        !inv.razorpayOrderId.startsWith("creating_");
+                      const canRetry = inv.status === "FAILED" || inv.status === "EXPIRED";
+                      const hasCreditNote =
+                        inv.status === "REFUNDED" ||
+                        Boolean(inv.refunds?.some((r) => r.status === "processed"));
+                      return (
+                        <div
+                          key={inv.id}
+                          className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5"
+                        >
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`font-mono font-semibold ${
+                                  isDownloadable
+                                    ? "text-[#047857]"
+                                    : inv.status === "FAILED"
+                                      ? "text-rose-700"
+                                      : inv.status === "EXPIRED"
+                                        ? "text-slate-500"
+                                        : "text-amber-700"
+                                }`}
+                              >
+                                {inv.invoiceNumber} ·{" "}
+                                {inv.status === "PENDING" &&
+                                inv.terms &&
+                                Date.parse(inv.terms.expires) <= Date.now()
+                                  ? "Checkout expired"
+                                  : inv.status}
+                                {inv.paidAt && inv.liveCapture === false && " · Test payment"}
+                              </span>
+                              {inv.paymentMethod === "NEFT" && (
+                                <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-800">
+                                  NEFT{inv.utrNumber ? ` · ${inv.utrNumber}` : ""}
+                                </span>
+                              )}
+                              {inv.creditNoteNumber && (
+                                <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                                  CN: {inv.creditNoteNumber}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1.5 grid gap-0.5 text-[11px] text-slate-600 break-all">
+                              <p>
+                                {inv.paidAt ? "Paid" : "Created"}{" "}
+                                {billingTime(inv.paidAt || inv.issuedAt)}
+                              </p>
+                              {inv.utrNumber ? (
+                                <p>Bank UTR {inv.utrNumber}</p>
+                              ) : inv.razorpayPaymentId ? (
+                                <p>Payment ID {inv.razorpayPaymentId}</p>
+                              ) : null}
+                              <p>Order ID {inv.razorpayOrderId}</p>
+                              {inv.terms && inv.paidAt && !inv.review && (
+                                <p className="font-medium text-slate-800">
+                                  Service from {billingTime(inv.terms.start)} to{" "}
+                                  {billingTime(inv.terms.end)}
+                                </p>
+                              )}
+                              {inv.terms && !!(inv.terms.credit || inv.terms.discount) && (
+                                <p>
+                                  Unused term credit ₹{(inv.terms.credit / 100).toFixed(2)} ·
+                                  Discount ₹{(inv.terms.discount / 100).toFixed(2)}
+                                </p>
+                              )}
+                              {inv.tdsDeductedInr ? (
+                                <p className="text-teal-700">
+                                  TDS u/s 194J/194C reported: ₹{inv.tdsDeductedInr.toLocaleString("en-IN")}
+                                </p>
+                              ) : null}
+                              {inv.refunds?.map((r) => (
+                                <p key={r.key}>
+                                  Refund ₹{(r.amount / 100).toFixed(2)} · {r.status}
+                                </p>
+                              ))}
+                            </div>
+                            {inv.review && (
+                              <p className="mt-0.5 text-[11px] text-amber-700">{inv.review}</p>
+                            )}
+                          </div>
+                          <span className="capitalize text-[#0B0F14]">
+                            {inv.plan} ({inv.billingCycle}){" "}
+                            {inv.gstin ? `· GSTIN: ${inv.gstin}` : ""}
+                          </span>
+                          <span className="font-mono font-semibold text-[#0B0F14] tabular-nums">
+                            ₹{inv.totalAmountInr.toLocaleString("en-IN")} (incl. ₹
+                            {inv.gstAmountInr.toLocaleString("en-IN")} GST)
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isDownloadable ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void downloadBillingPdf(
+                                      `/api/billing/invoices/${inv.id}/pdf`,
+                                      `PulseShelf_GST_Invoice_${safeFileToken(inv.invoiceNumber)}.pdf`,
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-[#047857] hover:bg-emerald-100"
+                                >
+                                  <Download size={12} /> Tax Invoice PDF
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={emailingInvoiceId === inv.id}
+                                  onClick={() => void emailInvoicePdf(inv)}
+                                  className="btn-ghost inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-700 disabled:opacity-50"
+                                >
+                                  <Send size={11} />{" "}
+                                  {emailingInvoiceId === inv.id ? "Sending..." : "Email PDF"}
+                                </button>
+                              </>
+                            ) : inv.status === "PENDING" && billingTestMode ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={syncingInvoiceId === inv.id}
+                                  onClick={() => void completePendingTestInvoice(inv)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#059669] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#047857] disabled:opacity-50"
+                                >
+                                  <Zap size={11} />{" "}
+                                  {syncingInvoiceId === inv.id ? "Paying..." : "Auto-Pay (Test)"}
+                                </button>
+                                {canSyncPending && (
+                                  <button
+                                    type="button"
+                                    disabled={syncingInvoiceId === inv.id}
+                                    onClick={() => void syncInvoiceStatus(inv)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                                  >
+                                    <RefreshCw size={11} /> Check Status
+                                  </button>
+                                )}
+                              </div>
+                            ) : canSyncPending ? (
+                              <button
+                                type="button"
+                                disabled={syncingInvoiceId === inv.id}
+                                onClick={() => void syncInvoiceStatus(inv)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                              >
+                                <RefreshCw size={11} />{" "}
+                                {syncingInvoiceId === inv.id
+                                  ? "Checking..."
+                                  : "Check Payment Status"}
+                              </button>
+                            ) : canRetry && billingOwner ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextCycle = inv.billingCycle === "annual" ? "annual" : "monthly";
+                                  setBillingCycle(nextCycle);
+                                  if (inv.plan === "growth" || inv.plan === "scale" || inv.plan === "partner") {
+                                    setHighlightedPlan(inv.plan);
+                                    void previewPlanQuote(inv.plan);
+                                  }
+                                  window.scrollTo({ top: 0, behavior: "smooth" });
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-[#047857] hover:bg-emerald-100"
+                              >
+                                <RefreshCw size={11} /> Retry Payment
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">
+                                {inv.status === "FAILED"
+                                  ? "Payment incomplete"
+                                  : "Complete payment to unlock GST PDF"}
+                              </span>
+                            )}
+                            {hasCreditNote && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void downloadBillingPdf(
+                                    `/api/billing/invoices/${inv.id}/credit-note/pdf`,
+                                    `PulseShelf_GST_Credit_Note_${safeFileToken(inv.creditNoteNumber || `CN-${inv.invoiceNumber}`)}.pdf`,
+                                  )
+                                }
+                                className="btn-ghost inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800"
+                              >
+                                <Download size={12} /> Credit Note PDF
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {testCheckoutModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1220]/70 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                <div className="bg-[#0B1220] px-6 py-5 text-white">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-sm font-bold tracking-tight">PulseShelf</span>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-200">
+                      <Zap size={9} /> TEST MODE AUTO-PAY
+                    </span>
+                  </div>
+                  <p className="mt-3 font-mono text-[11px] uppercase text-slate-400">
+                    {testCheckoutModal.plan} ({testCheckoutModal.cycle})
+                  </p>
+                  <p className="mt-0.5 font-display text-2xl font-bold tabular-nums">
+                    ₹{testCheckoutModal.totalInr.toLocaleString("en-IN")}
+                    <span className="ml-1.5 text-xs font-normal text-slate-400">incl. 18% GST</span>
+                  </p>
+                </div>
+                <div className="space-y-3 px-6 py-5 text-xs">
+                  {(
+                    [
+                      ["authorizing", "Authorizing test payment gateway capture"],
+                      ["issuing", "Generating sequential Rule 46 GST Tax Invoice"],
+                      ["done", testCheckoutModal.invoiceNumber ? `Paid · ${testCheckoutModal.invoiceNumber} issued!` : "Completed! Closing window..."],
+                    ] as const
+                  ).map(([stage, label], idx) => {
+                    const order = ["creating", "authorizing", "issuing", "done"];
+                    const curIdx = order.indexOf(testCheckoutModal.step);
+                    const stageIdx = order.indexOf(stage);
+                    const isDone = curIdx > stageIdx || testCheckoutModal.step === "done";
+                    const isActive = curIdx === stageIdx && testCheckoutModal.step !== "done";
+                    return (
+                      <div key={idx} className="flex items-center gap-2.5">
+                        {isDone ? (
+                          <CheckCircle2 size={16} className="shrink-0 text-[#059669]" />
+                        ) : isActive ? (
+                          <Loader2 size={16} className="shrink-0 animate-spin text-[#059669]" />
+                        ) : (
+                          <div className="h-4 w-4 shrink-0 rounded-full border border-slate-300" />
+                        )}
+                        <span className={isDone ? "font-semibold text-[#0B0F14]" : isActive ? "font-medium text-[#047857]" : "text-slate-400"}>
+                          {label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <p className="pt-2 text-center font-mono text-[10px] text-slate-400">
+                    {testCheckoutModal.step === "done"
+                      ? "Auto-closing window..."
+                      : "Dev/Test mode skips the manual UPI QR timer."}
+                  </p>
+                </div>
               </div>
             </div>
           )}

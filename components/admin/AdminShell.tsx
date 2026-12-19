@@ -10,6 +10,7 @@ import {
   FileSearch,
   HeadphonesIcon,
   LayoutDashboard,
+  Loader2,
   Lock,
   LogOut,
   Menu,
@@ -55,6 +56,29 @@ export default function AdminShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    if (!showLogoutConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !loggingOut) {
+        setShowLogoutConfirm(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showLogoutConfirm, loggingOut]);
+
+  const handleConfirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setLoggingOut(false);
+      setShowLogoutConfirm(false);
+    }
+  };
 
   useEffect(() => {
     if (!loading && !operator) {
@@ -157,7 +181,7 @@ export default function AdminShell({
 
         <button
           type="button"
-          onClick={() => void logout()}
+          onClick={() => setShowLogoutConfirm(true)}
           className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-200"
         >
           <LogOut className="h-3.5 w-3.5" />
@@ -263,6 +287,112 @@ export default function AdminShell({
           )}
         </main>
       </div>
+
+      {showLogoutConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-logout-title"
+          onClick={() => {
+            if (!loggingOut) setShowLogoutConfirm(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-dropdown-in w-full max-w-[420px] overflow-hidden rounded-3xl border border-slate-800 bg-[#0D141C] shadow-[0_28px_80px_-16px_rgba(0,0,0,0.85)]"
+          >
+            <div className="relative overflow-hidden border-b border-slate-800/80 bg-gradient-to-br from-[#0B1220] via-[#131C2B] to-[#0B1220] px-6 pb-5 pt-6">
+              <div className="pointer-events-none absolute -left-8 -top-10 h-32 w-32 rounded-full bg-rose-500/20 blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-10 -right-8 h-32 w-32 rounded-full bg-emerald-500/12 blur-3xl" />
+
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500/25 to-rose-600/10 text-rose-300 ring-1 ring-rose-400/40 shadow-[0_0_24px_rgba(244,63,94,0.3)]">
+                  <LogOut className="h-5 w-5" />
+                </div>
+                <button
+                  type="button"
+                  disabled={loggingOut}
+                  onClick={() => setShowLogoutConfirm(false)}
+                  aria-label="Close sign out dialog"
+                  className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-slate-400 transition hover:border-white/20 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="relative mt-4">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-rose-300/90">
+                  L0 Operator Session
+                </p>
+                <h2 id="admin-logout-title" className="mt-1 text-xl font-bold tracking-tight text-white">
+                  Sign out operator console?
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                  This revokes your active platform session cookie on this device. MFA will be
+                  required to sign back in.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4 px-6 py-5">
+              <div className="rounded-2xl border border-slate-800 bg-[#080D13] p-4 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-sm font-semibold text-white">{operator.name}</span>
+                  <span
+                    className={`inline-flex rounded-md border px-2 py-0.5 font-mono text-[9px] font-semibold ${roleMeta.badgeClass}`}
+                  >
+                    {roleMeta.shortLabel}
+                  </span>
+                </div>
+                <p className="mt-1 truncate font-mono text-[11px] text-slate-400">
+                  {operator.email}
+                </p>
+                {session && (
+                  <p className="mt-3 border-t border-slate-800 pt-2.5 font-mono text-[10px] text-slate-500">
+                    Session ID: <span className="text-slate-300">{session.id.slice(0, 12)}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-start gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-[11px] text-emerald-200/90">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <span>All operator actions remain sealed in the hash-chained audit trail.</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 border-t border-slate-800/80 bg-[#080D13]/80 px-6 py-4">
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => setShowLogoutConfirm(false)}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-4 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 disabled:opacity-50"
+              >
+                Cancel
+                <kbd className="hidden rounded border border-slate-700 bg-slate-800 px-1 py-0.5 font-mono text-[9px] font-medium text-slate-400 sm:inline">
+                  Esc
+                </kbd>
+              </button>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => void handleConfirmLogout()}
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-rose-500 to-rose-600 px-4 text-xs font-semibold text-white shadow-[0_6px_18px_-4px_rgba(225,29,72,0.55)] transition hover:from-rose-400 hover:to-rose-600 disabled:opacity-60"
+              >
+                {loggingOut ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Signing out...
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="h-3.5 w-3.5" /> Yes, Sign Out
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
