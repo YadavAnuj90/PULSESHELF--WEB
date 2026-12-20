@@ -152,6 +152,12 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { href: "/market", label: "Market intelligence", icon: MapPin, roles: ["founder", "ca"] },
       { href: "/planning", label: "Inventory planning", icon: Warehouse, roles: ["founder", "ca", "ops"] },
+      { href: "/replenishment", label: "Auto replenishment", icon: ChartSpline, roles: ["founder", "ca", "ops"] },
+      { href: "/oms", label: "Enterprise OMS", icon: Boxes, roles: ["founder", "ca", "ops"] },
+      { href: "/wms", label: "Warehouse WMS", icon: Warehouse, roles: ["founder", "ca", "ops"] },
+      { href: "/dark-stores", label: "Dark stores", icon: Warehouse, roles: ["founder", "ca", "ops"] },
+      { href: "/alerts", label: "Stockout alerts", icon: Bell, roles: ["founder", "ca", "ops"] },
+      { href: "/availability", label: "PIN availability", icon: MapPin, roles: ["founder", "ca", "ops"] },
       { href: "/operations", label: "Orders & availability", icon: Boxes, roles: ["founder", "ca", "ops"] },
       { href: "/supply", label: "Supply desk", icon: Warehouse, roles: ["founder", "ca", "ops"] },
       { href: "/skus", label: "SKU Master", icon: Boxes, roles: null },
@@ -189,7 +195,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
         children: [
           { label: "Team & RBAC", tab: "team", href: "/settings?tab=team" },
           { label: "Rate Cards & GSTIN", tab: "ratecards", href: "/settings?tab=ratecards" },
-          { label: "ERP & Inbox Sync", tab: "connectors", href: "/settings?tab=connectors" },
+          { label: "Marketplace & ERP Sync", tab: "connectors", href: "/settings?tab=connectors" },
           { label: "Alerts & Briefs", tab: "alerts", href: "/settings?tab=alerts" },
           { label: "Billing & GST", tab: "billing", href: "/settings?tab=billing" },
           { label: "Audit Trail", tab: "audit", href: "/settings?tab=audit" },
@@ -239,7 +245,7 @@ export default function AppShell({
     ? ["founder", "ca", "ops"]
     : NAV_GROUPS.flatMap(group => group.items).find(item => item.href === pathname)?.roles;
   const liveOnly = activeOrganization.workspaceMode === "SANDBOX" && [
-    "/actions", "/finance", "/margins", "/market", "/planning", "/supply", "/operations",
+    "/actions", "/finance", "/margins", "/market", "/planning", "/replenishment", "/supply", "/operations", "/availability", "/dark-stores", "/alerts", "/oms", "/wms",
     "/revenue", "/commerce", "/success",
   ].includes(pathname);
   const restricted =
@@ -761,164 +767,177 @@ export default function AppShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200/85 bg-white/92 shadow-[0_1px_3px_rgba(11,18,32,0.04)] backdrop-blur-xl">
-          <div className="mx-auto flex min-h-[68px] max-w-[1480px] flex-wrap items-center gap-2.5 px-3 py-2 sm:px-6 sm:py-2.5 xl:px-8">
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 shadow-[0_1px_2px_rgba(11,15,20,0.03),0_4px_16px_-6px_rgba(11,15,20,0.05)] backdrop-blur-xl">
+          <div className="h-[2px] w-full bg-gradient-to-r from-[#062119] via-[#059669] to-transparent opacity-80" aria-hidden="true" />
+          <div className="mx-auto flex min-h-[64px] max-w-[1480px] items-center justify-between gap-3 px-3 py-2 sm:px-6 sm:py-2.5 xl:px-8">
             <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open menu"
-                className="rounded-xl border border-slate-200 bg-white p-2 text-[#0B0F14] shadow-xs transition hover:border-slate-300 lg:hidden"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#0B0F14] shadow-xs transition hover:border-slate-300 lg:hidden"
               >
-                <Menu size={18} />
+                <Menu size={17} />
               </button>
               <div className="min-w-0">
-                <div className="hidden items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-400 sm:flex">
-                  <span className="truncate max-w-[160px]">{activeOrganization.name}</span>
-                  <span className="text-slate-300">/</span>
-                  <span className="text-slate-500">{activeSectionLabel}</span>
+                <div className="hidden items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 sm:flex">
+                  <span className="truncate max-w-[160px] text-slate-500">{activeOrganization.name}</span>
+                  <span className="text-slate-300">›</span>
+                  <span className="text-emerald-700/80">{activeSectionLabel}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <h1 className="font-display truncate text-base font-bold tracking-tight text-[#0B0F14] sm:text-lg">
+                <div className="mt-0.5 flex items-center gap-2">
+                  <h1 className="font-display truncate text-[16px] font-bold tracking-[-0.02em] text-[#0B0F14] sm:text-[18px]">
                     {title ?? activeOrganization.name}
                   </h1>
                   <span
-                    className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold sm:inline-flex ${
+                    className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-[2px] font-mono text-[9.5px] font-bold tracking-wider sm:inline-flex ${
                       activeOrganization.workspaceMode === "SANDBOX"
-                        ? "border-amber-300 bg-amber-50 text-amber-800"
-                        : "border-emerald-200 bg-emerald-50 text-[#047857]"
+                        ? "border-amber-300/90 bg-amber-50 text-amber-800"
+                        : "border-emerald-200/90 bg-emerald-50/90 text-[#047857]"
                     }`}
                   >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        activeOrganization.workspaceMode === "SANDBOX"
-                          ? "bg-amber-500"
-                          : "bg-emerald-500 animate-pulse"
-                      }`}
-                    />
+                    <span className="relative flex h-1.5 w-1.5">
+                      {activeOrganization.workspaceMode !== "SANDBOX" && (
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                      )}
+                      <span
+                        className={`relative inline-flex h-1.5 w-1.5 rounded-full ${
+                          activeOrganization.workspaceMode === "SANDBOX"
+                            ? "bg-amber-500"
+                            : "bg-emerald-500"
+                        }`}
+                      />
+                    </span>
                     {activeOrganization.workspaceMode === "SANDBOX" ? "SANDBOX" : "LIVE"}
                   </span>
                   <Link
                     href="/settings?tab=billing"
-                    className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-[#047857] md:inline-flex"
+                    className="hidden shrink-0 items-center whitespace-nowrap rounded-full border border-slate-200/90 bg-white px-2 py-[2px] font-mono text-[9.5px] font-bold uppercase tracking-wider text-slate-600 shadow-[0_1px_1px_rgba(11,15,20,0.03)] transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-[#047857] md:inline-flex"
                     title="View subscription plan & GST invoices"
                   >
                     {currentPlanLabel}
                   </Link>
                 </div>
                 {subtitle && (
-                  <p className="hidden truncate text-[11px] text-slate-500 md:block">{subtitle}</p>
+                  <p className="hidden truncate text-[11.5px] text-slate-500 md:block">{subtitle}</p>
                 )}
               </div>
             </div>
 
-            <div className="contents">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
               {/* Global ⌘K Command Search Trigger */}
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
-                className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 text-xs text-slate-500 shadow-[inset_0_1px_1px_rgba(15,23,42,0.03)] transition hover:border-[#059669]/50 hover:bg-white hover:text-[#0B0F14] sm:px-3"
+                className="group inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200/90 bg-[#F6F8F9] px-2.5 text-xs text-slate-500 shadow-[inset_0_1px_2px_rgba(11,15,20,0.03)] transition hover:border-emerald-400/70 hover:bg-white hover:text-[#0B0F14] sm:px-3 xl:min-w-[236px]"
                 aria-label="Search workspace"
                 title="Global Command Search (Ctrl+K / ⌘K)"
               >
-                <Search size={13} className="shrink-0 text-slate-400" />
+                <Search size={13.5} className="shrink-0 text-slate-400 transition group-hover:text-emerald-600" />
                 <span className="hidden sm:inline xl:hidden">Search</span>
-                <span className="hidden xl:inline pr-3">Search POs, SKUs, pages...</span>
-                <kbd className="hidden items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-flex">
+                <span className="hidden flex-1 text-left text-[12px] text-slate-400 group-hover:text-slate-600 xl:inline">
+                  Search POs, SKUs, pages...
+                </span>
+                <kbd className="hidden items-center gap-0.5 rounded-md border border-slate-200/90 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 shadow-[0_1px_0_rgba(11,15,20,0.06)] sm:inline-flex">
                   <Command size={9} />K
                 </kbd>
               </button>
 
-              {/* Quick Import Shortcut */}
+              {/* Quick Import Primary CTA */}
               <Link
                 href="/imports"
-                className="hidden h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 text-xs font-semibold text-[#047857] transition hover:border-emerald-300 hover:bg-emerald-100/80 xl:inline-flex"
+                className="hidden h-9 items-center gap-1.5 rounded-xl bg-[#0B1714] px-3.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(11,15,20,0.16),inset_0_1px_0_rgba(255,255,255,0.08)] transition hover:bg-[#112620] hover:shadow-[0_4px_12px_-4px_rgba(5,150,105,0.45)] sm:inline-flex"
                 title="Upload POs, GRNs, Debit Notes or Payout sheets"
               >
-                <Plus size={13} />
+                <Plus size={13.5} className="text-emerald-400" />
                 Import
               </Link>
 
-              {actions}
-              <div
-                id="workspace-header-actions"
-                className="order-last flex w-full flex-wrap items-center gap-2 empty:hidden md:order-none md:w-auto md:max-w-[44%]"
-              />
+              {actions && <div className="hidden items-center gap-1.5 xl:flex">{actions}</div>}
 
-              <span className="hidden h-5 w-px bg-slate-200 sm:block" aria-hidden="true" />
+              <span className="hidden h-5 w-px bg-slate-200/90 sm:block" aria-hidden="true" />
 
-              {/* Light / Obsidian Dark Mode Toggle */}
-              <button
-                type="button"
-                onClick={toggleDarkMode}
-                title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-                aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#059669]/40 hover:bg-slate-50 hover:text-[#0B0F14]"
-              >
-                {darkMode ? <Sun size={15} className="text-amber-500" /> : <Moon size={15} />}
-              </button>
-
-              {/* Urgent SLA Notification Bell */}
-              <div ref={alertsRef} className="relative">
+              {/* Unified Utility Capsule: Theme Toggle + Alerts Bell */}
+              <div className="flex h-9 items-center gap-0.5 rounded-xl border border-slate-200/90 bg-[#F6F8F9] p-0.5 shadow-[inset_0_1px_1px_rgba(11,15,20,0.02)]">
                 <button
                   type="button"
-                  onClick={() => setAlertsOpen((prev) => !prev)}
-                  aria-expanded={alertsOpen}
-                  aria-label="Urgent SLA notifications"
-                  className={`relative flex h-9 w-9 items-center justify-center rounded-xl border transition ${
-                    alertsOpen
-                      ? "border-[#059669]/50 bg-emerald-50/60 text-[#0B0F14]"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-[#059669]/40 hover:bg-slate-50 hover:text-[#0B0F14]"
-                  }`}
+                  onClick={toggleDarkMode}
+                  title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+                  aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+                  className="flex h-8 w-8 items-center justify-center rounded-[10px] text-slate-500 transition hover:bg-white hover:text-[#0B0F14] hover:shadow-xs"
                 >
-                  <Bell size={15} />
-                  <span className="absolute right-2 top-2 flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-[#E11D48]" />
-                  </span>
+                  {darkMode ? <Sun size={15} className="text-amber-500" /> : <Moon size={14.5} />}
                 </button>
 
-                {alertsOpen && (
-                  <div className="animate-dropdown-in absolute -right-12 top-full z-50 mt-2 w-80 max-w-[90vw] sm:right-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-4 py-2.5">
-                      <p className="text-xs font-bold text-[#0B0F14]">SLA &amp; Circuit Breaker Alerts</p>
-                      <span className="rounded-full bg-rose-100 px-2 py-0.5 font-mono text-[9px] font-bold text-rose-700">
-                        LIVE
-                      </span>
+                {/* Urgent SLA Notification Bell */}
+                <div ref={alertsRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setAlertsOpen((prev) => !prev)}
+                    aria-expanded={alertsOpen}
+                    aria-label="Urgent SLA notifications"
+                    className={`relative flex h-8 w-8 items-center justify-center rounded-[10px] transition ${
+                      alertsOpen
+                        ? "bg-white text-[#0B0F14] shadow-xs"
+                        : "text-slate-500 hover:bg-white hover:text-[#0B0F14] hover:shadow-xs"
+                    }`}
+                  >
+                    <Bell size={14.5} />
+                    <span className="absolute right-1.5 top-1.5 flex h-2 w-2">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-[#E11D48] ring-[1.5px] ring-white" />
+                    </span>
+                  </button>
+
+                  {alertsOpen && (
+                    <div className="animate-dropdown-in absolute -right-12 top-full z-50 mt-2.5 w-80 max-w-[90vw] sm:right-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-12px_rgba(11,15,20,0.2)]">
+                      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-4 py-2.5">
+                        <p className="text-xs font-bold text-[#0B0F14]">SLA &amp; Stockout Alerts</p>
+                        <span className="rounded-full bg-rose-100 px-2 py-0.5 font-mono text-[9px] font-bold text-rose-700">
+                          LIVE
+                        </span>
+                      </div>
+                      <div className="divide-y divide-slate-100 text-xs">
+                        <Link
+                          href="/reconciliation"
+                          onClick={() => setAlertsOpen(false)}
+                          className="block px-4 py-3 transition hover:bg-slate-50"
+                        >
+                          <p className="font-semibold text-[#BE123C]">Expiring Claim Windows (&lt; 24h)</p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            Review open claims &amp; dispatch Proof ZIP before cutoff.
+                          </p>
+                        </Link>
+                        <Link
+                          href="/alerts"
+                          onClick={() => setAlertsOpen(false)}
+                          className="block px-4 py-3 transition hover:bg-slate-50"
+                        >
+                          <p className="font-semibold text-amber-700">Stockout Alert Automation</p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            Predictive 6–72h alerts, SLA incidents &amp; verified restock.
+                          </p>
+                        </Link>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-2">
+                        <Link
+                          href="/actions"
+                          onClick={() => setAlertsOpen(false)}
+                          className="text-[11px] font-semibold text-[#047857] hover:underline"
+                        >
+                          Open Action Centre →
+                        </Link>
+                        <Link
+                          href="/alerts"
+                          onClick={() => setAlertsOpen(false)}
+                          className="text-[11px] font-semibold text-slate-600 hover:text-[#0B0F14]"
+                        >
+                          All Alerts
+                        </Link>
+                      </div>
                     </div>
-                    <div className="divide-y divide-slate-100 text-xs">
-                      <Link
-                        href="/reconciliation"
-                        onClick={() => setAlertsOpen(false)}
-                        className="block px-4 py-3 transition hover:bg-slate-50"
-                      >
-                        <p className="font-semibold text-[#BE123C]">Expiring Claim Windows (&lt; 24h)</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
-                          Review open claims &amp; dispatch Proof ZIP before cutoff.
-                        </p>
-                      </Link>
-                      <Link
-                        href="/stockouts"
-                        onClick={() => setAlertsOpen(false)}
-                        className="block px-4 py-3 transition hover:bg-slate-50"
-                      >
-                        <p className="font-semibold text-amber-700">Dark-Store OOS &amp; Ad-Waste Radar</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
-                          Poll PIN hubs &amp; pause empty-shelf sponsored ads.
-                        </p>
-                      </Link>
-                    </div>
-                    <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2">
-                      <Link
-                        href="/actions"
-                        onClick={() => setAlertsOpen(false)}
-                        className="text-[11px] font-semibold text-[#047857] hover:underline"
-                      >
-                        Open Action Centre →
-                      </Link>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               {/* User Profile & Quick Actions Dropdown */}
@@ -929,28 +948,28 @@ export default function AppShell({
                   aria-label="Account options"
                   aria-haspopup="menu"
                   aria-expanded={profileOpen}
-                  className={`flex h-9 items-center gap-2 rounded-full border pl-1 pr-1.5 text-left transition sm:pr-2.5 ${
+                  className={`flex h-9 items-center gap-2 rounded-full border pl-1 pr-2 text-left transition sm:pr-2.5 ${
                     profileOpen
-                      ? "border-[#059669]/50 bg-emerald-50/60 shadow-xs"
-                      : "border-slate-200 bg-white hover:border-[#059669]/35 hover:bg-slate-50"
+                      ? "border-emerald-400/70 bg-emerald-50/50 shadow-[0_2px_8px_-2px_rgba(5,150,105,0.25)]"
+                      : "border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(11,15,20,0.04)] hover:border-emerald-300/80 hover:shadow-[0_2px_8px_-2px_rgba(11,15,20,0.08)]"
                   }`}
                 >
-                  <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1220] to-[#059669] font-mono text-[10px] font-bold text-white shadow-xs">
+                  <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#061812] via-[#0B2E22] to-[#059669] font-mono text-[10px] font-bold text-white shadow-xs ring-1 ring-black/5">
                     {getMonogram(user.name)}
                     <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
                   </span>
                   <span className="hidden min-w-0 leading-tight lg:block">
-                    <span className="block max-w-28 truncate text-[11px] font-semibold text-[#0B0F14]">
+                    <span className="block max-w-28 truncate text-[11.5px] font-semibold text-[#0B0F14]">
                       {user.name}
                     </span>
-                    <span className="block font-mono text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="block font-mono text-[8.5px] font-bold uppercase tracking-[0.08em] text-emerald-700/90">
                       {user.role}
                     </span>
                   </span>
 
                   <ChevronDown
                     size={13}
-                    className={`hidden sm:block text-slate-400 transition-transform ${profileOpen ? "rotate-180 text-[#0B0F14]" : ""}`}
+                    className={`hidden sm:block text-slate-400 transition-transform duration-150 ${profileOpen ? "rotate-180 text-[#0B0F14]" : ""}`}
                   />
                 </button>
 
@@ -1038,6 +1057,12 @@ export default function AppShell({
                 )}
               </div>
             </div>
+          </div>
+          <div className="border-t border-slate-100/90 bg-[#F8FAFB]/95 empty:hidden has-[#workspace-header-actions:empty]:hidden">
+            <div
+              id="workspace-header-actions"
+              className="mx-auto flex max-w-[1480px] flex-wrap items-center gap-2 px-3 py-2 sm:px-6 xl:px-8 empty:hidden [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1.5 [&_a]:rounded-lg [&_a]:border [&_a]:border-slate-200/90 [&_a]:bg-white [&_a]:px-2.5 [&_a]:py-1 [&_a]:text-[11.5px] [&_a]:font-semibold [&_a]:text-slate-700 [&_a]:shadow-[0_1px_2px_rgba(11,15,20,0.03)] [&_a]:transition hover:[&_a]:border-emerald-300 hover:[&_a]:bg-emerald-50/70 hover:[&_a]:text-[#047857] [&_button]:inline-flex [&_button]:items-center [&_button]:gap-1.5 [&_button]:rounded-lg [&_button]:border [&_button]:border-slate-200/90 [&_button]:bg-white [&_button]:px-2.5 [&_button]:py-1 [&_button]:text-[11.5px] [&_button]:font-semibold [&_button]:text-slate-700 [&_button]:shadow-[0_1px_2px_rgba(11,15,20,0.03)] [&_button]:transition hover:[&_button]:border-emerald-300 hover:[&_button]:bg-emerald-50/70 hover:[&_button]:text-[#047857]"
+            />
           </div>
         </header>
 

@@ -312,7 +312,7 @@ const icons = [PackageSearch, MapPin, Warehouse, FileCheck2, Plug, ListChecks, T
 const btn =
   "inline-flex items-center justify-center gap-2 bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold disabled:opacity-50 cursor-pointer";
 const box =
-  "rounded-2xl border border-slate-200 bg-white p-4 space-y-3 dark:bg-slate-900 dark:border-slate-700";
+  "rounded-2xl border border-slate-200 bg-white text-slate-900 p-4 space-y-3 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100";
 const input = "min-w-0 w-full border border-slate-300 rounded-lg bg-transparent px-3 py-2 text-sm";
 const muted = "text-xs text-slate-500 dark:text-slate-400";
 const date = (x?: string) =>
@@ -365,7 +365,7 @@ export default function Page() {
     <WorkspacePageFrame
       title="Orders & availability"
       subtitle="From purchase order to shelf availability and payment."
-      actions={jump("/supply", "Supply desk")}
+      actions={<>{jump("/availability","PIN map")}{jump("/supply", "Supply desk")}</>}
     >
       {me && <Desk key={me.activeOrganization.id} />}
     </WorkspacePageFrame>
@@ -382,6 +382,7 @@ function Desk() {
     [notice, say] = useState("");
   useEffect(() => {
     let live = true;
+    if (!tick) search(new URLSearchParams(window.location.search).get("order") || "");
     if (!tick && new URLSearchParams(window.location.search).get("tab") === "pins") select(1);
     if (!tick && new URLSearchParams(window.location.search).get("tab") === "review") select(5);
     if (!tick && new URLSearchParams(window.location.search).get("tab") === "forecasts") select(6);

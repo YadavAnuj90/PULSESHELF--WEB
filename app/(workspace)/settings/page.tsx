@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import MarketplaceFeeds from "./MarketplaceFeeds";
 import { triggerCsvDownload } from "@/lib/sample-csv";
 import {
   CheckCircle2,
@@ -970,7 +971,7 @@ export default function SettingsPage() {
         "Configure Blinkit, Zepto, Instamart & Minutes commission slabs, SLA windows & GSTIN",
     },
     connectors: {
-      title: "ERP & Inbox Auto-Sync",
+      title: "Marketplace & ERP connections",
       subtitle: "Connect Zoho Books, TallyPrime, EasyEcom/Unicommerce & OAuth Ops Inbox auto-pull",
     },
     alerts: {
@@ -2685,6 +2686,7 @@ export default function SettingsPage() {
       {/* TAB 6: ERP & OMS Zero-Touch Connectors */}
       {tab === "connectors" && (
         <div className="space-y-6">
+          <MarketplaceFeeds key={workspaceEpoch}/>
           {/* System Health & Connector Diagnostics */}
           {connectorHealth && (
             <div className="card-gradient-border rounded-2xl bg-white p-5">
