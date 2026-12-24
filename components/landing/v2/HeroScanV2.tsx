@@ -196,9 +196,9 @@ export default function HeroScanV2() {
       >
         {!reducedMotion && <div key={`${ledger.id}-${runKey}`} className="beam" aria-hidden="true" />}
 
-        <div className="min-w-[560px]">
+        <div className="min-w-[580px]">
           <div
-            className="grid grid-cols-[1.15fr_0.85fr_0.85fr_1.45fr] items-center px-4 py-2 text-[11px] font-medium"
+            className="grid grid-cols-[1.08fr_0.78fr_0.78fr_1.56fr] items-center gap-3 px-4 py-2 text-[11px] font-medium"
             style={{ color: "var(--v2-muted)" }}
           >
             <span>PO / SKU</span>
@@ -216,7 +216,7 @@ export default function HeroScanV2() {
                 <div
                   key={`${row.id}-${revealed ? "on" : "wait"}`}
                   data-state={rowState}
-                  className="grid h-[52px] grid-cols-[1.15fr_0.85fr_0.85fr_1.45fr] items-center gap-2 border-t px-4 text-xs"
+                  className="grid h-[52px] grid-cols-[1.08fr_0.78fr_0.78fr_1.56fr] items-center gap-3 border-t px-4 text-xs"
                   style={{ borderColor: "var(--v2-rule)" }}
                 >
                   <div className="min-w-0">

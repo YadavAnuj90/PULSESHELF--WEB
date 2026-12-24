@@ -6,11 +6,19 @@ import ConsentBanner from "@/components/landing/v2/ConsentBanner";
 import { v2FontClasses } from "@/components/landing/v2/fonts";
 import HeroScanV2 from "@/components/landing/v2/HeroScanV2";
 import LandingCtaLink from "@/components/landing/v2/LandingCtaLink";
+import LazyMount from "@/components/landing/v2/LazyMount";
+import OperateGrowV2 from "@/components/landing/v2/OperateGrowV2";
 import PayoutJourneyV2 from "@/components/landing/v2/PayoutJourneyV2";
 import PlansV2 from "@/components/landing/v2/PlansV2";
 import ScannerCentrepieceV2 from "@/components/landing/v2/ScannerCentrepieceV2";
 import SixLeaksPaperV2 from "@/components/landing/v2/SixLeaksPaperV2";
 import V2Navbar, { V2BrandMark } from "@/components/landing/v2/V2Navbar";
+import dynamic from "next/dynamic";
+
+const ProductTourV2 = dynamic(() => import("@/components/landing/v2/ProductTourV2"));
+const RoleSwitcherV2 = dynamic(() => import("@/components/landing/v2/RoleSwitcherV2"));
+const AuditChainV2 = dynamic(() => import("@/components/landing/v2/AuditChainV2"));
+const InlineEstimateV2 = dynamic(() => import("@/components/landing/v2/InlineEstimateV2"));
 import {
   FAQ_ITEMS,
   FOOTER_COLUMNS,
@@ -202,9 +210,51 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Slots filled in Milestone 2 (Product Tour) and Milestone 3 (Controls + Estimate) */}
-        <div id="tour" />
-        <div id="controls" />
+        {/* 6. REAL PRODUCT TOUR (Fake-data Playwright screenshots in browser frame) */}
+        <div id="tour">
+          <LazyMount minHeight={640}>
+            <ProductTourV2 />
+          </LazyMount>
+        </div>
+
+        {/* 7. OPERATE & GROW UNDERNEATH */}
+        <OperateGrowV2 />
+
+        {/* 8. CONTROLS YOU CAN TEST: Role Switcher + SubtleCrypto Audit Chain */}
+        <section
+          id="controls"
+          className="border-t py-20 lg:py-24"
+          style={{ borderColor: "var(--v2-rule)", backgroundColor: "var(--v2-surface)" }}
+          aria-labelledby="controls-heading"
+        >
+          <div className="wrap">
+            <div className="mb-10 max-w-[64ch]">
+              <h2
+                id="controls-heading"
+                className="f-display text-[clamp(1.875rem,3.2vw,2.75rem)] font-bold leading-[1.08]"
+              >
+                Controls you can test—not marketing badges
+              </h2>
+              <p className="mt-3 text-base leading-relaxed" style={{ color: "var(--v2-muted)" }}>
+                Switch roles to watch server-side cost masking strip COGS and margins, or verify
+                how a tampered audit entry breaks the SHA-256 chain.
+              </p>
+            </div>
+
+            <LazyMount minHeight={360}>
+              <RoleSwitcherV2 />
+            </LazyMount>
+
+            <LazyMount minHeight={260}>
+              <AuditChainV2 />
+            </LazyMount>
+          </div>
+        </section>
+
+        {/* 9. INLINE ESTIMATE (User's own inputs) */}
+        <LazyMount minHeight={220}>
+          <InlineEstimateV2 />
+        </LazyMount>
 
         {/* 10. PLANS: Distinct visual treatments + Monthly/Annual switch */}
         <PlansV2 />
