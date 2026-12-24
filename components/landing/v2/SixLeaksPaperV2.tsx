@@ -46,58 +46,58 @@ export default function SixLeaksPaperV2() {
 
         {/* DESKTOP: Master-detail ruled paper ledger */}
         <div className="mt-10 hidden gap-8 lg:grid lg:grid-cols-12 lg:items-start">
-          <div
+          <ul
             className="lg:col-span-5 border-t"
             style={{ borderColor: "var(--v2-edge)" }}
-            role="list"
           >
             {SIX_TANGIBLE_LEAKS.map((leak, idx) => {
               const selected = idx === activeIdx;
               return (
-                <button
-                  key={leak.id}
-                  type="button"
-                  onClick={() => setActiveIdx(idx)}
-                  onMouseEnter={() => {
-                    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-                      setActiveIdx(idx);
-                    }
-                  }}
-                  aria-pressed={selected}
-                  className="flex min-h-[68px] w-full items-start justify-between gap-4 border-b border-l-3 px-4 py-4 text-left transition-colors cursor-pointer"
-                  style={{
-                    borderBottomColor: "var(--v2-rule)",
-                    borderLeftColor: selected ? "var(--v2-amber)" : "transparent",
-                    backgroundColor: selected ? "var(--v2-surface)" : "transparent",
-                  }}
-                >
-                  <div>
-                    <span
-                      className="f-display block text-base font-bold"
-                      style={{ color: "var(--v2-text)" }}
-                    >
-                      {leak.name}
-                    </span>
-                    <span
-                      className="mt-1 block text-xs leading-relaxed"
-                      style={{ color: "var(--v2-muted)" }}
-                    >
-                      {leak.oneLiner}
-                    </span>
-                  </div>
-                  <ArrowRight
-                    size={16}
-                    className="mt-1 shrink-0 transition-opacity"
-                    style={{
-                      color: selected ? "var(--v2-amber)" : "var(--v2-muted)",
-                      opacity: selected ? 1 : 0.4,
+                <li key={leak.id}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveIdx(idx)}
+                    onMouseEnter={() => {
+                      if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+                        setActiveIdx(idx);
+                      }
                     }}
-                    aria-hidden="true"
-                  />
-                </button>
+                    aria-pressed={selected}
+                    className="flex min-h-[68px] w-full items-start justify-between gap-4 border-b border-l-3 px-4 py-4 text-left transition-colors cursor-pointer"
+                    style={{
+                      borderBottomColor: "var(--v2-rule)",
+                      borderLeftColor: selected ? "var(--v2-amber)" : "transparent",
+                      backgroundColor: selected ? "var(--v2-surface)" : "transparent",
+                    }}
+                  >
+                    <div>
+                      <span
+                        className="f-display block text-base font-bold"
+                        style={{ color: "var(--v2-text)" }}
+                      >
+                        {leak.name}
+                      </span>
+                      <span
+                        className="mt-1 block text-xs leading-relaxed"
+                        style={{ color: "var(--v2-muted)" }}
+                      >
+                        {leak.oneLiner}
+                      </span>
+                    </div>
+                    <ArrowRight
+                      size={16}
+                      className="mt-1 shrink-0 transition-opacity"
+                      style={{
+                        color: selected ? "var(--v2-amber)" : "var(--v2-muted)",
+                        opacity: selected ? 1 : 0.4,
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ul>
 
           <div
             className="lg:col-span-7 overflow-hidden rounded-xl border shadow-sm"

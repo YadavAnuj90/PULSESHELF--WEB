@@ -37,7 +37,7 @@ export default function ConsentBanner() {
           first-party product events (scanner runs and CTA clicks) to improve onboarding.{" "}
           <Link
             href="/privacy"
-            className="underline underline-offset-2"
+            className="inline-flex min-h-[24px] items-center underline underline-offset-2"
             style={{ color: "var(--v2-text)" }}
           >
             Privacy policy
