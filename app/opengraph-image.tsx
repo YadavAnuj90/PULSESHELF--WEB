@@ -14,8 +14,8 @@ export default function OpenGraphImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          backgroundColor: "#0A0F1A",
-          color: "#F1F5FB",
+          backgroundColor: "#09080F",
+          color: "#F4F2FA",
           padding: "64px 72px",
           fontFamily: "sans-serif",
         }}
@@ -26,8 +26,8 @@ export default function OpenGraphImage() {
               style={{
                 width: "36px",
                 height: "36px",
-                borderRadius: "6px",
-                backgroundColor: "#4460E6",
+                borderRadius: "8px",
+                backgroundColor: "#6A45FF",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -45,10 +45,10 @@ export default function OpenGraphImage() {
           <span
             style={{
               fontSize: "16px",
-              color: "#9AA8BF",
-              border: "1px solid #222E44",
+              color: "#A6A2BD",
+              border: "1px solid #6F6A9E",
               padding: "6px 14px",
-              borderRadius: "4px",
+              borderRadius: "6px",
             }}
           >
             Revenue assurance · Integer paise
@@ -56,10 +56,10 @@ export default function OpenGraphImage() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "940px" }}>
-          <div style={{ fontSize: "64px", fontWeight: 700, lineHeight: 1.06, letterSpacing: "-0.03em" }}>
+          <div style={{ fontSize: "64px", fontWeight: 700, lineHeight: 1.04, letterSpacing: "-0.03em" }}>
             Your platforms owe you money. Find it.
           </div>
-          <div style={{ fontSize: "24px", color: "#9AA8BF", lineHeight: 1.4 }}>
+          <div style={{ fontSize: "24px", color: "#A6A2BD", lineHeight: 1.4 }}>
             Match POs, GRNs, deductions, credit notes, and bank UTRs across Blinkit, Zepto, Swiggy
             Instamart, Flipkart Minutes, and BigBasket.
           </div>
@@ -70,16 +70,16 @@ export default function OpenGraphImage() {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            borderTop: "1px solid #222E44",
+            borderTop: "1px solid #2A2740",
             paddingTop: "24px",
             fontSize: "18px",
           }}
         >
           <div style={{ display: "flex", gap: "28px" }}>
-            <span style={{ color: "#2DF0A8" }}>Matched UTRs verified</span>
-            <span style={{ color: "#FFB020" }}>Shortfalls flagged in paise</span>
+            <span style={{ color: "#3DFFB0" }}>Matched UTRs verified</span>
+            <span style={{ color: "#FFB224" }}>Shortfalls flagged in paise</span>
           </div>
-          <span style={{ color: "#7C93FF" }}>pulseshelf.in</span>
+          <span style={{ color: "#A78BFF" }}>pulseshelf.in</span>
         </div>
       </div>
     ),

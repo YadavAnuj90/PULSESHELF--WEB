@@ -836,3 +836,23 @@ html.dark .workspace-mesh select option {
 .ps-halo {
   animation: ps-halo 7s ease-in-out infinite;
 }
+
+/* Landing V2 colour utilities (values come from scoped --v2-* vars) */
+@theme inline {
+  --color-v2-ink0: #05040a;
+  --color-v2-ink: var(--v2-ink);
+  --color-v2-surface: var(--v2-surface);
+  --color-v2-raised: var(--v2-raised);
+  --color-v2-rule: var(--v2-rule);
+  --color-v2-edge: var(--v2-edge);
+  --color-v2-text: var(--v2-text);
+  --color-v2-muted: var(--v2-muted);
+  --color-v2-mint: var(--v2-mint);
+  --color-v2-amber: var(--v2-amber);
+  --color-v2-violet: var(--v2-violet);
+  --color-v2-solid: var(--v2-solid);
+  --color-v2-mint-wash: var(--v2-mint-wash);
+  --color-v2-amber-wash: var(--v2-amber-wash);
+  --color-v2-violet-wash: var(--v2-violet-wash);
+  --color-v2-nav: var(--v2-nav);
+}

@@ -1,8 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import {
-  Bricolage_Grotesque,
-  IBM_Plex_Mono,
-  IBM_Plex_Sans,
   Inter,
   JetBrains_Mono,
   Newsreader,
@@ -10,30 +7,6 @@ import {
 } from "next/font/google";
 import "./globals.css";
 import "./studio.css";
-
-const ledgerDisplay = Bricolage_Grotesque({
-  subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--font-ledger-display",
-  display: "swap",
-  preload: true,
-});
-
-const ledgerBody = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-ledger-body",
-  display: "swap",
-  preload: true,
-});
-
-const ledgerMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-ledger-mono",
-  display: "swap",
-  preload: false,
-});
 
 const editorial = Newsreader({
   subsets: ["latin"],
@@ -72,8 +45,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0A0F1A" },
-    { media: "(prefers-color-scheme: light)", color: "#F6F8FC" },
+    { media: "(prefers-color-scheme: dark)", color: "#09080F" },
+    { media: "(prefers-color-scheme: light)", color: "#F4F2FA" },
   ],
 };
 
@@ -102,7 +75,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en-IN"
-      className={`${ledgerDisplay.variable} ${ledgerBody.variable} ${ledgerMono.variable} ${editorial.variable} ${inter.variable} ${jakarta.variable} ${jetbrainsMono.variable}`}
+      className={`${editorial.variable} ${inter.variable} ${jakarta.variable} ${jetbrainsMono.variable}`}
     >
       <body className="bg-white text-slate-900 antialiased">{children}</body>
     </html>
