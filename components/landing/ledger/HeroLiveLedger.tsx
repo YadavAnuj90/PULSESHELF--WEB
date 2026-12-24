@@ -192,9 +192,9 @@ export default function HeroLiveLedger() {
       >
         {!reducedMotion && <div key={`${ledger.id}-${runKey}`} className="ledger-beam" aria-hidden="true" />}
 
-        <div className="min-w-[540px]">
+        <div className="min-w-[560px]">
           <div
-            className="grid grid-cols-[1.15fr_0.95fr_0.95fr_1.35fr] items-center px-4 py-2 text-[11px] font-medium"
+            className="grid grid-cols-[1.1fr_0.85fr_0.85fr_1.5fr] items-center px-4 py-2 text-[11px] font-medium"
             style={{ color: "var(--text-muted)" }}
           >
             <span>PO / SKU</span>
@@ -212,7 +212,7 @@ export default function HeroLiveLedger() {
                 <div
                   key={row.id}
                   data-state={stateAttr}
-                  className="ledger-row grid grid-cols-[1.15fr_0.95fr_0.95fr_1.35fr] items-center gap-2 px-4 text-xs"
+                  className="ledger-row grid grid-cols-[1.1fr_0.85fr_0.85fr_1.5fr] items-center gap-2 px-4 text-xs"
                 >
                   <div className="min-w-0">
                     <p className="ledger-mono truncate font-medium" style={{ color: "var(--text)" }}>
@@ -252,10 +252,10 @@ export default function HeroLiveLedger() {
                       </span>
                     ) : (
                       <span
-                        className="inline-flex items-center gap-1 font-medium"
+                        className="inline-flex items-center gap-1 whitespace-nowrap font-medium"
                         style={{ color: "var(--amber)" }}
                       >
-                        <AlertTriangle size={13} aria-hidden="true" />
+                        <AlertTriangle size={13} className="shrink-0" aria-hidden="true" />
                         <span className="ledger-num">
                           −{formatInr(row.gapInr)} · {row.reason}
                         </span>

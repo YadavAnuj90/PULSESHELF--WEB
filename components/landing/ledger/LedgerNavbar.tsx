@@ -98,12 +98,12 @@ export default function LedgerNavbar() {
           <LedgerBrandMark />
         </Link>
 
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
           {NAV_LINKS.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium transition-colors hover:opacity-100"
+              className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors hover:opacity-100"
               style={{ color: "var(--text-muted)" }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = "var(--text)";
@@ -117,13 +117,13 @@ export default function LedgerNavbar() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-2 lg:flex">
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             aria-pressed={theme === "light"}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-md border transition-colors cursor-pointer"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border transition-colors cursor-pointer"
             style={{
               borderColor: "var(--rule)",
               color: "var(--text-muted)",
@@ -138,7 +138,7 @@ export default function LedgerNavbar() {
               href={loginHref}
               rel="noopener noreferrer"
               onClick={() => trackLandingEvent("cta_click", { location: "navbar", label: "log_in" })}
-              className="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium"
+              className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-md px-3 text-sm font-medium"
               style={{ color: "var(--text)" }}
             >
               Log in
@@ -147,7 +147,7 @@ export default function LedgerNavbar() {
             <Link
               href={loginHref}
               onClick={() => trackLandingEvent("cta_click", { location: "navbar", label: "log_in" })}
-              className="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium"
+              className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-md px-3 text-sm font-medium"
               style={{ color: "var(--text)" }}
             >
               Log in
@@ -159,13 +159,13 @@ export default function LedgerNavbar() {
             onClick={() =>
               trackLandingEvent("cta_click", { location: "navbar", label: "try_free_scanner" })
             }
-            className="ledger-btn-primary"
+            className="ledger-btn-primary whitespace-nowrap"
           >
             Try the free scanner
           </a>
         </div>
 
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
           <button
             type="button"
             onClick={toggleTheme}
@@ -200,7 +200,7 @@ export default function LedgerNavbar() {
       {mobileOpen && (
         <div
           id="mobile-ledger-nav"
-          className="border-t md:hidden"
+          className="border-t lg:hidden"
           style={{
             borderColor: "var(--rule)",
             backgroundColor: "var(--ink)",

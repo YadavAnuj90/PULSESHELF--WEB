@@ -107,18 +107,10 @@ export default function EmbeddedScanner() {
             <Download size={16} aria-hidden="true" />
             <span>Download sample CSV</span>
           </a>
-          <Link
-            href="/scanner"
-            className="inline-flex min-h-[44px] items-center gap-1.5 font-medium underline underline-offset-4"
-            style={{ color: "var(--text-muted)" }}
-          >
-            <span>Open full-screen scanner</span>
-            <ArrowRight size={15} aria-hidden="true" />
-          </Link>
         </div>
 
         <p
-          className="mt-6 max-w-[54ch] border-t pt-4 text-xs leading-relaxed"
+          className="mt-5 max-w-[54ch] border-t pt-4 text-xs leading-relaxed"
           style={{ borderColor: "var(--rule)", color: "var(--text-muted)" }}
         >
           Your CSV is sent to PulseShelf to calculate shortfalls and generate a SHA-256 reference;
@@ -130,17 +122,16 @@ export default function EmbeddedScanner() {
           .
         </p>
 
-        <p className="mt-4 text-sm" style={{ color: "var(--text-muted)" }}>
-          Not ready to upload a file?{" "}
+        <div className="mt-3">
           <Link
             href="/calculator"
-            className="font-medium underline underline-offset-4"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium underline underline-offset-4"
             style={{ color: "var(--brand)" }}
           >
-            Estimate your annual leakage with the ROI calculator
+            <span>Not ready to upload? Estimate leakage with the ROI calculator</span>
+            <ArrowRight size={15} aria-hidden="true" />
           </Link>
-          .
-        </p>
+        </div>
       </div>
 
       <div className="lg:col-span-7">

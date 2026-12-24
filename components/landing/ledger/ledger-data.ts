@@ -90,7 +90,7 @@ export const HERO_SAMPLE_LEDGERS: readonly SamplePlatformLedger[] = [
         utrRef: "DN-4419 RTV",
         status: "gap",
         gapInr: 37_000,
-        reason: "Wrong RTV deduction",
+        reason: "Wrong RTV",
       },
     ],
   },
