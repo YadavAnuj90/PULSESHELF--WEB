@@ -15,7 +15,6 @@ import SixLeaksPaperV2 from "@/components/landing/v2/SixLeaksPaperV2";
 import V2Navbar, { V2BrandMark } from "@/components/landing/v2/V2Navbar";
 import dynamic from "next/dynamic";
 
-const ProductTourV2 = dynamic(() => import("@/components/landing/v2/ProductTourV2"));
 const RoleSwitcherV2 = dynamic(() => import("@/components/landing/v2/RoleSwitcherV2"));
 const AuditChainV2 = dynamic(() => import("@/components/landing/v2/AuditChainV2"));
 const InlineEstimateV2 = dynamic(() => import("@/components/landing/v2/InlineEstimateV2"));
@@ -210,14 +209,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 6. REAL PRODUCT TOUR (Fake-data Playwright screenshots in browser frame) */}
-        <div id="tour">
-          <LazyMount minHeight={640}>
-            <ProductTourV2 />
-          </LazyMount>
-        </div>
-
-        {/* 7. OPERATE & GROW UNDERNEATH */}
+        {/* 6. OPERATE & GROW UNDERNEATH */}
         <OperateGrowV2 />
 
         {/* 8. CONTROLS YOU CAN TEST: Role Switcher + SubtleCrypto Audit Chain */}

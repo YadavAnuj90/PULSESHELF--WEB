@@ -9,7 +9,6 @@ import { appUrl } from "./v2-data";
 const NAV_LINKS = [
   { label: "Journey", href: "#journey" },
   { label: "Leaks", href: "#leaks" },
-  { label: "Product tour", href: "#tour" },
   { label: "Controls", href: "#controls" },
   { label: "Plans", href: "#plans" },
   { label: "FAQ", href: "#faq" },
