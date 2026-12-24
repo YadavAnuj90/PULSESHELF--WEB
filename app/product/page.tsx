@@ -4,9 +4,8 @@ import LandingNavbar from "@/components/landing/LandingNavbar";
 import ProductsExperience from "@/components/landing/ProductsExperience";
 
 export const metadata: Metadata = {
-  title: "Products — Quick-Commerce FinOps Suite | PulseShelf",
-  description:
-    "Explore PulseShelf's six integrated FinOps engines: 3-Way Match & Bank UTRs, Commercial Agreement Audits, Claims Recovery OS, CA Statutory Tax Tie-Out, True SKU P&L, and FEFO Supply Gates.",
+  title:"Products — Growth Intelligence and Finance | PulseShelf",
+  description:"Track product availability by PIN code and dark store, compare search rank and competitor prices, and review ad ROAS across Blinkit, Zepto, Instamart and BigBasket.",
   alternates: { canonical: "/product" },
 };
 

@@ -1,5 +1,7 @@
 "use client";
 
+import JsBarcode from "jsbarcode";
+import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -41,6 +43,7 @@ type Wh = {
 };
 
 type Bin = {
+  active: boolean;
   locationCode: string;
   warehouseCode: string;
   zone: string;
@@ -79,6 +82,7 @@ type BalanceBuckets = {
 };
 
 type BalanceRow = {
+  expiryDate?:string; hold:string; pickable:number;
   warehouseCode: string;
   locationCode: string;
   sku: string;
@@ -86,6 +90,7 @@ type BalanceRow = {
 } & BalanceBuckets;
 
 type Movement = {
+  destinationLocation?:string;
   id: string;
   seq: number;
   at: string;
@@ -191,6 +196,7 @@ type Snapshot = {
     warehouses: number;
     bins: number;
     movementsCount: number;
+    pickable:number;
     pendingAdjustments: number;
     inTransitTransfers: number;
     activeRecalls: number;
@@ -216,6 +222,9 @@ type Snapshot = {
 };
 
 type OfflineOp = {
+  destinationLocation?:string;
+  expiryDate?: string;
+  version?: number;
   clientOpId: string;
   type: string;
   warehouseCode: string;
@@ -242,42 +251,41 @@ const inputCls = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 t
 const btnCls = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50";
 const primaryCls = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50";
 
-function BarcodeSvg({ value }: { value: string }) {
-  const bars: { x: number; w: number }[] = [];
-  let x = 8;
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    const w1 = (code % 3) + 1.5;
-    const g1 = ((code >> 2) % 2) + 1.5;
-    const w2 = ((code >> 4) % 2) + 1;
-    bars.push({ x, w: w1 });
-    x += w1 + g1;
-    bars.push({ x, w: w2 });
-    x += w2 + 2;
-  }
-  return (
-    <svg viewBox={`0 0 ${Math.max(180, x + 8)} 56`} className="h-14 w-full max-w-[260px]" role="img" aria-label={`Barcode ${value}`}>
-      <rect x={0} y={0} width={Math.max(180, x + 8)} height={56} fill="#ffffff" rx={4} />
-      {bars.map((b, idx) => (
-        <rect key={idx} x={b.x} y={6} width={b.w} height={36} fill="#0b0f14" />
-      ))}
-      <text x={Math.max(180, x + 8) / 2} y={52} textAnchor="middle" fontSize="9" fontFamily="monospace" fill="#334155">
-        {value}
-      </text>
-    </svg>
-  );
+function BinLabel({bin}:{bin:Bin}) {
+  const linear=useRef<SVGSVGElement>(null);
+  const qr=useRef<HTMLCanvasElement>(null);
+  const [error,fail]=useState(false);
+  useEffect(()=>{
+    if(!linear.current||!qr.current)return;
+    JsBarcode(linear.current,bin.barcode,{format:"CODE128",width:2,height:58,fontSize:16,margin:20});
+    void QRCode.toCanvas(qr.current,bin.qrPayload,{width:168,margin:4,errorCorrectionLevel:"M"}).catch(()=>fail(true));
+  },[bin]);
+  return <>
+    <svg ref={linear} role="img" aria-label="Bin barcode" className="mx-auto max-w-full"/>
+    <canvas ref={qr} role="img" aria-label="Bin QR code" className="mx-auto"/>
+    {error&&<p role="alert">QR label unavailable. Use the barcode.</p>}
+    <style>{`@media print { body * {visibility:hidden} #warehouse-label, #warehouse-label * {visibility:visible} #warehouse-label {position:fixed;inset:0 auto auto 0;background:white;border:none} }`}</style>
+  </>;
 }
 
 export default function AdvancedWmsPage() {
   const { me } = useWorkspace();
-  const orgId = me?.activeOrganization?.id || "default";
-  const storageKey = `ps_wms_offline_queue_${orgId}`;
-
+  return me ? <Desk key={me.activeOrganization.id + ":" + me.user.id} orgId={me.activeOrganization.id} userId={me.user.id} email={me.user.email}/> : null;
+}
+function Desk({orgId,userId,email}:{orgId:string;userId:string;email:string}) {
+  const storageKey = `ps_wms_offline_queue_${orgId}_${userId}`;
+  const retry = useRef<{payload:string;id:string}|null>(null);
+  const [permApprove,setPermApprove]=useState(false);
+  const [decisionNotes,setDecisionNotes]=useState<Record<string,string>>({});
+  const [transferRef,setTransferRef]=useState("");
+  const [transferQty,setTransferQty]=useState("");
+  const [legacy,setLegacy]=useState(false);
   const [data, setData] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [filter,setFilter]=useState("");
   const [tab, setTab] = useState<Tab>("structure");
 
   // Label preview modal
@@ -313,6 +321,7 @@ export default function AdvancedWmsPage() {
   const [rangeBal, setRangeBal] = useState<{ opening: BalanceBuckets; closing: BalanceBuckets } | null>(null);
 
   // Execute movement & Picklist generator
+  const [putBin,setPutBin]=useState("");
   const [exType, setExType] = useState("GOODS_RECEIPT");
   const [exWh, setExWh] = useState("");
   const [exLoc, setExLoc] = useState("");
@@ -325,7 +334,7 @@ export default function AdvancedWmsPage() {
   const [picklist, setPicklist] = useState<PicklistResult | null>(null);
 
   // Cycle count, Transfer & Recall
-  const [ccCounted, setCcCounted] = useState("0");
+  const [ccCounted, setCcCounted] = useState("");
   const [ccBucket, setCcBucket] = useState<keyof BalanceBuckets>("available");
   const [ccAuditType, setCcAuditType] = useState<"CYCLE_COUNT" | "PHYSICAL_AUDIT">("CYCLE_COUNT");
   const [ccReason, setCcReason] = useState("");
@@ -349,29 +358,34 @@ export default function AdvancedWmsPage() {
 
   useEffect(() => {
     try {
+      setLegacy(!!localStorage.getItem("ps_wms_offline_queue_"+orgId));
       const raw = localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as OfflineOp[];
         if (Array.isArray(parsed)) setOfflineQueue(parsed);
       }
     } catch {
-      // ignore corrupted local storage queue
+      setError("Unable to read saved movements. Check browser storage.");
     }
   }, [storageKey]);
 
   const persistQueue = useCallback(
     (next: OfflineOp[]) => {
-      setOfflineQueue(next);
       try {
         localStorage.setItem(storageKey, JSON.stringify(next));
       } catch {
-        // storage unavailable
+        setError("Unable to save the queue. Check browser storage before leaving.");
+        return false;
       }
+      setOfflineQueue(next);
+      return true;
     },
     [storageKey],
   );
 
+  const cameraSession=useRef(0);
   const stopCamera = useCallback(() => {
+    cameraSession.current++;
     if (scanTimerRef.current) {
       window.clearInterval(scanTimerRef.current);
       scanTimerRef.current = null;
@@ -383,7 +397,7 @@ export default function AdvancedWmsPage() {
     setCameraActive(false);
   }, []);
 
-  useEffect(() => () => stopCamera(), [stopCamera]);
+  useEffect(() => () => stopCamera(), [stopCamera,tab]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -391,16 +405,23 @@ export default function AdvancedWmsPage() {
     try {
       const snap = await apiFetch<Snapshot>("/api/operations/wms");
       setData(snap);
-      if (!bWh && snap.warehouses[0]) setBWh(snap.warehouses[0].code);
-      if (!exWh && snap.warehouses[0]) setExWh(snap.warehouses[0].code);
-      if (!exLoc && snap.bins[0]) setExLoc(snap.bins[0].locationCode);
-      if (!exSku && snap.skus[0]) setExSku(snap.skus[0].internalSku);
+      const wh=snap.warehouses.find(w=>w.active)?.code || "";
+      setBWh(prev=>prev||wh);
+      setExWh(prev=>prev||wh);
+      setExSku(prev=>prev||snap.skus[0]?.internalSku||"");
+      setPicklist(null);
+      setRangeBal(null);
     } catch (e) {
       setError((e as Error).message || "Failed to load Advanced WMS.");
     } finally {
       setLoading(false);
     }
-  }, [bWh, exWh, exLoc, exSku]);
+  }, []);
+  useEffect(()=>{
+    const bins=data?.bins.filter(b=>b.active&&b.warehouseCode===exWh)??[];
+    setExLoc(prev=>bins.some(b=>b.locationCode===prev)?prev:bins[0]?.locationCode||"");
+    setPicklist(null);
+  },[exWh,exSku,data]);
 
   useEffect(() => {
     void load();
@@ -412,7 +433,7 @@ export default function AdvancedWmsPage() {
     setNotice("");
     try {
       const res = await apiFetch<Record<string, unknown>>(path, { method: "POST", body: JSON.stringify(body) });
-      setNotice(okMsg);
+      setNotice(res.duplicate ? "Already recorded. No additional stock moved." : okMsg);
       await load();
       return res;
     } catch (e) {
@@ -449,6 +470,12 @@ export default function AdvancedWmsPage() {
     setError("");
     try {
       const res = await apiFetch<Record<string, unknown>>(`/api/operations/wms/scan?code=${encodeURIComponent(code)}`);
+      if(res.kind==="NOT_FOUND"){setScanResult("");setNotice("");setError("No matching bin, SKU or batch.");return;}
+      if(res.kind==="BIN"){
+        const bin=res.bin as Bin;
+        setExWh(bin.warehouseCode);setExLoc(bin.locationCode);
+      }else if(res.kind==="SKU")setExSku((res.sku as {internalSku:string}).internalSku);
+      else if(res.kind==="BATCH")setExBatch(code.toUpperCase());
       setScanResult(JSON.stringify(res, null, 2));
       setNotice(`Scanned: ${code}`);
     } catch (e) {
@@ -463,42 +490,53 @@ export default function AdvancedWmsPage() {
       setCameraNote("Camera API unavailable in this browser. Use a USB/Bluetooth barcode scanner or enter the code manually.");
       return;
     }
+    stopCamera();
+    const session=cameraSession.current;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      streamRef.current = stream;
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+      if(cameraSession.current!==session){stream.getTracks().forEach(track=>track.stop());return;}
+      streamRef.current=stream;
       setCameraActive(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play();
-        }
-      }, 60);
-
-      const BD = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (el: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
-      if (!BD) {
-        setCameraNote("Camera preview active. Native BarcodeDetector is unavailable in this browser—scan with a handheld wedge or type the code below.");
-        return;
-      }
-      const detector = new BD({ formats: ["ean_13", "ean_8", "code_128", "qr_code"] });
-      scanTimerRef.current = window.setInterval(async () => {
-        if (!videoRef.current || videoRef.current.readyState < 2) return;
+      const {BarcodeFormat,DecodeHintType,BinaryBitmap,HybridBinarizer,MultiFormatReader,RGBLuminanceSource}=await import("@zxing/library");
+      if(cameraSession.current!==session)return;
+      const reader=new MultiFormatReader();
+      reader.setHints(new Map([[DecodeHintType.POSSIBLE_FORMATS, [
+        BarcodeFormat.CODE_128,BarcodeFormat.QR_CODE,BarcodeFormat.EAN_13,BarcodeFormat.EAN_8,
+      ]]]));
+      const frame=document.createElement("canvas");
+      const ctx=frame.getContext("2d",{willReadFrequently:true});
+      if(!ctx)throw Error("Cannot read video frames");
+      scanTimerRef.current=window.setInterval(()=>{
+        const video=videoRef.current;
+        if(!video||video.readyState<2||!video.videoWidth||cameraSession.current!==session)return;
+        const scale=Math.min(1,1280/video.videoWidth);
+        const width=frame.width=Math.round(video.videoWidth*scale);
+        const height=frame.height=Math.round(video.videoHeight*scale);
+        ctx.drawImage(video,0,0,width,height);
+        const rgba=ctx.getImageData(0,0,width,height).data;
+        const gray=new Uint8ClampedArray(width*height);
+        for(let i=0;i<gray.length;i++)gray[i]=(rgba[4*i]+2*rgba[4*i+1]+rgba[4*i+2])>>2;
         try {
-          const hits = await detector.detect(videoRef.current);
-          if (hits[0]?.rawValue) {
-            const code = hits[0].rawValue;
-            setScanCode(code);
-            stopCamera();
-            await runScan(code);
-          }
-        } catch {
-          // continue scanning
-        }
-      }, 500);
-    } catch (e) {
-      setCameraNote(`Camera access blocked: ${(e as Error).message || "permission denied"}.`);
+          const source=new RGBLuminanceSource(gray,width,height);
+          const code=reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(source))).getText();
+          stopCamera();
+          setScanCode(code);
+          void runScan(code);
+        } catch { /* No readable symbol in this frame. */ }
+      },400);
+    } catch(e){
+      if(session!==cameraSession.current)return;
+      setCameraNote("Camera unavailable. Enter a code or use a handheld scanner. "+(e as Error).message);
       stopCamera();
     }
   };
+  useEffect(()=>{
+    if(!cameraActive || !videoRef.current || !streamRef.current)return;
+    const video=videoRef.current;
+    video.srcObject=streamRef.current;
+    void video.play().catch(()=>{if(videoRef.current===video){stopCamera();setCameraNote("Camera playback unavailable.");}});
+    return ()=>{video.srcObject=null;};
+  },[cameraActive,stopCamera]);
 
   const loadRangeBalances = async () => {
     setError("");
@@ -526,61 +564,97 @@ export default function AdvancedWmsPage() {
     }
   };
 
-  const queueOfflineOp = () => {
-    if (!exWh || !exLoc || !exSku || !exBatch || !exRef) {
-      setError("Fill warehouse, bin, SKU, batch, and ref before queuing offline.");
-      return;
-    }
-    const op: OfflineOp = {
-      clientOpId: `mob_${Date.now()}_${offlineQueue.length + 1}`,
-      type: exType,
-      warehouseCode: exWh,
-      locationCode: exLoc,
-      sku: exSku,
-      batchNumber: exBatch,
-      qty: Number(exQty),
-      ref: exRef,
-    };
-    persistQueue([...offlineQueue, op]);
-    setNotice(`Queued ${op.clientOpId} locally (survives page reload).`);
+  const draft = {
+    ...(exType==="PUTAWAY"&&putBin?{destinationLocation:putBin}:{}),
+    type:exType,warehouseCode:exWh,locationCode:exLoc,sku:exSku,batchNumber:exBatch.trim(),
+    ...(exExpiry ? {expiryDate:exExpiry}:{}),qty:Number(exQty),ref:exRef.trim()
   };
-
+  const ready = !!(exWh && exLoc && exSku && draft.batchNumber && draft.ref.length>=2 &&
+    Number.isSafeInteger(draft.qty) && draft.qty>0 && draft.qty<=10000000);
+  const execute=async()=>{
+    const payload=JSON.stringify(draft);
+    if(retry.current?.payload!==payload)retry.current={payload,id:crypto.randomUUID()};
+    if(await act("/api/operations/wms/execute",{...draft,clientOpId:retry.current.id},"Recorded "+exType+".")){
+      retry.current=null;
+    }
+  };
+  const queueOfflineOp = () => {
+    const op={...draft,clientOpId:crypto.randomUUID(),version:offlineQueue[0]?.version??data?.version};
+    if(persistQueue([...offlineQueue,op])){
+      setError("");setNotice("Saved on this device. Sync to post to the ledger.");
+    }
+  };
   const syncQueue = async () => {
-    if (!offlineQueue.length) return;
+    if (!offlineQueue.length || busy) return;
     const res = await act(
       "/api/operations/wms/sync",
-      { expectedVersion: data?.version, operations: offlineQueue },
-      "Offline queue synced with conflict protection.",
+      { expectedVersion: offlineQueue[0].version, operations: offlineQueue.slice(0,50) },
+      "",
     );
     if (res) {
-      setSyncOutcomes((res.results as SyncOutcome[]) || []);
-      persistQueue([]);
+      const results=(res.results as SyncOutcome[])||[];
+      setSyncOutcomes(results);
+      const done=new Set(results.filter(r=>r.status==="APPLIED"||r.status==="DUPLICATE_SKIPPED").map(r=>r.clientOpId));
+      const pending=offlineQueue.filter(o=>!done.has(o.clientOpId));
+      if(persistQueue(pending)){
+        setNotice(`${res.applied} posted · ${res.duplicatesSkipped} already recorded · ${pending.length} pending`);
+        if(pending.length)setError("Review pending movements and conflicts before retrying.");
+      }
     }
   };
+  const place=(wh:string,loc:string,setWh:(v:string)=>void,setLoc:(v:string)=>void,title:string)=><>
+    <label className="text-xs text-slate-600">{title} warehouse<select className={inputCls} value={wh} onChange={e=>{setWh(e.target.value);setLoc("");}}>
+      <option value="">Select warehouse</option>
+      {data?.warehouses.filter(w=>w.active).map(w=><option key={w.code} value={w.code}>{w.code}</option>)}
+    </select></label>
+    <label className="text-xs text-slate-600">{title} bin<select className={inputCls} value={loc} onChange={e=>setLoc(e.target.value)}>
+      <option value="">Select bin</option>
+      {data?.bins.filter(b=>b.active&&b.warehouseCode===wh).map(b=><option key={b.locationCode}>{b.locationCode}</option>)}
+    </select></label>
+  </>;
+  useEffect(()=>setPutBin(""),[exWh,exLoc]);
+  const item=<><label className="text-xs text-slate-600">SKU<select value={exSku} onChange={e=>{setExSku(e.target.value);setExBatch("");setExExpiry("");}} className={inputCls}>
+    <option value="">Select SKU</option>
+    {data?.skus.map(s=><option key={s.internalSku} value={s.internalSku}>{s.internalSku} · {s.title}</option>)}
+  </select></label>
+  <label className="text-xs text-slate-600">Batch<input maxLength={80} value={exBatch} onChange={e=>{setExBatch(e.target.value);setExExpiry("");}} placeholder="Batch number" className={inputCls}/></label></>;
 
+  const rows=data?.balanceRows.filter(r=>[r.sku,r.batchNumber,r.locationCode,r.hold].join(" ").toLowerCase().includes(filter.trim().toLowerCase()))||[];
   return (
     <WorkspacePageFrame
       title="Advanced Warehouse & Inventory (WMS)"
       subtitle="Multi-warehouse Zone/Rack/Shelf/Bin hierarchy, 7-bucket immutable movement ledger, FEFO/FIFO picklists, cycle audits & camera/offline mobile ops"
     >
-      <div className="space-y-5">
+      <div className="space-y-5 min-w-0 [overflow-wrap:anywhere] [&_input]:min-w-0 [&_select]:min-w-0 [&_select]:max-w-full [&_.grid>*]:min-w-0">
+        {loading && !data && <p role="status">Loading warehouse records…</p>}
+        {legacy && <p role="alert">This browser has an older shared warehouse queue. Review the shared entries with the original operator before importing them.
+          <button className={btnCls} onClick={()=>{
+            const oldKey="ps_wms_offline_queue_"+orgId;
+            try{
+              const ops=JSON.parse(localStorage.getItem(oldKey)||"[]") as OfflineOp[];
+              if(!Array.isArray(ops))throw Error();
+              if(window.confirm("Import "+ops.length+" legacy operations to your queue for review?") && persistQueue([...offlineQueue,...ops])){
+                localStorage.removeItem(oldKey);setLegacy(false);
+              }
+            }catch{setError("Could not import shared queue.");}
+          }}>Import for review</button></p>}
         {/* Hero */}
         <section className="rounded-2xl border border-emerald-950/60 bg-gradient-to-br from-[#061812] via-[#072219] to-[#0B1915] p-5 text-white">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                  <Warehouse className="h-3 w-3" /> PLAN 42 · Zero Negative Inventory
+                  <Warehouse className="h-3 w-3" /> Warehouse operations
                 </span>
                 {data?.ledgerIntegrity && (
                   <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${data.ledgerIntegrity.valid ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : "border-rose-400/40 bg-rose-500/20 text-rose-200"}`}>
-                    <ShieldCheck className="h-3 w-3" /> {data.ledgerIntegrity.valid ? `LEDGER VERIFIED · #${data.ledgerIntegrity.digest}` : "INTEGRITY ALERT"}
+                    <ShieldCheck className="h-3 w-3" /> {data.ledgerIntegrity.valid ? `LEDGER VERIFIED · #${data.ledgerIntegrity.digest.slice(0,12)}` : "INTEGRITY ALERT"}
                   </span>
                 )}
               </div>
               <h2 className="mt-2 text-xl font-semibold">Trace every unit from GRN to dispatch</h2>
               <p className="mt-1 text-xs text-slate-300">
-                Immutable double-bucket ledger across Available, Reserved, Damaged, Quarantined, In-Transit, Expired, and Returned stock with capacity caps, recalls &amp; Maker-Checker audits.
+                {data&&<><strong className="text-emerald-300">{data.summary.pickable.toLocaleString("en-IN")} units ready to pick</strong> · {(data.summary.available-data.summary.pickable).toLocaleString("en-IN")} held back from available stock</>}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -674,10 +748,10 @@ export default function AdvancedWmsPage() {
               </div>
 
               {/* Warehouse User Permissions Table */}
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
+              {data.canConfigure&&<div className="rounded-xl border border-slate-200 bg-white p-4">
                 <h3 className="text-xs font-bold text-slate-900">Warehouse User Permissions ({data.permissions.length})</h3>
                 {data.permissions.length === 0 ? (
-                  <p className="mt-1 text-[11px] text-slate-500">No per-warehouse restrictions configured yet; ops members can work across active warehouses until restricted.</p>
+                  <p className="mt-1 text-[11px] text-slate-500">Operations staff can use all active warehouses until an administrator sets restrictions.</p>
                 ) : (
                   <div className="mt-2 space-y-1.5 text-[11px]">
                     {data.permissions.map((p) => (
@@ -688,13 +762,14 @@ export default function AdvancedWmsPage() {
                           {p.canPick && <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">Pick</span>}
                           {p.canPack && <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">Pack</span>}
                           {p.canDispatch && <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">Dispatch</span>}
+                          {p.canApproveAdjustment && <span>Approve adjustments</span>}
                           {p.canAdjust && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">Cycle Count</span>}
                         </span>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
 
             {data.canConfigure && (
@@ -740,11 +815,12 @@ export default function AdvancedWmsPage() {
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={permPick} onChange={(e) => setPermPick(e.target.checked)} /> Pick</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={permPack} onChange={(e) => setPermPack(e.target.checked)} /> Pack</label>
                     <label className="flex items-center gap-1.5"><input type="checkbox" checked={permDispatch} onChange={(e) => setPermDispatch(e.target.checked)} /> Dispatch</label>
+                    <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={permApprove} onChange={e=>setPermApprove(e.target.checked)}/> Approve adjustments (founder or CA)</label>
                     <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={permAdjust} onChange={(e) => setPermAdjust(e.target.checked)} /> Cycle Count / Request Adjustments</label>
                   </div>
                   <button
                     disabled={busy || !bWh.trim() || !permEmail.trim()}
-                    onClick={() => void act("/api/operations/wms/permissions", { warehouseCode: bWh, userEmail: permEmail.trim(), canReceive: permReceive, canPick: permPick, canPack: permPack, canDispatch: permDispatch, canAdjust: permAdjust }, "Warehouse permissions saved.").then(() => setPermEmail(""))}
+                    onClick={() => void act("/api/operations/wms/permissions", { warehouseCode: bWh, userEmail: permEmail.trim(), canReceive: permReceive, canPick: permPick, canPack: permPack, canDispatch: permDispatch, canAdjust: permAdjust, canApproveAdjustment:permApprove }, "Warehouse permissions saved.").then(saved => {if(saved)setPermEmail("");})}
                     className={btnCls + " w-full"}
                   >
                     Save Permission
@@ -762,7 +838,7 @@ export default function AdvancedWmsPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">Opening &amp; Closing Balances</h3>
-                  <p className="text-[11px] text-slate-500">Recomputed directly from the immutable movement ledger across all 7 buckets.</p>
+                  <p className="text-[11px] text-slate-500">All seven buckets use movement dates in India Standard Time.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <input type="date" value={balFrom} onChange={(e) => setBalFrom(e.target.value)} className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs" />
@@ -787,7 +863,23 @@ export default function AdvancedWmsPage() {
             </div>
 
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4">
-              <h3 className="mb-3 text-sm font-semibold text-slate-900">Immutable Inventory Movement Ledger</h3>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold text-sm">Stock by bin and batch ({rows.length})</h3>
+                <input className={inputCls+" max-w-xs"} value={filter} placeholder="Search bin, SKU, batch or hold" onChange={e=>setFilter(e.target.value)}/>
+              </div>
+              <table className="w-full whitespace-nowrap text-xs text-right tabular-nums">
+                <thead className="text-slate-500 bg-slate-50"><tr>{["Bin","SKU / batch","Expiry","Hold",...BUCKETS,"Ready to pick"].map(k=><th className="px-3 py-2" key={k}>{k}</th>)}</tr></thead>
+                <tbody className="divide-y divide-slate-100">{rows.map(r=><tr key={[r.locationCode,r.sku,r.batchNumber].join("|")}>
+                  <td><button className={btnCls} onClick={()=>{setExWh(r.warehouseCode);setExLoc(r.locationCode);setExSku(r.sku);setExBatch(r.batchNumber);setExExpiry(r.expiryDate||"");setExRef("");setTab("execution");}}>{r.locationCode}</button></td>
+                  <td className="p-2">{r.sku} · {r.batchNumber}</td><td>{r.expiryDate||"Unknown"}</td><td className="text-rose-700">{r.hold||"—"}</td>
+                  {BUCKETS.map(k=><td key={k} className="p-2">{r[k]}</td>)}
+                  <td className="text-emerald-800 font-bold">{r.pickable}</td>
+                </tr>)}</tbody>
+              </table>
+              {!rows.length&&<p className="py-4 text-sm">No matching stock.</p>}
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">Movement history · latest {data.movements.length} of {data.summary.movementsCount} · export CSV for all</h3>
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                   <tr>
@@ -805,7 +897,7 @@ export default function AdvancedWmsPage() {
                     <tr key={m.id} className="hover:bg-slate-50">
                       <td className="px-3 py-2">{m.seq}</td>
                       <td className="px-3 py-2 font-sans font-semibold text-slate-900">{m.type}</td>
-                      <td className="px-3 py-2">{m.locationCode}</td>
+                      <td className="px-3 py-2">{m.locationCode}{m.destinationLocation&&" → "+m.destinationLocation}</td>
                       <td className="px-3 py-2">{m.sku} · {m.batchNumber}</td>
                       <td className="px-3 py-2">{m.bucketFrom} → {m.bucketTo}</td>
                       <td className="px-3 py-2 text-right font-bold">{m.qty}</td>
@@ -824,20 +916,25 @@ export default function AdvancedWmsPage() {
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
               <h3 className="text-sm font-semibold text-slate-900">Execute Traceable Warehouse Operation</h3>
               <div className="grid grid-cols-2 gap-3">
-                <select value={exType} onChange={(e) => setExType(e.target.value)} className={inputCls}>
-                  {["GOODS_RECEIPT", "PUTAWAY", "RESERVE", "PICK", "PACK_VERIFY", "DISPATCH_VERIFY", "RETURN_IN", "DAMAGE_MARK", "QUARANTINE_MOVE", "EXPIRY_HOLD"].map((t) => <option key={t} value={t}>{t}</option>)}
+                <p className="col-span-2 text-xs text-slate-600">Use one reference through reserve, pick, pack, dispatch and delivery. Receipts enter quarantine until putaway.</p>
+                <select aria-label="Movement" value={exType} onChange={(e) => setExType(e.target.value)} className={inputCls}>
+                  {["GOODS_RECEIPT", "PUTAWAY", "RESERVE", "PICK", "PACK_VERIFY", "DISPATCH_VERIFY", "DELIVERY_CONFIRM", "RELEASE", "RETURN_IN", "RETURN_INSPECT", "DAMAGE_MARK", "QUARANTINE_MOVE", "EXPIRY_HOLD"].map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
-                <input value={exWh} onChange={(e) => setExWh(e.target.value)} placeholder="Warehouse code" className={inputCls} />
-                <input value={exLoc} onChange={(e) => setExLoc(e.target.value)} placeholder="Bin location code" className={inputCls} />
-                <input value={exSku} onChange={(e) => setExSku(e.target.value)} placeholder="SKU" className={inputCls} />
-                <input value={exBatch} onChange={(e) => setExBatch(e.target.value)} placeholder="Batch number" className={inputCls} />
-                <input type="date" value={exExpiry} onChange={(e) => setExExpiry(e.target.value)} className={inputCls} />
+                <label className="text-xs text-slate-600">Batch expiry<input type="date" value={exExpiry} onChange={(e) => setExExpiry(e.target.value)} className={inputCls}/></label>
+                {place(exWh,exLoc,setExWh,setExLoc,"Stock")}
+                {exType==="PUTAWAY"&&<label className="col-span-2 text-xs text-slate-600">Putaway destination
+                  <select className={inputCls} value={putBin} onChange={e=>setPutBin(e.target.value)}>
+                    <option value="">Same bin</option>
+                    {data?.bins.filter(b=>b.active&&b.warehouseCode===exWh&&b.locationCode!==exLoc&&!["QUARANTINE","RETURNS"].includes(b.zoneType)).map(b=><option key={b.locationCode}>{b.locationCode}</option>)}
+                  </select>
+                </label>}
+                {item}
                 <input type="number" value={exQty} onChange={(e) => setExQty(e.target.value)} placeholder="Qty" className={inputCls} />
                 <input value={exRef} onChange={(e) => setExRef(e.target.value)} placeholder="Doc ref (GRN/PO/ASN)" className={inputCls} />
               </div>
               <div className="flex gap-2">
-                <button disabled={busy} onClick={() => void act("/api/operations/wms/execute", { type: exType, warehouseCode: exWh, locationCode: exLoc, sku: exSku, batchNumber: exBatch, ...(exExpiry ? { expiryDate: exExpiry } : {}), qty: Number(exQty), ref: exRef }, `Executed ${exType}.`)} className={primaryCls + " flex-1"}>Execute now</button>
-                <button onClick={queueOfflineOp} className={btnCls}><WifiOff className="h-3.5 w-3.5" /> Queue offline</button>
+                <button disabled={busy||!ready} onClick={()=>void execute()} className={primaryCls+" flex-1"}>Execute now</button>
+                <button disabled={busy||!ready||offlineQueue.length>=50} onClick={queueOfflineOp} className={btnCls}><WifiOff className="h-3.5 w-3.5" /> Queue offline</button>
               </div>
             </div>
 
@@ -846,8 +943,7 @@ export default function AdvancedWmsPage() {
                 <ListOrdered className="h-4 w-4 text-emerald-600" /> FEFO / FIFO Optimal Picklist Route
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <input value={exWh} onChange={(e) => setExWh(e.target.value)} placeholder="WH code" className={inputCls} />
-                <input value={exSku} onChange={(e) => setExSku(e.target.value)} placeholder="SKU" className={inputCls} />
+                <span className="col-span-2 self-center text-xs">{exWh} · {exSku}</span>
                 <input type="number" value={plQty} onChange={(e) => setPlQty(e.target.value)} placeholder="Qty" className={inputCls} />
               </div>
               <button onClick={() => void generatePicklist()} className={primaryCls + " w-full"}>Generate route-ordered picklist</button>
@@ -855,11 +951,12 @@ export default function AdvancedWmsPage() {
                 <div className="space-y-2 pt-2 text-xs">
                   <div className="flex justify-between font-mono text-[11px] text-slate-600">
                     <span>Strategy: <strong>{picklist.strategy}</strong></span>
-                    <span>Allocated: <strong>{picklist.allocatedQty}/{picklist.requestedQty}</strong> {picklist.shortfallQty > 0 && <span className="text-rose-600">(short {picklist.shortfallQty})</span>}</span>
+                    <span>Suggested <strong>{picklist.allocatedQty}/{picklist.requestedQty}</strong> {picklist.shortfallQty > 0 && <span className="text-rose-600">(short {picklist.shortfallQty})</span>}</span>
                   </div>
                   {picklist.picks.map((p) => (
                     <div key={`${p.locationCode}|${p.batchNumber}`} className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2 font-mono text-[11px]">
                       <span><strong>#{p.step}</strong> {p.locationCode} <span className="text-slate-500">(seq {p.pickSequence})</span></span>
+                      <button className={btnCls} onClick={()=>{setExType("RESERVE");setExLoc(p.locationCode);setExBatch(p.batchNumber);setExExpiry(p.expiryDate);setExQty(String(p.pickQty));setExRef("");}}>Use pick</button>
                       <span>{p.batchNumber}{p.expiryDate ? ` · exp ${p.expiryDate}` : ""} · <strong>{p.pickQty}u</strong></span>
                     </div>
                   ))}
@@ -875,27 +972,25 @@ export default function AdvancedWmsPage() {
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
               <div className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardCheck className="h-4 w-4 text-emerald-600" /> Cycle Count / Physical Stock Audit</div>
               <div className="grid grid-cols-2 gap-2">
-                <input value={exWh} onChange={(e) => setExWh(e.target.value)} placeholder="Warehouse" className={inputCls} />
-                <input value={exLoc} onChange={(e) => setExLoc(e.target.value)} placeholder="Location code" className={inputCls} />
-                <input value={exSku} onChange={(e) => setExSku(e.target.value)} placeholder="SKU" className={inputCls} />
-                <input value={exBatch} onChange={(e) => setExBatch(e.target.value)} placeholder="Batch" className={inputCls} />
+                {place(exWh,exLoc,setExWh,setExLoc,"Count")}
+                {item}
                 <select value={ccAuditType} onChange={(e) => setCcAuditType(e.target.value as "CYCLE_COUNT" | "PHYSICAL_AUDIT")} className={inputCls}>
                   <option value="CYCLE_COUNT">Cycle Count</option>
                   <option value="PHYSICAL_AUDIT">Physical Stock Audit</option>
                 </select>
                 <select value={ccBucket} onChange={(e) => setCcBucket(e.target.value as keyof BalanceBuckets)} className={inputCls}>
-                  {BUCKETS.map((b) => <option key={b} value={b}>{b}</option>)}
+                  {BUCKETS.filter(b=>b!=="reserved"&&b!=="inTransit").map((b) => <option key={b} value={b}>{b}</option>)}
                 </select>
                 <input type="number" min="0" value={ccCounted} onChange={(e) => setCcCounted(e.target.value)} placeholder="Physical counted qty" className={inputCls} />
                 <input value={ccReason} onChange={(e) => setCcReason(e.target.value)} placeholder="Audit note / reason" className={inputCls} />
                 <button
-                  disabled={busy || ccReason.trim().length < 3}
+                  disabled={busy || !ccCounted || !exLoc || !exBatch.trim() || ccReason.trim().length < 3}
                   onClick={() =>
                     void act(
                       "/api/operations/wms/cycle-count",
                       { warehouseCode: exWh, locationCode: exLoc, sku: exSku, batchNumber: exBatch, bucket: ccBucket, countedQty: Number(ccCounted), auditType: ccAuditType, reason: ccReason.trim() },
                       "Cycle count recorded (any variance queued for Maker-Checker approval).",
-                    ).then(() => setCcReason(""))
+                    ).then(saved => {if(saved)setCcReason("");})
                   }
                   className={primaryCls + " col-span-2"}
                 >
@@ -906,10 +1001,10 @@ export default function AdvancedWmsPage() {
                 <div key={a.id} className="rounded-xl border border-slate-200 p-3 text-xs">
                   <div className="flex justify-between font-mono"><span>{a.sku} · {a.qtyDelta > 0 ? `+${a.qtyDelta}` : a.qtyDelta} ({a.bucket})</span><span className="font-bold">{a.status}</span></div>
                   <div className="text-slate-500">{a.locationCode} · {a.reason} · by {a.requestedBy}</div>
-                  {a.status === "PENDING_APPROVAL" && data.canConfigure && (
-                    <div className="mt-2 flex gap-2">
-                      <button onClick={() => void act(`/api/operations/wms/adjustments/${a.id}/decision`, { decision: "APPROVED", note: "Approved physical audit" }, "Adjustment approved.")} className={primaryCls}>Approve</button>
-                      <button onClick={() => void act(`/api/operations/wms/adjustments/${a.id}/decision`, { decision: "REJECTED", note: "Rejected count" }, "Adjustment rejected.")} className={btnCls}>Reject</button>
+                  {a.status === "PENDING_APPROVAL" && data.canConfigure && a.requestedBy!==email && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <input className={inputCls} placeholder="Decision note" value={decisionNotes[a.id]||""} onChange={e=>setDecisionNotes({...decisionNotes,[a.id]:e.target.value})}/>
+                      {(["APPROVED","REJECTED"] as const).map(decision=><button key={decision} disabled={busy||!(decisionNotes[a.id]?.trim().length>=2)} onClick={() => void act(`/api/operations/wms/adjustments/${a.id}/decision`, {decision,note:decisionNotes[a.id]}, "Decision recorded.")} className={decision==="APPROVED"?primaryCls:btnCls}>{decision==="APPROVED"?"Approve":"Reject"}</button>)}
                     </div>
                   )}
                 </div>
@@ -922,20 +1017,21 @@ export default function AdvancedWmsPage() {
                 <button onClick={() => void downloadCsv("transfers")} className={btnCls}><Download className="h-3.5 w-3.5" /> CSV</button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <input value={exWh} onChange={(e) => setExWh(e.target.value)} placeholder="From WH" className={inputCls} />
-                <input value={exLoc} onChange={(e) => setExLoc(e.target.value)} placeholder="From Bin" className={inputCls} />
-                <input value={trfToWh} onChange={(e) => setTrfToWh(e.target.value)} placeholder="To WH" className={inputCls} />
-                <input value={trfToLoc} onChange={(e) => setTrfToLoc(e.target.value)} placeholder="To Bin" className={inputCls} />
-                <button disabled={busy || !trfToWh || !trfToLoc} onClick={() => void act("/api/operations/wms/transfers", { fromWarehouse: exWh, fromLocation: exLoc, toWarehouse: trfToWh, toLocation: trfToLoc, sku: exSku, batchNumber: exBatch, qty: Number(exQty), ref: exRef || "TRF-UI" }, "Transfer initiated.")} className={primaryCls + " col-span-2"}>Initiate transfer</button>
+                {place(exWh,exLoc,setExWh,setExLoc,"Source")}
+                {place(trfToWh,trfToLoc,setTrfToWh,setTrfToLoc,"Destination")}
+                {item}
+                <input type="number" min="1" value={transferQty} onChange={e=>setTransferQty(e.target.value)} placeholder="Transfer units" className={inputCls}/>
+                <input value={transferRef} onChange={e=>setTransferRef(e.target.value)} placeholder="Transfer reference" className={inputCls}/>
+                <button disabled={busy || !trfToWh || !trfToLoc || !exLoc || !exSku || !exBatch.trim() || Number(transferQty)<1 || transferRef.trim().length<2} onClick={() => void act("/api/operations/wms/transfers", { fromWarehouse: exWh, fromLocation: exLoc, toWarehouse: trfToWh, toLocation: trfToLoc, sku: exSku, batchNumber: exBatch, qty: Number(transferQty), ref: transferRef.trim() }, "Transfer initiated.")} className={primaryCls + " col-span-2"}>Initiate transfer</button>
               </div>
               {data.transfers.map((t) => (
                 <div key={t.id} className="rounded-xl border border-slate-200 p-3 text-xs">
-                  <div className="flex justify-between font-mono"><span>{t.fromLocation} → {t.toLocation}</span><span className="font-bold">{t.status}</span></div>
+                  <div className="flex flex-wrap justify-between font-mono"><span>{t.fromLocation} → {t.toLocation}</span><span className="font-bold">{t.status}</span></div>
                   <div className="text-slate-500">{t.sku} · {t.qty} units ({t.batchNumber})</div>
                   {t.status === "IN_TRANSIT" && (
                     <div className="mt-2 flex gap-2">
-                      <button onClick={() => void act(`/api/operations/wms/transfers/${t.id}/receive`, {}, "Transfer received at destination.")} className={primaryCls}>Receive at destination</button>
-                      <button onClick={() => void act(`/api/operations/wms/transfers/${t.id}/cancel`, {}, "Transfer cancelled & stock restored.")} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100">Cancel transfer</button>
+                      <button disabled={busy} onClick={() => void act(`/api/operations/wms/transfers/${t.id}/receive`, {}, "Transfer received at destination.")} className={primaryCls}>Receive at destination</button>
+                      <button disabled={busy} onClick={() => void act(`/api/operations/wms/transfers/${t.id}/cancel`, {}, "Transfer cancelled & stock restored.")} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100">Cancel transfer</button>
                     </div>
                   )}
                 </div>
@@ -963,7 +1059,7 @@ export default function AdvancedWmsPage() {
               )}
               {cameraNote && <p className="text-[11px] text-amber-700">{cameraNote}</p>}
               <div className="flex gap-2">
-                <input value={scanCode} onChange={(e) => setScanCode(e.target.value)} placeholder="Scan EAN-13, batch, bin barcode, or PSLOC: QR" className={inputCls} />
+                <input value={scanCode} onChange={(e) => setScanCode(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")void runScan();}} placeholder="Scan EAN-13, batch, bin barcode, or PSLOC: QR" className={inputCls} />
                 <button onClick={() => void runScan()} className={primaryCls}>Lookup</button>
               </div>
               {scanResult && <pre className="max-h-60 overflow-auto rounded-xl bg-slate-900 p-3 font-mono text-[11px] text-emerald-300">{scanResult}</pre>}
@@ -973,16 +1069,19 @@ export default function AdvancedWmsPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-sm font-semibold"><WifiOff className="h-4 w-4 text-amber-600" /> Persistent Offline Queue ({offlineQueue.length})</span>
                 <div className="flex gap-1.5">
-                  <button disabled={offlineQueue.length === 0} onClick={() => persistQueue([])} className={btnCls}><Trash2 className="h-3.5 w-3.5" /> Clear</button>
+                  <button disabled={busy||!offlineQueue.length} onClick={() => {if(window.confirm("Discard all queued operations?"))persistQueue([]);}} className={btnCls}><Trash2 className="h-3.5 w-3.5" /> Clear</button>
                   <button disabled={busy || offlineQueue.length === 0} onClick={() => void syncQueue()} className={primaryCls}>Sync conflict-safe</button>
                 </div>
               </div>
-              <p className="text-[11px] text-slate-500">Stored locally per workspace so tablet reloads or Wi-Fi drops never lose scanned operations.</p>
+              <p className="text-[11px] text-slate-500">Saved on this device for your account and workspace. Review conflicts before retrying.</p>
+              {offlineQueue.length>0 && data && offlineQueue[0].version!==data.version &&
+                <button className={btnCls} disabled={busy} onClick={()=>{if(persistQueue(offlineQueue.map(o=>({...o,version:data.version}))))setError("");}}>Reviewed changes · retry against current stock</button>}
               {offlineQueue.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">Queue empty. Add operations from the Execution tab.</p>
               ) : (
                 offlineQueue.map((op) => (
-                  <div key={op.clientOpId} className="rounded-lg border border-slate-200 bg-slate-50 p-2 font-mono text-[11px]">{op.clientOpId} · {op.type} · {op.sku} × {op.qty}</div>
+                  <div key={op.clientOpId} className="rounded-lg border border-slate-200 bg-slate-50 p-2 font-mono text-[11px]">{op.type} · {op.sku} × {op.qty} · {op.batchNumber} · {op.locationCode} · {op.ref}
+                    <button className={btnCls} disabled={busy} onClick={()=>{if(window.confirm("Discard this pending movement?"))persistQueue(offlineQueue.filter(o=>o.clientOpId!==op.clientOpId));}}>Remove</button></div>
                 ))
               )}
               {syncOutcomes.length > 0 && (
@@ -990,7 +1089,7 @@ export default function AdvancedWmsPage() {
                   <div className="text-xs font-semibold text-slate-800">Last Sync Results</div>
                   {syncOutcomes.map((o) => (
                     <div key={o.clientOpId} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px]">
-                      <span className="font-mono">{o.clientOpId}</span>
+                      <span className="font-mono">{o.clientOpId} · {o.message}</span>
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${o.status === "APPLIED" ? "bg-emerald-100 text-emerald-800" : o.status === "DUPLICATE_SKIPPED" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"}`}>{o.status}</span>
                     </div>
                   ))}
@@ -1069,7 +1168,7 @@ export default function AdvancedWmsPage() {
               </div>
 
               <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4">
-                <h3 className="mb-2 text-sm font-semibold text-slate-900">Batch Registry ({data.batches.length})</h3>
+                <h3 className="mb-2 text-sm font-semibold text-slate-900">Imported supply batches ({data.batches.length})</h3>
                 <table className="w-full text-left font-mono text-[11px]">
                   <thead className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase text-slate-500">
                     <tr><th className="px-2 py-1.5">SKU / Batch</th><th className="px-2 py-1.5">Expiry</th><th className="px-2 py-1.5 text-right">Qty</th><th className="px-2 py-1.5">Status</th></tr>
@@ -1099,10 +1198,10 @@ export default function AdvancedWmsPage() {
               <h3 className="text-sm font-bold text-slate-900">Bin Barcode &amp; QR Label</h3>
               <button onClick={() => setLabelBin(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
             </div>
-            <div className="mt-4 flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
+            <div id="warehouse-label" className="mt-4 flex flex-col items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
               <div className="font-mono text-base font-bold text-slate-900">{labelBin.locationCode}</div>
               <div className="text-[11px] text-slate-500">{labelBin.warehouseCode} · {labelBin.zoneType} · Pick Seq #{labelBin.pickSequence}</div>
-              <div className="mt-3"><BarcodeSvg value={labelBin.barcode} /></div>
+              <div className="mt-3"><BinLabel bin={labelBin}/></div>
               <div className="mt-2 rounded bg-white px-2 py-1 font-mono text-[10px] text-emerald-700 border border-emerald-200">{labelBin.qrPayload}</div>
             </div>
             <div className="mt-4 flex gap-2">

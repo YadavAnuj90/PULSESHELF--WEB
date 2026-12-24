@@ -49,7 +49,7 @@ function formatInr(amount: number): string {
   });
 }
 
-export default function FinalCtaFooter() {
+export default function FinalCtaFooter({compactScanner=false}:{compactScanner?:boolean}) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [scanResult, setScanResult] = useState<ScanApiResult | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -110,7 +110,7 @@ export default function FinalCtaFooter() {
 
   return (
     <>
-      {/* Public Leakage Scanner Banner */}
+      {compactScanner ? <div className="bg-[#081614] px-5 py-6 text-center text-sm text-slate-300" id="scanner">Checking settlements? <Link className="text-emerald-300 underline" href="/scanner">Open the free leakage scanner</Link></div> : (
       <section
         id="scanner"
         className="relative overflow-hidden border-b border-white/[0.08] bg-[#071117] py-20 sm:py-24"
@@ -127,14 +127,10 @@ export default function FinalCtaFooter() {
                   <Sparkles size={12} /> 2-Minute Free Leakage Scanner
                 </span>
                 <h2 className="font-display mt-4 text-2xl font-bold tracking-[-0.03em] text-white sm:text-3xl">
-                  Upload one CSV and see your leaks in{" "}
-                  <span className="text-[#34D399]">2 minutes.</span>
+                  Scan a settlement file for missing payouts.
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-slate-300">
-                  No account or ERP integration needed. Drop one settlement CSV
-                  (Platform, PO Number, SKU, Expected, Actual) or test our
-                  sample Blinkit/Zepto file to pinpoint shortfalls and SHA-256
-                  batch evidence immediately.
+                  Upload a CSV with the platform, PO number, SKU, expected amount and actual amount. You can also try a sample file.
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -277,7 +273,7 @@ export default function FinalCtaFooter() {
             </div>
           </ScrollReveal>
         </div>
-      </section>
+      </section>)}
 
       {/* High-Converting Final CTA Card */}
       <section className="relative overflow-hidden bg-[#050B0F] py-20 sm:py-24">
@@ -296,31 +292,29 @@ export default function FinalCtaFooter() {
               <div className="relative px-6 pt-12 pb-10 text-center sm:px-12 sm:pt-14 sm:pb-12">
                 <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 font-mono text-[10px] font-semibold tracking-[0.14em] text-[#34D399] uppercase">
                   <span className="size-1.5 rounded-full bg-[#34D399]" />
-                  Upload One CSV · See Leaks in 2 Minutes
+                  14-day brand pilot
                 </span>
 
                 <h2 className="font-display mx-auto mt-5 max-w-2xl text-3xl font-extrabold tracking-[-0.03em] text-white sm:text-4xl lg:text-[2.65rem] lg:leading-[1.1]">
-                  Unify SKUs, orders, and{" "}
+                  Find your next opportunity{" "}
                   <br className="hidden sm:inline" />
                   <em
                     style={{ fontFamily: "var(--editorial)" }}
                     className="bg-gradient-to-r from-[#6EE7B7] via-[#34D399] to-[#10B981] bg-clip-text pr-1 font-normal text-transparent italic"
                   >
-                    every rupee owed.
+                    one PIN at a time.
                   </em>
                 </h2>
                 <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-                  Upload one CSV and see your leaks in 2 minutes—then run one
-                  operating system from purchase order and FEFO dispatch through
-                  3-way reconciliation, GST close, and verified bank UTRs.
+                  Bring your catalogue and marketplace reports. Find missing stock, compare shelf prices and decide where to spend next.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
                   <Link
-                    href="/scanner"
+                    href="/signup"
                     className="btn-sheen group inline-flex items-center gap-2 rounded-full bg-[#10B981] px-6 py-3.5 text-sm font-bold text-[#041210] shadow-lg shadow-emerald-500/25 transition-all hover:bg-[#34D399]"
                   >
-                    <span>Upload One CSV Free</span>
+                    <span>Start your pilot</span>
                     <ArrowRight
                       size={16}
                       className="transition-transform group-hover:translate-x-0.5"
@@ -340,18 +334,18 @@ export default function FinalCtaFooter() {
                 {[
                   {
                     step: "01",
-                    title: "Upload 1-Month Sheets",
-                    detail: "Blinkit, Zepto, Instamart & Minutes POs + payouts",
+                    title: "Add your products",
+                    detail: "Choose the SKUs, cities and PINs that matter to your brand.",
                   },
                   {
                     step: "02",
-                    title: "Audit SKU, GRN & Tax",
-                    detail: "Contract drift, shortages & GSTR-2B/8 in integer paise",
+                    title: "Compare your shelf",
+                    detail: "Import search results, prices and ad performance.",
                   },
                   {
                     step: "03",
-                    title: "Recover & Close Books",
-                    detail: "SHA-256 Proof Pack ZIPs + balanced TallyPrime XML",
+                    title: "Review your priorities",
+                    detail: "Plan restocks and review campaign changes with your team.",
                   },
                 ].map((item) => (
                   <div key={item.step} className="px-6 py-4 text-left">
@@ -386,10 +380,7 @@ export default function FinalCtaFooter() {
                 <PulseShelfBrandMark light showTagline />
               </Link>
               <p className="mt-4 max-w-sm text-xs leading-relaxed text-slate-400">
-                The quick-commerce operating system for Indian D2C
-                brands—unifying SKU catalogs, purchase orders, FEFO dispatch
-                gates, 3-way reconciliation, bank-UTR recovery, and CA-ready GST
-                books.
+                Growth intelligence for Indian D2C and FMCG brands. Monitor availability, track competitors and review advertising alongside orders and settlement recovery.
               </p>
 
               <div className="mt-4 flex flex-wrap gap-1.5">
@@ -428,17 +419,20 @@ export default function FinalCtaFooter() {
               </h3>
               <ul className="mt-4 space-y-2.5 text-xs">
                 <li>
+                  <Link href="/#growth-preview" className="block hover:text-emerald-300">Growth intelligence</Link>
+                </li>
+                <li>
                   <Link href="/product" className="transition-colors hover:text-[#34D399]">
                     SKU Master &amp; Product Suite
                   </Link>
                 </li>
                 <li>
-                  <a href="#execution" className="transition-colors hover:text-[#34D399]">
+                  <a href="/#execution" className="transition-colors hover:text-[#34D399]">
                     PO &amp; FEFO Dispatch Traceability
                   </a>
                 </li>
                 <li>
-                  <a href="#platform" className="transition-colors hover:text-[#34D399]">
+                  <a href="/#platform" className="transition-colors hover:text-[#34D399]">
                     3-Way Reco &amp; Bank UTRs
                   </a>
                 </li>

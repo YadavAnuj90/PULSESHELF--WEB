@@ -12,10 +12,11 @@ interface NavItem {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
+  { label: "Growth intelligence", href: "/#growth-preview" },
   { label: "Products", href: "/product", isRoute: true },
   { label: "Services", href: "/services", isRoute: true },
-  { label: "How It Works", href: "/#execution" },
-  { label: "For CAs", href: "/#roles" },
+  { label: "How It Works", href: "/#how-it-works" },
+  { label: "Teams", href: "/#roles" },
   { label: "Pricing", href: "/pricing", isRoute: true },
 ];
 
@@ -72,7 +73,7 @@ export function PulseShelfBrandMark({
         </span>
         {showTagline && (
           <span className="mt-1 font-mono text-[9px] font-semibold tracking-[0.22em] text-[#2DD4BF]/90 uppercase">
-            Quick-Commerce Operating System
+            Quick-Commerce Growth Intelligence
           </span>
         )}
       </span>

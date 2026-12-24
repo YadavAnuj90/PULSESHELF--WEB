@@ -93,6 +93,8 @@ function total(rows: Row[], key: "exposure" | "lost") {
   return values.length ? values.reduce((a, b) => a + b, 0) : null;
 }
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort();
+const plural = (count: number, singular: string, pluralForm = singular + "s") =>
+  `${count.toLocaleString("en-IN")} ${count === 1 ? singular : pluralForm}`;
 function Badge({ state }: { state: string }) {
   return (
     <span
@@ -305,30 +307,45 @@ function Desk() {
       </select>
     );
   }
-  const stats = [
-    ["Availability", ratio(rows), ratio(rows, "previous") + " at start"],
-    [
-      "PINs out of stock",
-      priority.filter(([, rs]) => rs.some((r) => r.status === "OOS")).length + "",
-      groups.size + (groups.size === 1 ? " PIN" : " PINs") + " in selection",
-    ],
-    [
-      "Low or at risk",
-      rows.filter((r) => ["AT_RISK", "LOW_STOCK"].includes(r.status)).length + "",
-      "Low stock or ≤48h cover",
-    ],
-    [
-      "Unknown",
-      rows.filter((r) => r.status === "UNKNOWN").length + "",
-      rows.filter((r) => r.stale).length + " stale readings",
-    ],
+  const lostSalesTotal = total(rows, "lost");
+  const pricedOutagesCount = rows.filter((r) => r.lost !== null).length;
+  const hasUnpricedOutages =
+    lostSalesTotal === null &&
+    rows.some((r) => r.status === "OOS" || r.oos > 0 || r.episodes > 0);
+
+  const stats: Array<{ name: string; value: string; hint: React.ReactNode }> = [
+    { name: "Availability", value: ratio(rows), hint: ratio(rows, "previous") + " at start" },
+    {
+      name: "PINs out of stock",
+      value: priority.filter(([, rs]) => rs.some((r) => r.status === "OOS")).length + "",
+      hint: `${plural(groups.size, "PIN")} in selection`,
+    },
+    {
+      name: "Low or at risk",
+      value: rows.filter((r) => ["AT_RISK", "LOW_STOCK"].includes(r.status)).length + "",
+      hint: "Low stock or ≤48h cover",
+    },
+    {
+      name: "Unknown",
+      value: rows.filter((r) => r.status === "UNKNOWN").length + "",
+      hint: plural(rows.filter((r) => r.stale).length, "stale reading"),
+    },
     ...(data.finance
       ? [
-          [
-            "Est. lost sales",
-            money(total(rows, "lost")),
-            rows.filter((r) => r.lost !== null).length + " priced outages · " + data.days + "d",
-          ],
+          {
+            name: "Est. lost sales",
+            value: money(lostSalesTotal),
+            hint: hasUnpricedOutages ? (
+              <Link
+                href="/skus"
+                className="inline-flex items-center gap-1 font-semibold text-emerald-700 underline-offset-2 transition hover:text-emerald-800 hover:underline"
+              >
+                Add SKU price/DRR →
+              </Link>
+            ) : (
+              `${plural(pricedOutagesCount, "priced outage")} · ${data.days}d`
+            ),
+          },
         ]
       : []),
   ];
@@ -433,11 +450,11 @@ function Desk() {
             </button>
           </div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:flex">
-            {stats.map(([name, value, hint]) => (
+            {stats.map(({ name, value, hint }) => (
               <div key={name} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-4">
                 <p className="text-xs font-medium text-slate-600">{name}</p>
                 <p className="my-1 break-words text-xl font-bold tabular-nums">{value}</p>
-                <p className="text-[11px] text-slate-500">{hint}</p>
+                <div className="text-[11px] text-slate-500">{hint}</div>
               </div>
             ))}
           </div>
@@ -544,12 +561,22 @@ function Desk() {
                     </span>
                     <span>
                       {list.filter((r) => r.status === "OOS").length} out of stock ·{" "}
-                      {list.reduce((n, r) => n + r.episodes, 0)} outages
+                      {plural(list.reduce((n, r) => n + r.episodes, 0), "outage")}
                     </span>
                     <span>
                       {data.finance
-                        ? money(total(list, "lost")) + " est. lost sales"
-                        : list.length + " monitored combinations"}
+                        ? total(list, "lost") === null &&
+                          list.some((r) => r.status === "OOS" || r.oos > 0 || r.episodes > 0)
+                          ? (
+                              <Link
+                                href="/skus"
+                                className="font-semibold text-emerald-700 underline-offset-2 hover:text-emerald-800 hover:underline"
+                              >
+                                Add SKU price/DRR →
+                              </Link>
+                            )
+                          : money(total(list, "lost")) + " est. lost sales"
+                        : plural(list.length, "monitored combination")}
                     </span>
                   </div>
                 );
@@ -582,7 +609,7 @@ function Desk() {
                       {o.covered ? ((1 - o.oos / o.covered) * 100).toFixed(1) + "%" : "—"} time available
                     </span>
                     <span>
-                      {o.episodes} outages · {duration(o.oos)} out
+                      {plural(o.episodes, "outage")} · {duration(o.oos)} out
                     </span>
                     {data.finance && (
                       <>
@@ -623,13 +650,13 @@ function Desk() {
                     {time(r.observed)}
                   </span>
                   <span>
-                    {duration(r.oos)} out · {r.episodes} starts
+                    {duration(r.oos)} out · {plural(r.episodes, "start")}
                     <br />
-                    {r.restocked} restocks
+                    {plural(r.restocked, "restock")}
                   </span>
                   <span>
-                    {r.qty ?? "—"} units · {r.remaining == null ? "—" : r.remaining.toFixed(1) + "h"}{" "}
-                    cover
+                    {r.qty == null ? "— units" : plural(r.qty, "unit")} ·{" "}
+                    {r.remaining == null ? "—" : r.remaining.toFixed(1) + "h"} cover
                     <br />
                     {data.finance && money(r.lost) + " estimated loss"}
                   </span>
@@ -652,7 +679,8 @@ function Desk() {
                   </p>
                   {r.history.map((h) => (
                     <p key={h.at} className="break-all">
-                      {time(h.at)} · {labels[h.status]} · {h.qty ?? "—"} units · {h.source}
+                      {time(h.at)} · {labels[h.status]} ·{" "}
+                      {h.qty == null ? "— units" : plural(h.qty, "unit")} · {h.source}
                     </p>
                   ))}
                 </div>
@@ -696,14 +724,14 @@ function Desk() {
         >
           Postal directory
         </a>{" "}
-        ({base.total} PINs) ·{" "}
+        ({plural(base.total, "PIN")}) ·{" "}
         <a
           className="underline"
           href="https://www.data.gov.in/catalog/all-india-pincode-boundary-geo-json"
         >
           PIN boundaries
         </a>{" "}
-        ({base.points.length} matches) · GODL-India. Offline snapshots. Postal coverage does not imply
+        ({plural(base.points.length, "match", "matches")}) · GODL-India. Offline snapshots. Postal coverage does not imply
         marketplace serviceability.
       </footer>
     </div>

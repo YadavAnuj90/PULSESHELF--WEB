@@ -126,7 +126,8 @@ export default function Directory({
           <>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="mr-auto">
-                {data.count.toLocaleString("en-IN")} PINs · page {1 + offset / 30}
+                {data.count.toLocaleString("en-IN")} {data.count === 1 ? "PIN" : "PINs"} · page{" "}
+                {1 + offset / 30}
               </span>
               <button className={btn} disabled={!offset} onClick={() => page(offset - 30)}>
                 Previous
@@ -151,7 +152,8 @@ export default function Directory({
                     </p>
                     <details>
                       <summary className="cursor-pointer text-slate-500">
-                        {l.offices.length} offices · {l.lat ? l.lat + ", " + l.lng : "No boundary point"}
+                        {l.offices.length} {l.offices.length === 1 ? "office" : "offices"} ·{" "}
+                        {l.lat ? l.lat + ", " + l.lng : "No boundary point"}
                       </summary>
                       {l.offices.join(" · ")}
                     </details>

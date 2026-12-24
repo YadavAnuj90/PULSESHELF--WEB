@@ -5,8 +5,12 @@ import Link from "next/link";
 import { ArrowUpRight, BookOpen, ChevronRight, Rows3, StretchVertical, X } from "lucide-react";
 
 const modules: Record<string, [string, string, string, string]> = {
-  dashboard: [
-    "Overview",
+  dashboard:["Growth","Growth dashboard","Start with a product and location. Check report dates and review the highest priority gaps before changing inventory or ad spend.","growth/search-rank"],
+  "growth/search-rank":["Growth","Search rank","Track a keyword and upload observed search results. Include other brands to measure your share of the observed shelf.","growth/pricing"],
+  "growth/pricing":["Growth","Competitor prices","Match comparable packs and check promotion dates before responding to price differences.","growth/ads"],
+  "growth/ads":["Growth","Advertising","Upload campaign reports, review recommendations, then apply approved changes in the marketplace console.","dashboard"],
+  "financial-overview": [
+    "Finance",
     "Financial overview",
     "Review open claims and the nearest recorded deadlines. Pick a channel to narrow the queue. The date filter applies to claims across this tab.",
     "reconciliation",

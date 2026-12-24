@@ -1641,7 +1641,7 @@ export default function SettingsPage() {
           <div className="card-corp space-y-4 rounded-2xl p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-base font-bold text-[#0B0F14]">
-                Monday 9:00 AM WhatsApp Executive Brief
+                Monday growth brief · 9:00 AM IST
               </h2>
               <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#047857]">
                 {whatsappCloudConfigured

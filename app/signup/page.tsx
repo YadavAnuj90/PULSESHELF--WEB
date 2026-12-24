@@ -137,7 +137,7 @@ export default function SignupPage() {
       mode="signup"
       eyebrow="14-Day Free Pilot"
       title="Create your workspace"
-      sub="Launch your quick-commerce FinOps ledger in 2 minutes. No credit card required."
+      sub="Track availability, search rank and ad performance. No credit card required."
       footer={
         <>
           Already have an account?{" "}

@@ -10,7 +10,7 @@ export default function ReportDates() {
   const path = usePathname();
   const [range, set] = useState<URLSearchParams>();
   useEffect(() => set(new URLSearchParams(sessionStorage.getItem("ps:dates") || "")), [path]);
-  if (!range || !["/portfolio", "/dashboard", "/enterprise"].includes(path)) return null;
+  if (!range || !["/portfolio", "/financial-overview", "/enterprise"].includes(path)) return null;
   return (
     <details className="datesPanel"><summary><span>Claim dates</span> {range.get("from")||range.get("to")?(range.get("from")||"Start")+" → "+(range.get("to")||"Today"):"All dates"}</summary><form
       className="card-corp mb-4 flex flex-wrap items-center gap-3 p-3 text-xs"

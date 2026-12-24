@@ -82,7 +82,7 @@ export default function LoginPage() {
       mode="login"
       eyebrow="Workspace Sign In"
       title="Welcome back"
-      sub="Sign in to access your reconciliation ledger, claims desk, and GST workspace."
+      sub="Review stockouts, competitor prices and your next growth actions."
       footer={
         <>
           New to PulseShelf?{" "}

@@ -49,6 +49,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 const WORKSPACE_ROUTES = [
   "/dashboard",
+  "/growth/search-rank","/growth/pricing","/growth/ads","/financial-overview",
   "/intelligence",
   "/portfolio","/claims","/actions","/enterprise","/market",
   "/imports",
@@ -59,6 +60,8 @@ const WORKSPACE_ROUTES = [
   "/skus",
   "/alerts",
   "/oms",
+  "/wms",
+  "/replenishment",
   "/dark-stores",
   "/availability",
   "/stockouts",

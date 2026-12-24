@@ -173,21 +173,20 @@ export default function ProductsExperience() {
             </span>
 
             <h1 className="font-display mt-5 text-4xl font-extrabold tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-              Six connected engines.{" "}
+              From shelf visibility{" "}
               <em
                 style={{ fontFamily: "var(--editorial)" }}
                 className="font-normal italic text-[#34D399]"
               >
-                One unified ledger.
+                to settlement.
               </em>
             </h1>
 
             <p className="mt-4 text-base leading-relaxed text-slate-300 sm:text-lg">
-              From SKU mapping and FEFO dispatch gates to 3-way PO/GRN
-              matching, commercial agreement AI, statutory tax close, and
-              server-masked SKU P&amp;L.
+              Track stockouts, search rank, competitor discounts and campaign returns. Connect those decisions to orders, margins and reconciliation.
             </p>
 
+            <Link href="/#growth-preview" className="mt-5 inline-block text-emerald-300 underline">Explore growth intelligence</Link>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
               <Link
                 href="/demo"

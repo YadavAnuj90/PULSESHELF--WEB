@@ -48,11 +48,14 @@ const PLANS: readonly PlanTier[] = [
     id: "growth",
     name: "Growth",
     tagline:
-      "For scaling D2C brands stopping short-receipts and RTV leakage across Blinkit & Zepto.",
+      "Track product availability, search visibility and campaign returns across your marketplaces.",
     monthlyInr: 14_999,
     annualMonthlyInr: 11_999,
     limits: ["1 Brand Workspace", "Up to 100 SKUs", "3 Team Seats"],
     features: [
+      "PIN and dark-store availability monitoring",
+      "Keyword rank, shelf share and competitor prices",
+      "Ad ROAS recommendations and Monday growth briefs",
       "Dual-Track Outright PO & SOR Consignment reconciliation",
       "Integer-paisa permanent allocation ledger (Dr == Cr)",
       "1-click SHA-256 Proof Pack ZIPs & .EML claim drafts",
@@ -67,7 +70,7 @@ const PLANS: readonly PlanTier[] = [
     id: "scale",
     name: "Scale",
     tagline:
-      "Full CFO, CA statutory tie-out, and supply-to-settlement operating system for high-velocity brands.",
+      "Plan replenishment across a larger catalogue and connect growth decisions to SKU margins.",
     badge: "MOST POPULAR",
     popular: true,
     monthlyInr: 24_999,
@@ -111,6 +114,9 @@ const PLANS: readonly PlanTier[] = [
 
 const COMPARISON_MATRIX: readonly ComparisonCategory[] = [
   {
+    category:"Growth intelligence",
+    rows:["PIN availability and stockouts","Share of shelf and search rank","Competitor price monitoring","Ad ROAS and action sheets"].map(label=>({label,growth:true,scale:true,agency:true})),
+  },{
     category: "Reconciliation, Claims & Bank Cash Proof",
     rows: [
       {
@@ -320,19 +326,17 @@ export default function PricingExperience() {
             </span>
 
             <h1 className="font-display mt-5 text-4xl font-extrabold tracking-[-0.035em] text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-              Clear, predictable pricing.{" "}
+              Plans for every stage of{" "}
               <em
                 style={{ fontFamily: "var(--editorial)" }}
                 className="font-normal italic text-[#34D399]"
               >
-                Zero cut on recoveries.
+                brand growth.
               </em>
             </h1>
 
             <p className="mt-4 text-base leading-relaxed text-slate-300 sm:text-lg">
-              Flat monthly INR plans covering SKU control, purchase orders,
-              3-way reconciliation, and statutory tax close. Keep 100% of every
-              rupee recovered—full 18% GST ITC eligible.
+              Compare plans by catalogue size and team needs. Start with stock availability, search rank and advertising, then track orders through to settlement.
             </p>
 
             {/* Monthly / Annual Segmented Switch */}
@@ -538,7 +542,7 @@ export default function PricingExperience() {
               SIDE-BY-SIDE COMPARISON
             </span>
             <h2 className="font-display mt-3 text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl">
-              Compare every FinOps capability.
+              Compare growth and finance tools.
             </h2>
             <p className="mt-3 text-sm text-slate-300 sm:text-base">
               No hidden per-claim commissions or surprise seat surcharges.

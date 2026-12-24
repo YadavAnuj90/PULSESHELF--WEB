@@ -16,6 +16,8 @@ import {
   Search,
   Settings,
   Sun,
+  Tag,
+  TrendingUp,
   X,
 } from "lucide-react";
 
@@ -46,15 +48,33 @@ export function CommandPalette({role,
 
   const items: CommandItem[] = useMemo(
     () => [
-      ...[["enterprise","Control room","Security and support"],["claims","Claims desk","Evidence and disputes"],["help","Help centre","Guides and onboarding"],["finance","Finance desk","Invoices and receivables"],["margins","Profit intelligence","Contribution and costs"],["actions","Action centre","Copilot and approvals"],["market","Market intelligence","Stores and campaigns"],["supply","Supply desk","Stock and batches"]].filter(([key])=>["founder","ca"].includes(role)||["enterprise","help"].includes(key)||role==="ops"&&["claims","supply"].includes(key)).map(([id,label,hint])=>({id,label,hint,group:"Navigate" as const,href:"/"+id,icon:LayoutDashboard})),
       {
         id: "dashboard",
-        label: "Dashboard",
-        hint: "/dashboard · KPIs, Onboarding & Urgent SLA Queue",
+        label: "Growth dashboard",
+        hint: "/dashboard · Availability, growth priorities and setup",
         group: "Navigate",
         href: "/dashboard",
         icon: LayoutDashboard,
       },
+      {
+        id: "growth-search-rank",
+        label: "Share of Shelf & Search Rank Intelligence",
+        hint: "/growth/search-rank · Organic vs Sponsored Rank, Top-10 SoS & Rank Drops",
+        group: "Navigate",
+        href: "/growth/search-rank",
+        icon: TrendingUp,
+      },
+      {
+        id: "growth-pricing",
+        label: "Competitor Price & Discount Monitor",
+        hint: "/growth/pricing · Per-100g/ml Parity, Undercuts & City Dispersion",
+        group: "Navigate",
+        href: "/growth/pricing",
+        icon: Tag,
+      },
+      {id:"growth-ads",label:"Advertising & ROAS",hint:"Campaigns, recommendations and fees",href:"/growth/ads",group:"Navigate",icon:TrendingUp},
+      {id:"financial-overview",label:"Financial overview",hint:"Settlements and recovery",href:"/financial-overview",group:"Navigate",icon:LayoutDashboard},
+      ...[["enterprise","Control room","Security and support"],["claims","Claims desk","Evidence and disputes"],["help","Help centre","Guides and onboarding"],["finance","Finance desk","Invoices and receivables"],["margins","Profit intelligence","Contribution and costs"],["actions","Action centre","Copilot and approvals"],["market","Market intelligence","Stores and campaigns"],["supply","Supply desk","Stock and batches"]].filter(([key])=>["founder","ca"].includes(role)||["enterprise","help"].includes(key)||role==="ops"&&["claims","supply"].includes(key)).map(([id,label,hint])=>({id,label,hint,group:"Navigate" as const,href:"/"+id,icon:LayoutDashboard})),
       {
         id: "reconciliation",
         label: "3-Way Reconciliation, Bank UTRs & CN Lifecycle",

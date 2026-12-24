@@ -192,7 +192,7 @@ export default function AuthShell({
         <div className="relative z-10 flex items-center justify-between">
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-300">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Quick-Commerce Financial OS
+            Quick-commerce growth intelligence
           </span>
           <span className="font-mono text-[10px] text-slate-400">
             Demo Preview
@@ -201,13 +201,12 @@ export default function AuthShell({
 
         <div className="relative z-10 my-auto py-6">
           <h2 className="font-display max-w-md text-[32px] leading-[1.12] font-bold tracking-[-0.03em] text-white xl:text-[38px]">
-            Every SKU shipped.
+            See where shoppers
             <br />
-            <span className="text-[#34D399]">Every rupee verified.</span>
+            <span className="text-[#34D399]">can buy your brand.</span>
           </h2>
           <p className="mt-3 max-w-md text-[13.5px] leading-relaxed text-slate-300/85">
-            Unify PO fill-rates, 3-way payout reconciliation, bank UTR recovery, and CA-ready GST
-            books in one permanent integer-paise ledger.
+            Track stock by PIN, compare search positions and review ad spend. Follow each sale through to settlement.
           </p>
 
           {/* Interactive Dark-Glass FinOps Ledger Card */}

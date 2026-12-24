@@ -32,6 +32,8 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Tag,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { apiFetch, clearToken, saveToken } from "@/lib/api";
@@ -92,20 +94,48 @@ interface NavItem {
 
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
-    label: "Overview",
+    label: "Growth intelligence",
     items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: null },
+      { href: "/dashboard", label: "Growth dashboard", icon: LayoutDashboard, roles: null },
       { href: "/portfolio", label: "Portfolio", icon: Building2, roles: null },
+    ],
+  },
+  { label:"Availability",items:[
+      { href: "/availability", label: "PIN availability", icon: MapPin, roles: ["founder", "ca", "ops"] },
+      { href: "/dark-stores", label: "Dark stores", icon: Warehouse, roles: ["founder", "ca", "ops"] },
+      { href: "/alerts", label: "Stockout alerts", icon: Bell, roles: ["founder", "ca", "ops"] },
+  ]},
+  {
+    label: "Market & advertising",
+    items: [
+      { href: "/growth/search-rank", label: "Share of Shelf & Rank", icon: TrendingUp, roles: null },
+      { href: "/growth/pricing", label: "Price & Discount Monitor", icon: Tag, roles: null },
+      { href: "/growth/ads", label: "Ads & ROAS", icon: BarChart3, roles: null },
+    ],
+  },
+  {
+    label: "Supply & Ops",
+    items: [
+      { href: "/market", label: "Market intelligence", icon: MapPin, roles: ["founder", "ca"] },
+      { href: "/planning", label: "Inventory planning", icon: Warehouse, roles: ["founder", "ca", "ops"] },
+      { href: "/replenishment", label: "Auto replenishment", icon: ChartSpline, roles: ["founder", "ca", "ops"] },
+      { href: "/oms", label: "Enterprise OMS", icon: Boxes, roles: ["founder", "ca", "ops"] },
+      { href: "/wms", label: "Warehouse WMS", icon: Warehouse, roles: ["founder", "ca", "ops"] },
+      { href: "/operations", label: "Orders & availability", icon: Boxes, roles: ["founder", "ca", "ops"] },
+      { href: "/supply", label: "Supply desk", icon: Warehouse, roles: ["founder", "ca", "ops"] },
+      { href: "/skus", label: "SKU Master", icon: Boxes, roles: null },
       {
-        href: "/intelligence",
-        label: "AI Intelligence",
-        icon: Sparkles,
+        href: "/stockouts",
+        label: "Supply & QC",
+        icon: PackageCheck,
         roles: null,
         children: [
-          { label: "AI Finance Copilot", tab: "copilot", href: "/intelligence?tab=copilot" },
-          { label: "Predictive Radar", tab: "predictive", href: "/intelligence?tab=predictive" },
-          { label: "Agreement AI", tab: "agreements", href: "/intelligence?tab=agreements" },
-          { label: "Automation & Accuracy", tab: "automation", href: "/intelligence?tab=automation" },
+          { label: "PO & Shelf-Life Gate", tab: "allocator", href: "/stockouts?tab=allocator" },
+          { label: "Batch Registry", tab: "batches", href: "/stockouts?tab=batches" },
+          { label: "Ad-Waste Radar", tab: "radar", href: "/stockouts?tab=radar" },
+          { label: "DRR Pick-Lists", tab: "replenish", href: "/stockouts?tab=replenish" },
+          { label: "Dock QC Check", tab: "dockqc", href: "/stockouts?tab=dockqc" },
+          { label: "Pin-Code Radar", tab: "pincodes", href: "/stockouts?tab=pincodes" },
         ],
       },
     ],
@@ -130,6 +160,19 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
   {label:"Finance",items:[
       {
+        href: "/intelligence",
+        label: "Finance AI",
+        icon: Sparkles,
+        roles: null,
+        children: [
+          { label: "AI Finance Copilot", tab: "copilot", href: "/intelligence?tab=copilot" },
+          { label: "Predictive Radar", tab: "predictive", href: "/intelligence?tab=predictive" },
+          { label: "Agreement AI", tab: "agreements", href: "/intelligence?tab=agreements" },
+          { label: "Automation & Accuracy", tab: "automation", href: "/intelligence?tab=automation" },
+        ],
+      },
+      { href: "/financial-overview", label: "Financial overview", icon: Landmark, roles: null },
+      {
         href: "/profitability",
         label: "Margin & Ads",
         icon: BarChart3,
@@ -145,36 +188,6 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/margins", label: "Profit intelligence", icon: ChartSpline, roles: ["founder", "ca"] },
       { href: "/finance", label: "Finance desk", icon: Landmark, roles: ["founder", "ca"] },
       { href: "/tax", label: "GST & 26AS Tax", icon: Scale, roles: ["founder", "ca"] },
-    ],
-  },
-  {
-    label: "Supply & Ops",
-    items: [
-      { href: "/market", label: "Market intelligence", icon: MapPin, roles: ["founder", "ca"] },
-      { href: "/planning", label: "Inventory planning", icon: Warehouse, roles: ["founder", "ca", "ops"] },
-      { href: "/replenishment", label: "Auto replenishment", icon: ChartSpline, roles: ["founder", "ca", "ops"] },
-      { href: "/oms", label: "Enterprise OMS", icon: Boxes, roles: ["founder", "ca", "ops"] },
-      { href: "/wms", label: "Warehouse WMS", icon: Warehouse, roles: ["founder", "ca", "ops"] },
-      { href: "/dark-stores", label: "Dark stores", icon: Warehouse, roles: ["founder", "ca", "ops"] },
-      { href: "/alerts", label: "Stockout alerts", icon: Bell, roles: ["founder", "ca", "ops"] },
-      { href: "/availability", label: "PIN availability", icon: MapPin, roles: ["founder", "ca", "ops"] },
-      { href: "/operations", label: "Orders & availability", icon: Boxes, roles: ["founder", "ca", "ops"] },
-      { href: "/supply", label: "Supply desk", icon: Warehouse, roles: ["founder", "ca", "ops"] },
-      { href: "/skus", label: "SKU Master", icon: Boxes, roles: null },
-      {
-        href: "/stockouts",
-        label: "Supply & QC",
-        icon: PackageCheck,
-        roles: null,
-        children: [
-          { label: "PO & Shelf-Life Gate", tab: "allocator", href: "/stockouts?tab=allocator" },
-          { label: "Batch Registry", tab: "batches", href: "/stockouts?tab=batches" },
-          { label: "Ad-Waste Radar", tab: "radar", href: "/stockouts?tab=radar" },
-          { label: "DRR Pick-Lists", tab: "replenish", href: "/stockouts?tab=replenish" },
-          { label: "Dock QC Check", tab: "dockqc", href: "/stockouts?tab=dockqc" },
-          { label: "Pin-Code Radar", tab: "pincodes", href: "/stockouts?tab=pincodes" },
-        ],
-      },
     ],
   },
   {
@@ -273,7 +286,9 @@ export default function AppShell({
     NAV_GROUPS.find((group) =>
       group.items.some((item) => pathname === item.href || pathname.startsWith(item.href + "/")),
     )?.label ?? "Workspace";
-  const currentPlanLabel = (billing?.plan || activeOrganization.plan || "pilot").toUpperCase();
+  const rawPlanKey = (billing?.plan || activeOrganization.plan || "pilot").toLowerCase();
+  const currentPlanLabel =
+    rawPlanKey === "pilot" ? "TRIAL" : rawPlanKey.toUpperCase();
 
   useEffect(() => {
     setOpenModule(pathname);
@@ -790,6 +805,11 @@ export default function AppShell({
                     {title ?? activeOrganization.name}
                   </h1>
                   <span
+                    title={
+                      activeOrganization.workspaceMode === "SANDBOX"
+                        ? "Workspace environment: Sandbox sample ledger"
+                        : "Workspace environment: Live production data"
+                    }
                     className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-[2px] font-mono text-[9.5px] font-bold tracking-wider sm:inline-flex ${
                       activeOrganization.workspaceMode === "SANDBOX"
                         ? "border-amber-300/90 bg-amber-50 text-amber-800"
@@ -812,10 +832,11 @@ export default function AppShell({
                   </span>
                   <Link
                     href="/settings?tab=billing"
-                    className="hidden shrink-0 items-center whitespace-nowrap rounded-full border border-slate-200/90 bg-white px-2 py-[2px] font-mono text-[9.5px] font-bold uppercase tracking-wider text-slate-600 shadow-[0_1px_1px_rgba(11,15,20,0.03)] transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-[#047857] md:inline-flex"
-                    title="View subscription plan & GST invoices"
+                    className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200/90 bg-slate-50/80 px-2.5 py-[2px] font-mono text-[9.5px] font-bold uppercase tracking-wider text-slate-700 shadow-[0_1px_1px_rgba(11,15,20,0.03)] transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-[#047857] md:inline-flex"
+                    title="Subscription tier — click to view billing & GST invoices"
                   >
-                    {currentPlanLabel}
+                    <span className="font-medium text-slate-400">PLAN ·</span>
+                    <span>{currentPlanLabel}</span>
                   </Link>
                 </div>
                 {subtitle && (
