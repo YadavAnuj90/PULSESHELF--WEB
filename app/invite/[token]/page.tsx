@@ -100,40 +100,51 @@ export default function AcceptInvitePage() {
           : "Verifying your team invitation..."
       }
       footer={
-        <Link href="/login" className="font-semibold text-emerald-700 hover:underline">
+        <Link href="/login" className="auth-link">
           Already have an account? Log in
         </Link>
       }
     >
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-slate-600">
-          <Loader2 size={18} className="animate-spin text-emerald-700" /> Loading invitation...
+        <div className="t-muted flex items-center gap-2 text-sm">
+          <Loader2 size={18} className="t-mint animate-spin" /> Loading invitation...
         </div>
       ) : !invite ? (
-        <div className="card-corp rounded-2xl p-6 text-center">
-          <p className="text-sm font-medium text-red-600">{error || "Invite expired or invalid."}</p>
-          <Link href="/" className="btn-outline mt-4 inline-block rounded-xl px-4 py-2 text-sm">
+        <div className="text-center">
+          <p role="alert" className="auth-alert auth-alert-err">
+            {error || "Invite expired or invalid."}
+          </p>
+          <Link href="/" className="auth-btn-ghost mt-4">
             Return Home
           </Link>
         </div>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4">
-          <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
+          <div
+            className="space-y-2 rounded-xl border p-4 text-xs"
+            style={{ borderColor: "var(--v2-edge)", backgroundColor: "var(--v2-mint-wash)" }}
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-bold text-[#047857]">
+              <span className="t-mint inline-flex items-center gap-1.5 font-bold">
                 <ShieldCheck size={15} />
                 {(ROLE_PERMISSIONS[invite.role]?.badge ?? invite.role.toUpperCase())}
               </span>
-              <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#0B0F14]">
+              <span
+                className="f-mono rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                style={{ backgroundColor: "var(--v2-surface)", color: "var(--v2-text)" }}
+              >
                 {invite.organizationName}
               </span>
             </div>
-            <ul className="space-y-1 pl-1 text-[11px] text-slate-700">
+            <ul className="t-text space-y-1 pl-1 text-[11px]">
               {(ROLE_PERMISSIONS[invite.role]?.access ?? [
                 "Role-scoped workspace access protected by RBAC.",
               ]).map((line) => (
                 <li key={line} className="flex items-start gap-1.5">
-                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]" />
+                  <span
+                    className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: "var(--v2-mint)" }}
+                  />
                   <span>{line}</span>
                 </li>
               ))}
@@ -156,11 +167,12 @@ export default function AcceptInvitePage() {
             onChange={(e) => setPassword(e.target.value)}
             placeholder="At least 8 characters"
           />
-          {error && <p className="text-xs font-medium text-red-600">{error}</p>}
-          <button
-            disabled={submitting}
-            className="btn-brand flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm disabled:opacity-60"
-          >
+          {error && (
+            <p role="alert" className="auth-alert auth-alert-err">
+              {error}
+            </p>
+          )}
+          <button disabled={submitting} className="auth-btn">
             {submitting ? (
               <Loader2 size={18} className="animate-spin" />
             ) : (

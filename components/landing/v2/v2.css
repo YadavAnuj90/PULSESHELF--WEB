@@ -361,3 +361,527 @@
 .v2 details[open] .plus {
   transform: rotate(45deg);
 }
+
+
+/* ==========================================================================
+   V2.1 — dynamic layer: aurora, spotlight, reveal, marquee, rotator, shine,
+   floating navbar, and the shared auth surface. All motion is transform or
+   opacity only and is disabled under prefers-reduced-motion.
+   ========================================================================== */
+.v2 {
+  --v2-aurora-a: rgba(106, 69, 255, 0.34);
+  --v2-aurora-b: rgba(61, 255, 176, 0.16);
+  --v2-aurora-c: rgba(255, 178, 36, 0.1);
+  --v2-spot: rgba(167, 139, 255, 0.15);
+}
+@media (prefers-color-scheme: light) {
+  .v2:not([data-theme="dark"]) {
+    --v2-aurora-a: rgba(91, 53, 229, 0.2);
+    --v2-aurora-b: rgba(8, 105, 70, 0.12);
+    --v2-aurora-c: rgba(154, 74, 0, 0.08);
+    --v2-spot: rgba(91, 53, 229, 0.1);
+  }
+}
+.v2[data-theme="light"] {
+  --v2-aurora-a: rgba(91, 53, 229, 0.2);
+  --v2-aurora-b: rgba(8, 105, 70, 0.12);
+  --v2-aurora-c: rgba(154, 74, 0, 0.08);
+  --v2-spot: rgba(91, 53, 229, 0.1);
+}
+.v2 .v2-dark {
+  --v2-aurora-a: rgba(106, 69, 255, 0.34);
+  --v2-aurora-b: rgba(61, 255, 176, 0.16);
+  --v2-aurora-c: rgba(255, 178, 36, 0.1);
+  --v2-spot: rgba(167, 139, 255, 0.15);
+}
+
+/* Aurora: three slow-drifting colour fields behind the hero and CTAs */
+.v2 .aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.v2 .aurora i {
+  position: absolute;
+  width: min(64vw, 920px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  will-change: transform;
+}
+.v2 .aurora i:nth-child(1) {
+  left: -12%;
+  top: -30%;
+  background: radial-gradient(circle, var(--v2-aurora-a), transparent 64%);
+  animation: v2-drift-a 24s ease-in-out infinite alternate;
+}
+.v2 .aurora i:nth-child(2) {
+  right: -14%;
+  top: -6%;
+  background: radial-gradient(circle, var(--v2-aurora-b), transparent 64%);
+  animation: v2-drift-b 28s ease-in-out infinite alternate;
+}
+.v2 .aurora i:nth-child(3) {
+  left: 28%;
+  bottom: -46%;
+  background: radial-gradient(circle, var(--v2-aurora-c), transparent 64%);
+  animation: v2-drift-a 32s ease-in-out infinite alternate-reverse;
+}
+@keyframes v2-drift-a {
+  to {
+    transform: translate3d(9%, 7%, 0) scale(1.12);
+  }
+}
+@keyframes v2-drift-b {
+  to {
+    transform: translate3d(-10%, 9%, 0) scale(0.92);
+  }
+}
+
+/* Cursor spotlight (position set by HeroStage via --mx / --my) */
+.v2 .spot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(560px circle at var(--mx, 68%) var(--my, 28%), var(--v2-spot), transparent 62%);
+}
+
+/* Scroll reveal */
+.v2 .reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms),
+    transform 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms);
+}
+.v2 .reveal[data-in="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Gradient text with slow shimmer */
+.v2 .grad {
+  background-image: linear-gradient(100deg, var(--v2-violet) 0%, var(--v2-mint) 48%, var(--v2-amber) 100%);
+  background-size: 180% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: v2-shimmer 9s ease-in-out infinite alternate;
+}
+@keyframes v2-shimmer {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* Headline phrase rotator (5 phrases x 2.6s) */
+.v2 .rot {
+  display: inline-grid;
+}
+.v2 .rot > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  padding-bottom: 0.1em;
+  animation: v2-rot 13s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 2.6s);
+}
+@keyframes v2-rot {
+  0% {
+    opacity: 0;
+    transform: translateY(0.4em);
+  }
+  3% {
+    opacity: 1;
+    transform: none;
+  }
+  17% {
+    opacity: 1;
+    transform: none;
+  }
+  20% {
+    opacity: 0;
+    transform: translateY(-0.4em);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Marquee ticker */
+.v2 .marquee-wrap {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+}
+.v2 .marquee {
+  display: flex;
+  width: max-content;
+  animation: v2-marquee 56s linear infinite;
+}
+.v2 .marquee-wrap:hover .marquee,
+.v2 .marquee-wrap:focus-within .marquee {
+  animation-play-state: paused;
+}
+@keyframes v2-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Floating hero chips */
+.v2 .float-a {
+  animation: v2-float 7s ease-in-out infinite alternate;
+}
+.v2 .float-b {
+  animation: v2-float 9s ease-in-out infinite alternate-reverse;
+}
+@keyframes v2-float {
+  to {
+    transform: translateY(-12px);
+  }
+}
+
+/* Button sheen + lift */
+.v2 .btn-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.v2 .btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.34) 50%, transparent 65%);
+  transform: translateX(-130%);
+}
+.v2 .btn-shine:hover::after {
+  transform: translateX(130%);
+  transition: transform 0.7s ease;
+}
+.v2 .btn-primary {
+  box-shadow: 0 10px 30px -12px var(--v2-solid), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.v2 .lift {
+  transition: transform 0.25s ease, border-color 0.25s ease, background-color 0.25s ease;
+}
+.v2 .lift:hover {
+  transform: translateY(-4px);
+  border-color: var(--v2-violet);
+}
+
+/* Floating glass navbar */
+.v2 .nav-shell {
+  position: relative;
+  border: 1px solid var(--v2-rule);
+  background: var(--v2-nav);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+.v2 .nav-shell[data-scrolled="true"] {
+  border-color: var(--v2-edge);
+  box-shadow: 0 18px 50px -22px rgba(0, 0, 0, 0.7);
+}
+.v2 .nav-link {
+  position: relative;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--v2-muted);
+  transition: color 0.2s, background-color 0.2s;
+}
+.v2 .nav-link:hover {
+  color: var(--v2-text);
+  background: var(--v2-violet-wash);
+}
+.v2 .nav-link[aria-current] {
+  color: var(--v2-text);
+}
+.v2 .nav-link[aria-current]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 18px;
+  height: 2px;
+  margin-left: -9px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--v2-violet), var(--v2-mint));
+}
+.v2 .nav-progress {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--v2-violet), var(--v2-mint) 70%, var(--v2-amber));
+  transform-origin: left;
+  transform: scaleX(var(--sp, 0));
+}
+.v2 .drawer-in {
+  animation: v2-drawer 0.24s ease-out both;
+}
+@keyframes v2-drawer {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+
+/* Auth surface (login / signup / reset / invite) */
+.v2 .auth-card {
+  position: relative;
+  border: 1px solid var(--v2-rule);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(26, 24, 40, 0.82), rgba(15, 14, 24, 0.82));
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  padding: 28px;
+  box-shadow: 0 40px 90px -36px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.v2 .auth-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 23px;
+  padding: 1px;
+  background: linear-gradient(145deg, rgba(167, 139, 255, 0.6), transparent 34%, transparent 66%, rgba(61, 255, 176, 0.4));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.v2 .auth-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--v2-text);
+}
+.v2 .auth-input {
+  height: 46px;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--v2-edge);
+  background: rgba(9, 8, 15, 0.65);
+  color: var(--v2-text);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+.v2 .auth-input::placeholder {
+  color: #8d89a8;
+}
+.v2 .auth-input:hover {
+  border-color: var(--v2-violet);
+}
+.v2 .auth-input:focus {
+  border-color: var(--v2-violet);
+  background: rgba(9, 8, 15, 0.9);
+  box-shadow: 0 0 0 4px rgba(167, 139, 255, 0.2);
+}
+.v2 .auth-input[aria-invalid="true"] {
+  border-color: #ff8a98;
+}
+.v2 .auth-btn {
+  display: inline-flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #7a5bff, #6a45ff 55%, #5a35ee);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 14px 34px -14px #6a45ff, inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.v2 .auth-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+.v2 .auth-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.v2 .auth-btn-ghost {
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--v2-edge);
+  background: transparent;
+  color: var(--v2-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.v2 .auth-btn-ghost:hover {
+  border-color: var(--v2-violet);
+  background: var(--v2-violet-wash);
+}
+.v2 .auth-link {
+  color: var(--v2-violet);
+  font-weight: 600;
+}
+.v2 .auth-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.v2 .auth-alert {
+  border-radius: 12px;
+  border: 1px solid;
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.v2 .auth-alert-err {
+  border-color: #ff8a98;
+  background: rgba(255, 90, 110, 0.1);
+  color: #ffb9c2;
+}
+.v2 .auth-alert-ok {
+  border-color: var(--v2-mint);
+  background: var(--v2-mint-wash);
+  color: var(--v2-mint);
+}
+.v2 .auth-alert-warn {
+  border-color: var(--v2-amber);
+  background: var(--v2-amber-wash);
+  color: var(--v2-amber);
+}
+.v2 .auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--v2-muted);
+}
+.v2 .auth-divider::before,
+.v2 .auth-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--v2-rule);
+}
+.v2 .auth-tile {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 12px;
+  border: 1px solid var(--v2-edge);
+  padding: 10px;
+  text-align: left;
+  color: var(--v2-muted);
+  transition: border-color 0.15s, background-color 0.15s, transform 0.15s;
+}
+.v2 .auth-tile:hover {
+  border-color: var(--v2-violet);
+  transform: translateY(-1px);
+}
+.v2 .auth-tile[data-selected="true"] {
+  border-color: var(--v2-violet);
+  background: var(--v2-violet-wash);
+  color: var(--v2-text);
+}
+.v2 .t-text {
+  color: var(--v2-text);
+}
+.v2 .t-muted {
+  color: var(--v2-muted);
+}
+.v2 .t-mint {
+  color: var(--v2-mint);
+}
+.v2 .t-amber {
+  color: var(--v2-amber);
+}
+.v2 .t-violet {
+  color: var(--v2-violet);
+}
+.v2 .row-in {
+  animation: v2-rowin 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes v2-rowin {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+.v2 .draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: v2-draw 1.4s ease-out forwards;
+}
+@keyframes v2-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.v2 .pulse-dot {
+  animation: v2-pulse 2s ease-in-out infinite;
+}
+@keyframes v2-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2 .aurora i,
+  .v2 .float-a,
+  .v2 .float-b,
+  .v2 .grad,
+  .v2 .marquee,
+  .v2 .pulse-dot,
+  .v2 .draw,
+  .v2 .row-in,
+  .v2 .drawer-in {
+    animation: none !important;
+  }
+  .v2 .draw {
+    stroke-dashoffset: 0;
+  }
+  .v2 .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .v2 .rot > span {
+    animation: none !important;
+    opacity: 0;
+  }
+  .v2 .rot > span:last-child {
+    opacity: 1;
+  }
+  .v2 .marquee-wrap {
+    overflow-x: auto;
+  }
+  .v2 .btn-shine::after {
+    display: none;
+  }
+  .v2 .lift:hover {
+    transform: none;
+  }
+}

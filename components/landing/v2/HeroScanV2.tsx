@@ -190,6 +190,7 @@ export default function HeroScanV2() {
       <div
         id={`v2-hero-panel-${ledger.id}`}
         role="tabpanel"
+        tabIndex={0}
         aria-labelledby={`v2-hero-tab-${ledger.id}`}
         className="relative overflow-x-auto"
         style={{ ["--sweep" as string]: "296px", ["--beam-ms" as string]: "1620ms" }}

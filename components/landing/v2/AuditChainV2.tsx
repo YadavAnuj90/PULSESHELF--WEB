@@ -179,7 +179,7 @@ export default function AuditChainV2() {
       </div>
 
       {/* Horizontal scroll-safe chain of linked blocks */}
-      <div className="mt-6 overflow-x-auto pb-2">
+      <div className="mt-6 overflow-x-auto pb-2" tabIndex={0} role="region" aria-label="Hash-chained audit log blocks">
         <div className="flex min-w-[780px] items-stretch gap-3">
           {blocks.map((b, idx) => {
             const inspected = idx < checkedCount;

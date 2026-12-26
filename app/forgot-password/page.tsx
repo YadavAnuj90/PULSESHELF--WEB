@@ -67,10 +67,7 @@ export default function ForgotPasswordPage() {
       title="Reset your password"
       sub="Enter your email to generate a 15-minute reset token."
       footer={
-        <Link
-          href="/login"
-          className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:underline"
-        >
+        <Link href="/login" className="auth-link inline-flex items-center gap-1.5">
           <ArrowLeft size={15} /> Back to log in
         </Link>
       }
@@ -85,10 +82,7 @@ export default function ForgotPasswordPage() {
             placeholder="founder@yourbrand.in"
             error={error}
           />
-          <button
-            disabled={loading}
-            className="btn-brand flex w-full items-center justify-center rounded-xl px-5 py-3.5 text-sm disabled:opacity-60"
-          >
+          <button disabled={loading} className="auth-btn">
             {loading ? <Loader2 size={18} className="animate-spin" /> : "Send reset link"}
           </button>
         </form>
@@ -96,16 +90,16 @@ export default function ForgotPasswordPage() {
 
       {step === "reset" && (
         <form onSubmit={onConfirmReset} noValidate className="space-y-5">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-slate-700">
-            <div className="flex items-center gap-2 font-semibold text-emerald-700">
+          <div className="auth-alert auth-alert-ok">
+            <div className="flex items-center gap-2 font-semibold">
               <MailCheck size={16} /> Reset instructions generated
             </div>
             {devToken ? (
-              <p className="mt-2 font-mono text-[11px] text-slate-600">
-                Dev mode token auto-filled: <span className="font-semibold text-emerald-700">{devToken}</span>
+              <p className="f-mono t-muted mt-2 text-[11px]">
+                Dev mode token auto-filled: <span className="t-text font-semibold">{devToken}</span>
               </p>
             ) : (
-              <p className="mt-1 text-slate-600">
+              <p className="t-muted mt-1">
                 If an account exists for that email, paste the token from your inbox below.
               </p>
             )}
@@ -126,23 +120,20 @@ export default function ForgotPasswordPage() {
             placeholder="8+ characters with letters & numbers"
             error={error}
           />
-          <button
-            disabled={loading}
-            className="btn-brand flex w-full items-center justify-center rounded-xl px-5 py-3.5 text-sm disabled:opacity-60"
-          >
+          <button disabled={loading} className="auth-btn">
             {loading ? <Loader2 size={18} className="animate-spin" /> : "Update password"}
           </button>
         </form>
       )}
 
       {step === "done" && (
-        <div className="card-corp flex flex-col items-center rounded-2xl p-10 text-center">
-          <CheckCircle2 size={44} className="text-emerald-600" />
-          <p className="font-display mt-4 text-2xl font-bold text-slate-950">Password updated</p>
-          <p className="mt-2 text-sm text-slate-600">
+        <div className="flex flex-col items-center py-6 text-center">
+          <CheckCircle2 size={44} className="t-mint" />
+          <p className="f-display t-text mt-4 text-2xl font-bold">Password updated</p>
+          <p className="t-muted mt-2 text-sm">
             You can now log in with your new password.
           </p>
-          <Link href="/login" className="btn-brand mt-6 rounded-xl px-6 py-3 text-sm">
+          <Link href="/login" className="auth-btn mt-6">
             Go to Log in
           </Link>
         </div>

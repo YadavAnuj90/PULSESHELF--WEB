@@ -16,6 +16,7 @@ import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider
 import { apiFetch } from "@/lib/api";
 
 type Overview = {
+  dataHealth?:{expected:number;gaps:number;below:number;failed:number;stale:number}|null;
   tasks: { title: string; detail: string; href: string }[];
   steps: { title: string; href: string; done: boolean }[];
   channels: {
@@ -104,6 +105,14 @@ export default function Dashboard() {
         <p role="status">Loading growth signals…</p>
       ) : (
         <div className="space-y-5 text-sm">
+          {data.dataHealth && (
+            <Link href="/growth/collection" className={card+" flex flex-wrap items-center justify-between gap-2"}>
+              <span className="font-semibold">Marketplace data · {data.dataHealth.expected ? (data.dataHealth.expected-data.dataHealth.gaps)+" / "+data.dataHealth.expected+" targets fresh" : "Set up coverage targets"}</span>
+              <span className={data.dataHealth.failed||data.dataHealth.below||data.dataHealth.stale?"text-amber-700":"text-emerald-700"}>
+                {data.dataHealth.failed} syncs need attention · {data.dataHealth.stale} stale datasets · {data.dataHealth.below} below target →
+              </span>
+            </Link>
+          )}
           <section className="band-navy-aurora flex flex-wrap items-center justify-between gap-5 rounded-2xl p-6 sm:p-8 text-white">
             <div className="max-w-2xl">
               <div className="text-xs font-semibold uppercase tracking-[.16em] text-emerald-200">

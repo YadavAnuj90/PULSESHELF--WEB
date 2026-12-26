@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
+import ForecastDesk from "./ForecastDesk";
 import PinMap, { type Location, type Marker } from "./PinMap";
 import Directory, { endpoint, input, btn, green, type Territory } from "./Directory";
 const colors: Record<string, string> = {
@@ -46,6 +47,7 @@ type Row = {
   restocked: number;
   latestRestock?: number;
   meanRestock: number | null;
+  intervals: { start: number; end: number; dailyPaisa: number }[];
   lost: number | null;
   exposure: number | null;
   history: Reading[];
@@ -88,9 +90,133 @@ function ratio(rows: Row[], key: "status" | "previous" = "status") {
   const known = ready + rows.filter((r) => r[key] === "OOS").length;
   return known ? ((100 * ready) / known).toFixed(1) + "%" : "—";
 }
-function total(rows: Row[], key: "exposure" | "lost") {
-  const values = rows.flatMap((r) => (r[key] === null ? [] : [r[key]]));
-  return values.length ? values.reduce((a, b) => a + b, 0) : null;
+function total(rows: Row[], field: "lost" | "exposure") {
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    if (r[field] === null) continue;
+    const k = JSON.stringify([r.platform, r.store || r.pin, r.sku]);
+    const g = groups.get(k) ?? [];
+    g.push(r);
+    groups.set(k, g);
+  }
+  if (!groups.size) return null;
+  let sum = 0;
+  for (const group of groups.values()) {
+    if (field === "exposure") {
+      sum += Math.max(...group.map((r) => r.exposure ?? 0));
+      continue;
+    }
+    // Union stockout intervals across PINs served by the same inventory pool.
+    const edges = group
+      .flatMap((r) =>
+        r.intervals.flatMap((i) => [
+          { at: i.start, value: i.dailyPaisa, delta: 1 },
+          { at: i.end, value: i.dailyPaisa, delta: -1 },
+        ]),
+      )
+      .sort((a, b) => a.at - b.at);
+    const active = new Map<number, number>();
+    let previous = edges[0]?.at ?? 0,
+      paisa = 0;
+    for (const e of edges) {
+      if (active.size) paisa += Math.max(...active.keys()) * ((e.at - previous) / 86400000);
+      previous = e.at;
+      const count = (active.get(e.value) ?? 0) + e.delta;
+      if (count) active.set(e.value, count);
+      else active.delete(e.value);
+    }
+    sum += Math.round(paisa);
+  }
+  return sum;
+}
+function CityMatrix({
+  rows,
+  select,
+}: {
+  rows: Row[];
+  select: (city: string, platform: string) => void;
+}) {
+  const markets = unique(rows.map((r) => r.platform));
+  const cities = new Map<string, Map<string, Row[]>>();
+  for (const row of rows) {
+    if (!row.city) continue;
+    const m = cities.get(row.city) ?? new Map<string, Row[]>();
+    const list = m.get(row.platform) ?? [];
+    list.push(row);
+    m.set(row.platform, list);
+    cities.set(row.city, m);
+  }
+  return (
+    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
+      <h2 className="font-bold">City availability</h2>
+      <p className="my-2 text-xs text-slate-500">
+        Choose a cell to explore its PINs. Each score shows purchasable listings out of known
+        readings. Postal areas are used where no monitor city is available.
+      </p>
+      <div className="max-h-96 overflow-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="sticky top-0 bg-white">
+            <tr>
+              <th className="p-2">City / area</th>
+              {markets.map((p) => (
+                <th key={p} className="p-2">
+                  {p === "Minutes" ? "Flipkart Minutes" : p}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[...cities.entries()]
+              .sort(([x], [y]) => x.localeCompare(y))
+              .map(([city, m]) => (
+                <tr key={city}>
+                  <th className="p-2">{city}</th>
+                  {markets.map((p) => {
+                    const rs = m.get(p) ?? [],
+                      score = ratio(rs);
+                    const ready = rs.filter((r) =>
+                      ["IN_STOCK", "LOW_STOCK", "AT_RISK"].includes(r.status),
+                    ).length;
+                    const known = ready + rs.filter((r) => r.status === "OOS").length;
+                    return (
+                      <td key={p} className="p-1">
+                        {rs.length ? (
+                          <button
+                            onClick={() => select(city, p)}
+                            aria-label={city + " " + p + " " + score}
+                            className={
+                              "w-full min-w-28 rounded-lg p-2 text-left " +
+                              (!known
+                                ? "bg-slate-100"
+                                : ready === known
+                                  ? "bg-emerald-50 text-emerald-900"
+                                  : ready * 2 >= known
+                                    ? "bg-amber-50 text-amber-900"
+                                    : "bg-rose-50 text-rose-900")
+                            }
+                          >
+                            <strong>{score}</strong> · {ready}/{known}
+                            <br />
+                            {rs.length - known} excluded
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-xs">
+        {rows.filter((r) => r.status === "DELISTED").length} delisted ·{" "}
+        {rows.filter((r) => r.status === "NON_SERVICEABLE").length} non-serviceable ·{" "}
+        {rows.filter((r) => r.status === "UNKNOWN").length} unknown
+      </p>
+    </section>
+  );
 }
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort();
 const plural = (count: number, singular: string, pluralForm = singular + "s") =>
@@ -113,9 +239,14 @@ export default function Availability() {
       title="PIN availability"
       subtitle="Find stockouts by marketplace, product and location."
       actions={
-        <><Link className={btn} href="/dark-stores">Dark stores</Link> <Link className={green} href="/operations?tab=pins">
-          PIN incidents →
-        </Link></>
+        <>
+          <Link className={btn} href="/dark-stores">
+            Dark stores
+          </Link>{" "}
+          <Link className={green} href="/operations?tab=pins">
+            PIN incidents →
+          </Link>
+        </>
       }
     >
       {me && <Desk key={me.activeOrganization.id} />}
@@ -158,7 +289,7 @@ function Desk() {
     void load();
   }, [load]);
   useEffect(() => {
-    if (busy || tab === "Directory") return;
+    if (busy || ["Directory", "Forecast", "Tasks"].includes(tab)) return;
     const timer = setInterval(() => {
       if (!document.hidden) void load();
     }, 300000);
@@ -310,8 +441,7 @@ function Desk() {
   const lostSalesTotal = total(rows, "lost");
   const pricedOutagesCount = rows.filter((r) => r.lost !== null).length;
   const hasUnpricedOutages =
-    lostSalesTotal === null &&
-    rows.some((r) => r.status === "OOS" || r.oos > 0 || r.episodes > 0);
+    lostSalesTotal === null && rows.some((r) => r.status === "OOS" || r.oos > 0 || r.episodes > 0);
 
   const stats: Array<{ name: string; value: string; hint: React.ReactNode }> = [
     { name: "Availability", value: ratio(rows), hint: ratio(rows, "previous") + " at start" },
@@ -353,7 +483,7 @@ function Desk() {
     <div className="min-w-0 space-y-4 pb-8 text-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap rounded-lg border border-slate-200 bg-white p-1">
-          {["Map", "Compare", "Directory"].map((t) => (
+          {["Map", "Compare", "Forecast", "Tasks", "Directory"].map((t) => (
             <button
               className={
                 "rounded-md px-4 py-2 text-xs font-semibold " +
@@ -370,15 +500,17 @@ function Desk() {
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span>{time(data.now)}</span>
+        <div hidden={tab === "Forecast" || tab === "Tasks"} className="items-center gap-2 text-xs">
+          <span>{time(data.now)} </span>
           <button className={btn} onClick={load} disabled={busy}>
             {busy ? "Updating…" : "Refresh"}
           </button>
         </div>
       </div>
       {notice}
-      {tab === "Directory" ? (
+      {tab === "Forecast" || tab === "Tasks" ? (
+        <ForecastDesk key={tab} actions={tab === "Tasks"} openTasks={() => page("Tasks")} />
+      ) : tab === "Directory" ? (
         <Directory {...data} states={base.states} busy={busy} save={save} locate={locate} />
       ) : (
         <>
@@ -451,21 +583,30 @@ function Desk() {
           </div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:flex">
             {stats.map(({ name, value, hint }) => (
-              <div key={name} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-4">
+              <div
+                key={name}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-4"
+              >
                 <p className="text-xs font-medium text-slate-600">{name}</p>
                 <p className="my-1 break-words text-xl font-bold tabular-nums">{value}</p>
                 <div className="text-[11px] text-slate-500">{hint}</div>
               </div>
             ))}
           </div>
+          {data.finance && rows.some((r) => r.oos > 0 && r.lost === null) && (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+              Partial estimate · {rows.filter((r) => r.oos > 0 && r.lost === null).length} outage
+              listings lack selling price or daily demand. Missing values are excluded.
+            </p>
+          )}
           {tab === "Map" ? (
             <div className="grid min-w-0 gap-4 xl:grid-cols-[1.5fr_1fr]">
               <section className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-bold">Availability by PIN</h2>
                   <span className="text-xs text-slate-500">
-                    {markers.length} mapped · {priority.filter(([pin]) => !places.get(pin)?.lat).length}{" "}
-                    without coordinates
+                    {markers.length} mapped ·{" "}
+                    {priority.filter(([pin]) => !places.get(pin)?.lat).length} without coordinates
                   </span>
                 </div>
                 <PinMap
@@ -561,22 +702,27 @@ function Desk() {
                     </span>
                     <span>
                       {list.filter((r) => r.status === "OOS").length} out of stock ·{" "}
-                      {plural(list.reduce((n, r) => n + r.episodes, 0), "outage")}
+                      {plural(
+                        list.reduce((n, r) => n + r.episodes, 0),
+                        "outage",
+                      )}
                     </span>
                     <span>
-                      {data.finance
-                        ? total(list, "lost") === null &&
-                          list.some((r) => r.status === "OOS" || r.oos > 0 || r.episodes > 0)
-                          ? (
-                              <Link
-                                href="/skus"
-                                className="font-semibold text-emerald-700 underline-offset-2 hover:text-emerald-800 hover:underline"
-                              >
-                                Add SKU price/DRR →
-                              </Link>
-                            )
-                          : money(total(list, "lost")) + " est. lost sales"
-                        : plural(list.length, "monitored combination")}
+                      {data.finance ? (
+                        total(list, "lost") === null &&
+                        list.some((r) => r.status === "OOS" || r.oos > 0 || r.episodes > 0) ? (
+                          <Link
+                            href="/skus"
+                            className="font-semibold text-emerald-700 underline-offset-2 hover:text-emerald-800 hover:underline"
+                          >
+                            Add SKU price/DRR →
+                          </Link>
+                        ) : (
+                          money(total(list, "lost")) + " est. lost sales"
+                        )
+                      ) : (
+                        plural(list.length, "monitored combination")
+                      )}
                     </span>
                   </div>
                 );
@@ -584,12 +730,22 @@ function Desk() {
               {!rows.length && <p>No observations to compare.</p>}
             </section>
           )}
+          {tab === "Compare" && (
+            <CityMatrix
+              rows={rows}
+              select={(c, p) => {
+                town(c);
+                platform(p);
+                page("Map");
+              }}
+            />
+          )}
           {tab === "Compare" && opportunities.length > 0 && (
             <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
               <h2 className="font-bold">Geographic opportunity</h2>
               <p className="mt-1 text-xs text-slate-500">
-                Ranked by estimated lost sales, then total stockout hours. Time availability includes
-                only periods with known stock across matching listings.
+                Ranked by estimated lost sales, then total stockout hours. Time availability
+                includes only periods with known stock across matching listings.
               </p>
               <div className="mt-3 max-h-96 divide-y divide-slate-100 overflow-auto">
                 {opportunities.map((o) => (
@@ -606,7 +762,8 @@ function Desk() {
                       {o.pin} · {o.city}
                     </strong>
                     <span>
-                      {o.covered ? ((1 - o.oos / o.covered) * 100).toFixed(1) + "%" : "—"} time available
+                      {o.covered ? ((1 - o.oos / o.covered) * 100).toFixed(1) + "%" : "—"} time
+                      available
                     </span>
                     <span>
                       {plural(o.episodes, "outage")} · {duration(o.oos)} out
@@ -667,16 +824,30 @@ function Desk() {
                     {places.get(r.pin)?.district} · {places.get(r.pin)?.state}
                   </p>
                   <p>
-                    At start · {labels[r.previous]} · Known coverage {duration(r.covered)} · Mean restock{" "}
-                    {duration(r.meanRestock)} · Latest restock{" "}
+                    At start · {labels[r.previous]} · Known coverage {duration(r.covered)} · Mean
+                    restock {duration(r.meanRestock)} · Latest restock{" "}
                     {r.latestRestock ? time(r.latestRestock) : "—"}
                   </p>
                   <p>
                     Daily demand {r.rate ?? "—"}{" "}
                     {data.finance
-                      ? " · Selling price " + money(r.price) + " · Daily exposure " + money(r.exposure)
+                      ? " · Selling price " +
+                        money(r.price) +
+                        " · Daily exposure " +
+                        money(r.exposure)
                       : ""}
                   </p>
+                  {data.finance && r.oos > 0 && (
+                    <p>
+                      Estimate confidence ·{" "}
+                      {r.lost === null
+                        ? "Insufficient price or demand evidence"
+                        : r.covered >= data.days * 86400000 * 0.8
+                          ? "Moderate · priced outage and at least 80% time coverage"
+                          : "Low · limited time coverage"}
+                      . Uses configured daily demand and observed selling prices.
+                    </p>
+                  )}
                   {r.history.map((h) => (
                     <p key={h.at} className="break-all">
                       {time(h.at)} · {labels[h.status]} ·{" "}
@@ -697,21 +868,22 @@ function Desk() {
               How availability and lost sales are calculated
             </summary>
             <p>
-              Availability counts purchasable PIN, platform, SKU and store combinations, including low
-              and at-risk stock, divided by those plus confirmed stockouts. Unknown, delisted and
-              non-serviceable readings are excluded. The comparison uses this selection at the start of
-              the period.
+              Availability counts purchasable PIN, platform, SKU and store combinations, including
+              low and at-risk stock, divided by those plus confirmed stockouts. Unknown, delisted
+              and non-serviceable readings are excluded. The comparison uses this selection at the
+              start of the period.
             </p>
             <p>
-              Stock cover uses units divided by daily demand. At risk means up to 48 hours of cover. Each
-              reading lasts until the next reading or its freshness limit, normally 24 hours or the
-              monitor schedule. Gaps do not count as outages or recoveries. History shows up to 50 recent
-              readings per row.
+              Stock cover uses units divided by daily demand. At risk means up to 48 hours of cover.
+              Each reading lasts until the next reading or its freshness limit, normally 24 hours or
+              the monitor schedule. Gaps do not count as outages or recoveries. History shows up to
+              50 recent readings per row.
             </p>
             <p>
               Estimated loss uses reported selling price × daily demand × observed outage days. Only
-              fully priced outages with demand are included. Use distinct PIN demand to avoid overlap.
-              Estimates are separate from booked revenue.
+              fully priced outages with demand are included. For overlapping PINs served by the same
+              store, marketplace and SKU, the highest daily estimate counts once per interval. PIN
+              estimates are not additive. Estimates are separate from booked revenue.
             </p>
           </details>
         </>
@@ -731,8 +903,8 @@ function Desk() {
         >
           PIN boundaries
         </a>{" "}
-        ({plural(base.points.length, "match", "matches")}) · GODL-India. Offline snapshots. Postal coverage does not imply
-        marketplace serviceability.
+        ({plural(base.points.length, "match", "matches")}) · GODL-India. Offline snapshots. Postal
+        coverage does not imply marketplace serviceability.
       </footer>
     </div>
   );

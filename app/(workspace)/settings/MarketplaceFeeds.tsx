@@ -137,7 +137,7 @@ export default function MarketplaceFeeds() {
           </h2>
           <p className="mt-1 text-xs text-slate-600">
             Track availability by listing, PIN and store. Match products before sending purchase orders
-            to Operations.
+            to Operations. <Link className="font-semibold underline" href="/growth/collection">Schedules and coverage</Link>
           </p>
         </div>
         <button className={button} aria-label="Refresh feeds" disabled={busy} onClick={() => load()}>

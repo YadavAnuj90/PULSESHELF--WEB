@@ -159,7 +159,7 @@ export default function RoleSwitcherV2() {
             className="overflow-hidden rounded-xl border"
             style={{ borderColor: "var(--v2-edge)", backgroundColor: "var(--v2-ink)" }}
           >
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Role-scoped sample SKU table">
               <table className="w-full min-w-[580px] border-collapse text-left text-xs">
                 <thead>
                   <tr style={{ backgroundColor: "var(--v2-raised)", color: "var(--v2-muted)" }}>

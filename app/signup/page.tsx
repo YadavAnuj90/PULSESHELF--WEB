@@ -22,11 +22,11 @@ import { isEmail, passwordStrength } from "@/lib/validate";
 
 const strengthLabels = ["Too weak", "Weak", "Okay", "Good", "Strong"];
 const strengthColors = [
-  "bg-rose-500",
-  "bg-rose-500",
-  "bg-amber-400",
-  "bg-[#10B981]",
-  "bg-[#059669]",
+  "#ff8a98",
+  "#ff8a98",
+  "#ffb224",
+  "#3dffb0",
+  "#3dffb0",
 ];
 
 const WORKSPACE_ROLES = [
@@ -137,14 +137,11 @@ export default function SignupPage() {
       mode="signup"
       eyebrow="14-Day Free Pilot"
       title="Create your workspace"
-      sub="Track availability, search rank and ad performance. No credit card required."
+      sub="Reconcile payouts, claims and GST in one ledger. No credit card required."
       footer={
         <>
           Already have an account?{" "}
-          <Link
-            href="/login"
-            className="font-semibold text-[#047857] hover:text-[#059669] hover:underline"
-          >
+          <Link href="/login" className="auth-link">
             Log in
           </Link>
         </>
@@ -152,12 +149,12 @@ export default function SignupPage() {
     >
       <form onSubmit={onSubmit} noValidate className="space-y-3.5">
         {selectedPlan && (
-          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900">
+          <div className="auth-alert auth-alert-ok flex items-center justify-between">
             <span>
               Pilot pre-selected for{" "}
               <strong className="uppercase">{selectedPlan}</strong> plan
             </span>
-            <span className="font-mono text-[10px] font-bold text-[#047857]">No card upfront</span>
+            <span className="f-mono text-[10px] font-bold">No card upfront</span>
           </div>
         )}
 
@@ -191,7 +188,7 @@ export default function SignupPage() {
         />
 
         <fieldset>
-          <legend className="mb-1.5 text-[12px] font-semibold tracking-tight text-slate-800">
+          <legend className="auth-label mb-1.5">
             Workspace type
           </legend>
           <div className="grid grid-cols-3 gap-2">
@@ -207,33 +204,31 @@ export default function SignupPage() {
                     onChange={() => setRole(value)}
                     className="peer sr-only"
                   />
-                  <span
-                    className={`relative flex h-full flex-col items-start rounded-xl border p-2.5 text-left transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#10B981] peer-focus-visible:ring-offset-2 ${
-                      selected
-                        ? "border-[#059669] bg-emerald-50/70 text-[#0B1220] shadow-xs"
-                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
-                    }`}
-                  >
+                  <span className="auth-tile peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--v2-violet)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#09080f]" data-selected={selected}>
                     <div className="flex w-full items-center justify-between">
                       <Icon
                         size={15}
-                        className={selected ? "text-[#059669]" : "text-slate-400"}
+                        className={selected ? "t-violet" : "t-muted"}
+                        aria-hidden="true"
                       />
                       {selected && (
-                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#059669] text-white">
-                          <Check size={10} />
+                        <span
+                          className="flex h-4 w-4 items-center justify-center rounded-full"
+                          style={{ backgroundColor: "var(--v2-solid)", color: "var(--v2-on-solid)" }}
+                        >
+                          <Check size={10} aria-hidden="true" />
                         </span>
                       )}
                     </div>
                     <span className="mt-2 text-[11.5px] font-bold leading-tight">{label}</span>
-                    <span className="mt-0.5 text-[10px] text-slate-500">{desc}</span>
+                    <span className="t-muted mt-0.5 text-[10px]">{desc}</span>
                   </span>
                 </label>
               );
             })}
           </div>
           {errors.role && (
-            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+            <p role="alert" className="mt-1.5 text-xs font-medium" style={{ color: "#ffb9c2" }}>
               {errors.role}
             </p>
           )}
@@ -254,7 +249,7 @@ export default function SignupPage() {
           />
           <div
             id="password-requirements"
-            className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500"
+            className="t-muted mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]"
           >
             {[
               [hasMinLen, "8+ chars"],
@@ -263,18 +258,19 @@ export default function SignupPage() {
             ].map(([met, rule]) => (
               <span
                 key={String(rule)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium ${
-                  met
-                    ? "border-emerald-200 bg-emerald-50 text-[#047857]"
-                    : "border-slate-200 bg-slate-50 text-slate-400"
-                }`}
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium"
+                style={{
+                  borderColor: met ? "var(--v2-mint)" : "var(--v2-rule)",
+                  backgroundColor: met ? "var(--v2-mint-wash)" : "transparent",
+                  color: met ? "var(--v2-mint)" : "var(--v2-muted)",
+                }}
               >
-                <CheckCircle2 size={10} /> {rule}
+                <CheckCircle2 size={10} aria-hidden="true" /> {rule}
               </span>
             ))}
             {pw && (
               <span
-                className="ml-auto font-mono text-[10px] font-bold uppercase text-slate-600"
+                className="f-mono t-text ml-auto text-[10px] font-bold uppercase"
                 aria-live="polite"
               >
                 {strengthLabels[strength]}
@@ -286,9 +282,8 @@ export default function SignupPage() {
               {[0, 1, 2, 3].map((i) => (
                 <span
                   key={i}
-                  className={`h-1 flex-1 rounded-full transition-colors ${
-                    i < strength ? strengthColors[strength] : "bg-slate-200"
-                  }`}
+                  className="h-1 flex-1 rounded-full transition-colors"
+                  style={{ backgroundColor: i < strength ? strengthColors[strength] : "var(--v2-rule)" }}
                 />
               ))}
             </div>
@@ -296,42 +291,34 @@ export default function SignupPage() {
         </div>
 
         <div>
-          <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-600">
+          <label className="t-muted flex cursor-pointer items-start gap-2.5 text-xs">
             <input
               type="checkbox"
               name="terms"
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#059669]"
+              className="mt-0.5 h-4 w-4 rounded"
+              style={{ accentColor: "#6a45ff" }}
             />
             <span>
               I agree to the{" "}
-              <Link
-                href="/terms"
-                className="font-semibold text-[#047857] hover:underline"
-              >
+              <Link href="/terms" className="auth-link">
                 Terms of Service
               </Link>{" "}
               and{" "}
-              <Link
-                href="/privacy"
-                className="font-semibold text-[#047857] hover:underline"
-              >
+              <Link href="/privacy" className="auth-link">
                 Privacy Policy
               </Link>
               .
             </span>
           </label>
           {errors.terms && (
-            <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+            <p role="alert" className="mt-1.5 text-xs font-medium" style={{ color: "#ffb9c2" }}>
               {errors.terms}
             </p>
           )}
         </div>
 
         {serverError && (
-          <div
-            role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
-          >
+          <div role="alert" className="auth-alert auth-alert-err">
             {serverError}
           </div>
         )}
@@ -340,7 +327,7 @@ export default function SignupPage() {
           type="submit"
           disabled={loading}
           aria-busy={loading}
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#059669] px-5 text-sm font-semibold text-white shadow-[0_8px_22px_-6px_rgba(5,150,105,0.5)] transition hover:bg-[#047857] disabled:cursor-wait disabled:opacity-65"
+          className="auth-btn"
         >
           {loading ? (
             <>
@@ -353,7 +340,7 @@ export default function SignupPage() {
           )}
         </button>
 
-        <p className="text-center font-mono text-[10px] text-slate-400">
+        <p className="f-mono t-muted text-center text-[10px]">
           Setup in 2 minutes · Tally &amp; Zoho ready · Cancel anytime
         </p>
       </form>

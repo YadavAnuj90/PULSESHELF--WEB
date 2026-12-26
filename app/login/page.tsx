@@ -82,31 +82,25 @@ export default function LoginPage() {
       mode="login"
       eyebrow="Workspace Sign In"
       title="Welcome back"
-      sub="Review stockouts, competitor prices and your next growth actions."
+      sub="Pick up where you left off: reconciliations, claims and your next recovery actions."
       footer={
         <>
           New to PulseShelf?{" "}
-          <Link
-            href="/signup"
-            className="font-semibold text-[#047857] hover:text-[#059669] hover:underline"
-          >
+          <Link href="/signup" className="auth-link">
             Start a free 14-day pilot
           </Link>
         </>
       }
     >
       {expired && (
-        <div
-          role="status"
-          className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900"
-        >
+        <div role="status" className="auth-alert auth-alert-warn mb-4">
           Your session has expired. Please sign in again to continue.
         </div>
       )}
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {sso ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900">
+          <div className="auth-alert auth-alert-ok">
             Company identity verified via SSO. Enter your authenticator code if enabled, then
             continue.
           </div>
@@ -124,10 +118,7 @@ export default function LoginPage() {
             <Field
               label="Password"
               labelRight={
-                <Link
-                  href="/forgot-password"
-                  className="text-[11.5px] font-semibold text-[#047857] transition hover:text-[#059669] hover:underline"
-                >
+                <Link href="/forgot-password" className="auth-link text-[11.5px]">
                   Forgot password?
                 </Link>
               }
@@ -146,9 +137,9 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => setShowMfa((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500 transition hover:text-[#0B1220]"
+              className="t-muted inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 text-[11.5px] font-medium transition hover:text-[var(--v2-text)]"
             >
-              <KeyRound size={12} className="text-slate-400" />
+              <KeyRound size={12} aria-hidden="true" />
               <span>Have an authenticator or recovery code?</span>
               <ChevronDown
                 size={13}
@@ -172,10 +163,7 @@ export default function LoginPage() {
         </div>
 
         {serverError && (
-          <div
-            role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
-          >
+          <div role="alert" className="auth-alert auth-alert-err">
             {serverError}
           </div>
         )}
@@ -184,7 +172,7 @@ export default function LoginPage() {
           type="submit"
           disabled={loading}
           aria-busy={loading}
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0B1220] px-5 text-sm font-semibold text-white shadow-[0_8px_20px_-6px_rgba(11,18,32,0.45)] transition hover:bg-[#132036] disabled:cursor-wait disabled:opacity-65"
+          className="auth-btn"
         >
           {loading ? (
             <>
@@ -192,25 +180,16 @@ export default function LoginPage() {
             </>
           ) : (
             <>
-              Sign in <ArrowRight size={15} className="text-[#34D399]" />
+              Sign in <ArrowRight size={16} aria-hidden="true" />
             </>
           )}
         </button>
 
-        <div className="relative py-1">
-          <div className="absolute inset-0 flex items-center" aria-hidden="true">
-            <div className="w-full border-t border-slate-200" />
-          </div>
-          <div className="relative flex justify-center">
-            <span className="bg-white px-3 font-mono text-[10px] font-medium tracking-wider text-slate-400 uppercase">
-              or continue with
-            </span>
-          </div>
-        </div>
+        <div className="auth-divider f-mono py-1">or continue with</div>
 
         <button
           type="button"
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300/90 bg-white px-4 text-xs font-semibold text-[#0B1220] shadow-[0_1px_2px_rgba(11,18,32,0.03)] transition hover:border-slate-400 hover:bg-slate-50"
+          className="auth-btn-ghost"
           onClick={async () => {
             try {
               location.assign(
@@ -227,13 +206,13 @@ export default function LoginPage() {
             }
           }}
         >
-          <Building2 size={14} className="text-[#059669]" />
+          <Building2 size={15} className="t-violet" aria-hidden="true" />
           <span>Sign in with company SSO</span>
         </button>
 
-        <div className="flex items-center justify-center gap-2 pt-1 font-mono text-[10px] text-slate-400">
-          <ShieldCheck size={12} className="text-[#059669]" />
-          <span>Argon2id · TLS 1.3 · Strict Tenant Isolation</span>
+        <div className="f-mono t-muted flex items-center justify-center gap-2 pt-1 text-[10px]">
+          <ShieldCheck size={12} className="t-mint" aria-hidden="true" />
+          <span>Encrypted in transit · Strict tenant isolation</span>
         </div>
       </form>
     </AuthShell>

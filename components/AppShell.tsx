@@ -110,6 +110,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { href: "/growth/search-rank", label: "Share of Shelf & Rank", icon: TrendingUp, roles: null },
       { href: "/growth/pricing", label: "Price & Discount Monitor", icon: Tag, roles: null },
+      { href: "/growth/collection", label: "Data collection", icon: ListChecks, roles: ["founder","ca","ops"] },
       { href: "/growth/ads", label: "Ads & ROAS", icon: BarChart3, roles: null },
     ],
   },
@@ -258,7 +259,7 @@ export default function AppShell({
     ? ["founder", "ca", "ops"]
     : NAV_GROUPS.flatMap(group => group.items).find(item => item.href === pathname)?.roles;
   const liveOnly = activeOrganization.workspaceMode === "SANDBOX" && [
-    "/actions", "/finance", "/margins", "/market", "/planning", "/replenishment", "/supply", "/operations", "/availability", "/dark-stores", "/alerts", "/oms", "/wms",
+    "/growth/collection", "/actions", "/finance", "/margins", "/market", "/planning", "/replenishment", "/supply", "/operations", "/availability", "/dark-stores", "/alerts", "/oms", "/wms",
     "/revenue", "/commerce", "/success",
   ].includes(pathname);
   const restricted =

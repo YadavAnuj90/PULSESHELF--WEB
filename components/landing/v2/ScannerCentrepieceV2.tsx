@@ -285,7 +285,7 @@ export default function ScannerCentrepieceV2() {
               </label>
             </div>
 
-            <div className="flex-1 overflow-x-auto">
+            <div className="flex-1 overflow-x-auto" tabIndex={0} role="region" aria-label="Scanner shortfall results table">
               {visibleRows.length === 0 ? (
                 <div className="flex h-40 items-center justify-center gap-2 text-sm" style={{ color: "var(--v2-mint)" }}>
                   <Check size={16} aria-hidden="true" />

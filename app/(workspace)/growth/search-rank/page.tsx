@@ -1,5 +1,6 @@
 "use client";
 
+import ShelfLab, { type Shelf, type Detail, type Action } from "./ShelfLab";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -35,6 +36,7 @@ interface WatchlistKeyword {
   fold1Cutoff: number;
   rankDropThreshold: number;
   heroUnitPricePaisa: number;
+  estimatedDailyOrdersAtRank1: number;
 }
 
 interface ShareOfShelfRow {
@@ -55,7 +57,7 @@ interface RankTrendPoint {
   ownTop10SharePct: number;
 }
 
-interface KeywordRankCell {
+interface KeywordRankCell extends Detail {
   keyword: string;
   platform: string;
   city: string;
@@ -78,7 +80,9 @@ interface KeywordRankCell {
   observedAt: string;
 }
 
-interface SearchRankResponse {
+export interface SearchRankResponse {
+  shelf: Shelf;
+  actions: Action[];
   ok: true;
   ownBrandName: string;
   watchlist: WatchlistKeyword[];
@@ -100,6 +104,8 @@ interface SearchRankResponse {
     platforms: string[];
     cities: string[];
     keywords: string[];
+    categories: string[];
+    pins: string[];
   };
 }
 
@@ -247,6 +253,14 @@ export default function SearchRankPage() {
   const [platform, setPlatform] = useState("");
   const [city, setCity] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [pin, setPin] = useState("");
+  const [category, setCategory] = useState("");
+  const [kwCategory, setKwCategory] = useState("general");
+  const [cutoff, setCutoff] = useState(6);
+  const [threshold, setThreshold] = useState(3);
+  const [editing, setEditing] = useState<WatchlistKeyword>();
+  const form = useRef<HTMLElement>(null);
+  const sequence = useRef(0);
   const [niche, setNiche] = useState<"all" | "snacks" | "beauty" | "supplements">("all");
 
   const [showAddKw, setShowAddKw] = useState(false);
@@ -266,23 +280,28 @@ export default function SearchRankPage() {
   const canDelete = canMutate && (role === "founder" || role === "ca");
 
   const load = useCallback(async () => {
+    const id = ++sequence.current;
     setLoading(true);
     setError("");
     try {
       const qs = new URLSearchParams();
       if (platform) qs.set("platform", platform);
       if (city) qs.set("city", city);
+      if (pin) qs.set("pin", pin);
+      if (category) qs.set("category", category);
       if (keyword) qs.set("keyword", keyword);
       const res = await apiFetch<SearchRankResponse>(
         `/api/growth/search-rank${qs.toString() ? `?${qs.toString()}` : ""}`,
       );
-      setData(res);
+      if (id === sequence.current) setData(res);
     } catch (e) {
+      if (id !== sequence.current) return;
+      setData(null);
       setError(e instanceof Error ? e.message : "Failed to load Share of Shelf intelligence.");
     } finally {
-      setLoading(false);
+      if (id === sequence.current) setLoading(false);
     }
-  }, [platform, city, keyword]);
+  }, [platform, city, keyword, pin, category, me?.activeOrganization.id, sandbox]);
 
   useEffect(() => {
     void load();
@@ -341,8 +360,42 @@ export default function SearchRankPage() {
     }
   }
 
+  function editTerm(term = "", market = "", postcode = "", brand?: string) {
+    const item = data?.watchlist.find((w) => w.keyword.toLowerCase() === term.toLowerCase());
+    setEditing(item);
+    setKwInput(item?.keyword ?? term);
+    setKwCities(item?.targetCities.join(", ") ?? market);
+    setKwPins(item?.targetPinCodes.join(", ") ?? postcode);
+    setKwSkus(item?.heroSkus.join(", ") ?? "");
+    const brands = item?.competitorBrands ?? [];
+    const hasBrand = (b: string) => b.toLowerCase() === brand?.toLowerCase();
+    setKwComps(
+      (!brand
+        ? brands
+        : brands.some(hasBrand)
+          ? brands.filter((b) => !hasBrand(b))
+          : [...brands, brand]
+      ).join(", "),
+    );
+    setKwPrice(item ? String(item.heroUnitPricePaisa / 100) : "");
+    setKwOrders(item ? String(item.estimatedDailyOrdersAtRank1) : "");
+    setKwCategory(item?.niche ?? (niche === "all" ? "general" : niche));
+    setCutoff(item?.fold1Cutoff ?? 6);
+    setThreshold(item?.rankDropThreshold ?? 3);
+    setNotice("");
+    setShowAddKw(true);
+    requestAnimationFrame(() => form.current?.scrollIntoView({ block: "center" }));
+  }
+
   async function saveKeyword() {
     if (!kwInput.trim()) return;
+    const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!editing && data?.watchlist.some((w) => key(w.keyword) === key(kwInput))) {
+      setError(
+        "Already tracked. Choose Edit in the keyword watchlist to change the existing settings.",
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -350,7 +403,10 @@ export default function SearchRankPage() {
         method: "POST",
         body: JSON.stringify({
           keyword: kwInput.trim(),
-          niche: niche === "all" ? "general" : niche,
+          niche: kwCategory,
+          targetPlatforms: editing?.targetPlatforms,
+          fold1Cutoff: cutoff,
+          rankDropThreshold: threshold,
           targetCities: kwCities
             .split(",")
             .map((s) => s.trim())
@@ -399,6 +455,8 @@ export default function SearchRankPage() {
       const qs = new URLSearchParams({ type: "search-rank" });
       if (platform) qs.set("platform", platform);
       if (city) qs.set("city", city);
+      if (pin) qs.set("pin", pin);
+      if (category) qs.set("category", category);
       if (keyword) qs.set("keyword", keyword);
       const token = getStoredToken();
       const resp = await fetch(`/api/growth/export?${qs.toString()}`, {
@@ -510,7 +568,7 @@ export default function SearchRankPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowAddKw((v) => !v)}
+                    onClick={() => (showAddKw ? setShowAddKw(false) : editTerm())}
                     className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/15"
                   >
                     <Plus size={13} /> Track Keyword
@@ -532,22 +590,28 @@ export default function SearchRankPage() {
               [
                 "Tracked Keywords",
                 String(data?.summary.trackedKeywordsCount ?? 0),
-                `${data?.summary.evaluatedCellsCount ?? 0} city×platform cells`,
+                `${data?.summary.evaluatedCellsCount ?? 0} PIN result${data?.summary.evaluatedCellsCount === 1 ? "" : "s"}`,
               ],
               [
                 "Top-10 Share of Shelf",
-                `${(data?.summary.ownTop10SharePct ?? 0).toFixed(1)}%`,
-                "First-page prime visibility",
+                data?.shelf.totals.top10Slots
+                  ? data.summary.ownTop10SharePct.toFixed(1) + "%"
+                  : "—",
+                "Observed top 10 slots",
               ],
               [
                 "Top-20 Share of Shelf",
-                `${(data?.summary.ownTop20SharePct ?? 0).toFixed(1)}%`,
-                "Total top-20 shelf slots",
+                data?.shelf.totals.top20Slots
+                  ? data.summary.ownTop20SharePct.toFixed(1) + "%"
+                  : "—",
+                "Observed top 20 slots",
               ],
               [
                 "Fold-1 Presence",
-                `${(data?.summary.fold1PresencePct ?? 0).toFixed(1)}%`,
-                "Ranked #1–#6 organically",
+                data?.rankCells.some((c) => c.organicRank !== null || c.outside)
+                  ? data.summary.fold1PresencePct.toFixed(1) + "%"
+                  : "—",
+                "Within organic cutoff",
               ],
               [
                 "Avg Organic Rank",
@@ -557,7 +621,9 @@ export default function SearchRankPage() {
               [
                 "Rank drops",
                 String(data?.summary.rankDropAlertsCount ?? 0),
-                `${formatInrFromPaisa(data?.summary.estimatedDailyRevenueAtRiskPaisa ?? 0)}/day estimated risk`,
+                !data?.summary.estimatedDailyRevenueAtRiskPaisa
+                  ? "No current risk estimate"
+                  : `${formatInrFromPaisa(data.summary.estimatedDailyRevenueAtRiskPaisa)}/day estimated risk`,
               ],
             ].map(([label, val, sub]) => (
               <div key={label} className="rounded-xl border border-white/10 bg-white/5 p-3">
@@ -588,15 +654,21 @@ export default function SearchRankPage() {
 
         {/* Add Keyword Watchlist Form */}
         {showAddKw && canMutate && (
-          <section className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
+          <section
+            ref={form}
+            className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs"
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Track a search term</h3>
+              <h3 className="text-sm font-bold text-slate-900">
+                {editing ? "Edit tracked keyword" : "Track a search term"}
+              </h3>
               <a className="text-xs workspace-action" href="/shelf-report-template.csv" download>
                 CSV template
               </a>
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <input
+                readOnly={!!editing}
                 value={kwInput}
                 onChange={(e) => setKwInput(e.target.value)}
                 placeholder="Keyword (e.g. protein bar)"
@@ -620,6 +692,38 @@ export default function SearchRankPage() {
                 placeholder="Competitor brands"
                 className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
+              <select
+                aria-label="Keyword category"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                value={kwCategory}
+                onChange={(e) => setKwCategory(e.target.value)}
+              >
+                {["snacks", "beauty", "supplements", "general"].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+              <label className="text-xs">
+                First-screen slots{" "}
+                <input
+                  className="w-16 rounded border p-1"
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={cutoff}
+                  onChange={(e) => setCutoff(Number(e.target.value))}
+                />
+              </label>
+              <label className="text-xs">
+                Drop threshold{" "}
+                <input
+                  className="w-16 rounded border p-1"
+                  type="number"
+                  min={1}
+                  max={19}
+                  value={threshold}
+                  onChange={(e) => setThreshold(Number(e.target.value))}
+                />
+              </label>
               <p className="workspace-note text-xs sm:col-span-2 lg:col-span-5">
                 Optional risk estimate uses your daily orders at rank 1 and product price. Each lost
                 position assumes a 9% drop in orders, capped at 65%.
@@ -657,6 +761,9 @@ export default function SearchRankPage() {
                   className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
                   Save
+                </button>
+                <button type="button" className="px-3 text-xs" onClick={() => setShowAddKw(false)}>
+                  Cancel
                 </button>
               </div>
             </div>
@@ -707,13 +814,37 @@ export default function SearchRankPage() {
               </option>
             ))}
           </select>
-          {(platform || city || keyword) && (
+          <select
+            aria-label="Filter PIN"
+            value={pin}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
+            onChange={(e) => setPin(e.target.value)}
+          >
+            <option value="">All PINs</option>
+            {data?.availableFilters.pins.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter category"
+            value={category}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="">All categories</option>
+            {data?.availableFilters.categories.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          {(platform || city || keyword || pin || category) && (
             <button
               type="button"
               onClick={() => {
                 setPlatform("");
                 setCity("");
                 setKeyword("");
+                setPin("");
+                setCategory("");
               }}
               className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
             >
@@ -730,6 +861,15 @@ export default function SearchRankPage() {
           </button>
         </section>
 
+        {data && (
+          <ShelfLab
+            data={data}
+            canWrite={canMutate && !busy && !loading}
+            edit={editTerm}
+            reload={load}
+            loading={loading}
+          />
+        )}
         {/* Share of Shelf Comparison + Organic vs Sponsored Trendline */}
         <div className="grid gap-4 xl:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -746,7 +886,7 @@ export default function SearchRankPage() {
             </div>
             <div className="mt-4 space-y-3">
               {(data?.shareOfShelf ?? []).map((row) => (
-                <div key={row.brandName} className="space-y-1">
+                <div key={String(row.isOwnBrand) + row.brandName} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-800">
                       {row.brandName}{" "}
@@ -758,9 +898,12 @@ export default function SearchRankPage() {
                     </span>
                     <span className="font-mono text-xs tabular-nums text-slate-600">
                       Top-10:{" "}
-                      <strong className="text-slate-900">{row.top10SharePct.toFixed(1)}%</strong> ·
-                      Top-20: {row.top20SharePct.toFixed(1)}% ({row.organicSlotsTop10} org /{" "}
-                      {row.sponsoredSlotsTop10} ad)
+                      <strong className="text-slate-900">
+                        {data?.shelf.totals.top10Slots ? row.top10SharePct.toFixed(1) + "%" : "—"}
+                      </strong>{" "}
+                      · Top-20:{" "}
+                      {data?.shelf.totals.top20Slots ? row.top20SharePct.toFixed(1) + "%" : "—"}{" "}
+                      (Top 10 · {row.organicSlotsTop10} org / {row.sponsoredSlotsTop10} ad)
                     </span>
                   </div>
                   <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -768,7 +911,7 @@ export default function SearchRankPage() {
                       className={`h-full rounded-full transition-all ${
                         row.isOwnBrand ? "bg-emerald-600" : "bg-slate-400"
                       }`}
-                      style={{ width: `${Math.min(100, Math.max(2, row.top10SharePct))}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, row.top10SharePct))}%` }}
                     />
                   </div>
                 </div>
@@ -789,7 +932,7 @@ export default function SearchRankPage() {
                 Trendline
               </h3>
               <p className="text-xs text-slate-500">
-                30-day shelf position trajectory (Rank #1 at top; Fold-1 cutoff highlighted at #6)
+                Daily averages by PIN in IST · Reference line at #6
               </p>
             </div>
             <RankTrendChart points={data?.trendline ?? []} />
@@ -809,7 +952,7 @@ export default function SearchRankPage() {
               </p>
             </div>
             <span className="rounded-full bg-rose-50 px-2.5 py-1 font-mono text-xs font-bold text-rose-700">
-              {data?.losingRank.length ?? 0} active triggers
+              {data?.losingRank.length ?? 0} observed drops
             </span>
           </div>
 
@@ -828,10 +971,7 @@ export default function SearchRankPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(data?.losingRank ?? []).map((row) => (
-                  <tr
-                    key={`${row.keyword}-${row.platform}-${row.city}`}
-                    className="hover:bg-rose-50/30"
-                  >
+                  <tr key={row.scope} className="hover:bg-rose-50/30">
                     <td className="py-2.5 pr-3">
                       <p className="font-semibold text-slate-900">&ldquo;{row.keyword}&rdquo;</p>
                       <p className="font-mono text-[11px] text-slate-500">{row.skuCode}</p>
@@ -900,10 +1040,7 @@ export default function SearchRankPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(data?.rankCells ?? []).slice(0, 80).map((c) => (
-                  <tr
-                    key={`all-${c.keyword}-${c.platform}-${c.city}`}
-                    className="hover:bg-slate-50"
-                  >
+                  <tr key={c.scope} className="hover:bg-slate-50">
                     <td className="py-2.5 pr-3 font-semibold text-slate-900">{c.keyword}</td>
                     <td className="px-3 py-2.5 font-medium text-slate-800">{c.platform}</td>
                     <td className="px-3 py-2.5">
@@ -915,7 +1052,9 @@ export default function SearchRankPage() {
                     </td>
                     <td className="px-3 py-2.5 font-mono text-amber-700">{c.sponsoredDisplay}</td>
                     <td className="px-3 py-2.5">
-                      {c.inFold1 ? (
+                      {c.organicRank === null && !c.outside ? (
+                        "Unknown"
+                      ) : c.inFold1 ? (
                         <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
                           FOLD 1
                         </span>
@@ -957,6 +1096,14 @@ export default function SearchRankPage() {
                   <span className="font-mono text-[11px] text-slate-500">
                     {w.targetCities.length} cities · Fold &le;#{w.fold1Cutoff}
                   </span>
+                  {canMutate && (
+                    <button
+                      className="font-semibold text-emerald-800"
+                      onClick={() => editTerm(w.keyword)}
+                    >
+                      Edit
+                    </button>
+                  )}
                   {canDelete && (
                     <button
                       type="button"

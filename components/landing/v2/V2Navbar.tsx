@@ -1,30 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Menu, Moon, Sun, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ArrowRight, Menu, Moon, Sun, X } from "lucide-react";
 import { trackLandingEvent } from "./analytics";
 import { appUrl } from "./v2-data";
 
-const NAV_LINKS = [
-  { label: "Journey", href: "#journey" },
-  { label: "Leaks", href: "#leaks" },
-  { label: "Controls", href: "#controls" },
-  { label: "Plans", href: "#plans" },
-  { label: "FAQ", href: "#faq" },
-] as const;
+interface NavItem {
+  label: string;
+  href: string;
+  /** Section id on the landing page, used for scroll-spy. */
+  section?: string;
+  /** Standalone page, highlighted by pathname. */
+  page?: string;
+}
+
+const NAV_LINKS: readonly NavItem[] = [
+  { label: "Journey", href: "/#journey", section: "journey" },
+  { label: "Leaks", href: "/#leaks", section: "leaks" },
+  { label: "Controls", href: "/#controls", section: "controls" },
+  { label: "Pricing", href: "/pricing", page: "/pricing" },
+  { label: "FAQ", href: "/#faq", section: "faq" },
+];
+
+const SPY_IDS = NAV_LINKS.flatMap((l) => (l.section ? [l.section] : []));
 
 export function V2BrandMark() {
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
-      <svg
-        width="28"
-        height="28"
-        viewBox="0 0 36 36"
-        fill="none"
-        aria-hidden="true"
-        className="shrink-0"
-      >
+      <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true" className="shrink-0">
         <path
           fillRule="evenodd"
           clipRule="evenodd"
@@ -35,10 +40,7 @@ export function V2BrandMark() {
         <path d="M15.5 23H32L28.5 26.5H15.5V23Z" style={{ fill: "var(--v2-mint)" }} />
         <path d="M15.5 28.5H26.5L23.5 32H15.5V28.5Z" style={{ fill: "var(--v2-amber)" }} />
       </svg>
-      <span
-        className="f-display text-[1.15rem] font-bold tracking-[-0.025em]"
-        style={{ color: "var(--v2-text)" }}
-      >
+      <span className="f-display text-[1.15rem] font-bold tracking-[-0.025em]" style={{ color: "var(--v2-text)" }}>
         PulseShelf
       </span>
     </span>
@@ -46,19 +48,49 @@ export function V2BrandMark() {
 }
 
 export default function V2Navbar() {
+  const pathname = usePathname();
+  const isHome = pathname === "/";
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [scrolled, setScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("");
+  const shellRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
-    const root = document.getElementById("v2-root");
-    const explicit = root?.getAttribute("data-theme");
-    if (explicit === "light" || explicit === "dark") {
-      setTheme(explicit);
-    } else {
-      setTheme(prefersLight ? "light" : "dark");
-    }
+    const explicit = document.getElementById("v2-root")?.getAttribute("data-theme");
+    setTheme(explicit === "light" || explicit === "dark" ? explicit : prefersLight ? "light" : "dark");
   }, []);
+
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const doc = document.documentElement;
+      const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+      shellRef.current?.style.setProperty("--sp", String(Math.min(1, window.scrollY / max)));
+      setScrolled(window.scrollY > 12);
+      if (isHome) {
+        let current = "";
+        for (const id of SPY_IDS) {
+          const el = document.getElementById(id);
+          if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.35) current = id;
+        }
+        setActiveSection(current);
+      }
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [isHome]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -82,173 +114,144 @@ export default function V2Navbar() {
   const loginHref = appUrl("/login");
   const isExternalApp = loginHref.startsWith("http");
 
+  const currentFor = (item: NavItem): "page" | "location" | undefined => {
+    if (item.page && pathname.startsWith(item.page)) return "page";
+    if (item.section && isHome && activeSection === item.section) return "location";
+    return undefined;
+  };
+
+  const loginLink = (cls: string, onClick?: () => void) =>
+    isExternalApp ? (
+      <a
+        href={loginHref}
+        rel="noopener noreferrer"
+        onClick={() => {
+          trackLandingEvent("cta_click", { location: "navbar", label: "log_in" });
+          onClick?.();
+        }}
+        className={cls}
+      >
+        Log in
+      </a>
+    ) : (
+      <Link
+        href={loginHref}
+        onClick={() => {
+          trackLandingEvent("cta_click", { location: "navbar", label: "log_in" });
+          onClick?.();
+        }}
+        className={cls}
+      >
+        Log in
+      </Link>
+    );
+
   return (
-    <header
-      className="sticky top-0 z-50 border-b backdrop-blur-md"
-      style={{
-        borderColor: "var(--v2-rule)",
-        backgroundColor: "var(--v2-nav)",
-      }}
-    >
-      <div className="wrap flex h-16 items-center justify-between gap-4">
-        <Link href="/" className="inline-flex min-h-[44px] items-center" aria-label="PulseShelf home">
-          <V2BrandMark />
-        </Link>
+    <header className="sticky top-0 z-50 px-3 pt-3 sm:px-5">
+      <div
+        ref={shellRef}
+        className="nav-shell mx-auto max-w-[1200px] rounded-2xl"
+        data-scrolled={scrolled}
+      >
+        <div className="flex h-[60px] items-center justify-between gap-3 pl-4 pr-2.5">
+          <Link href="/" className="inline-flex min-h-[44px] items-center" aria-label="PulseShelf home">
+            <V2BrandMark />
+          </Link>
 
-        <nav aria-label="Primary" className="hidden items-center gap-0.5 lg:flex">
-          {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors"
-              style={{ color: "var(--v2-muted)" }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = "var(--v2-text)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = "var(--v2-muted)";
-              }}
+          <nav aria-label="Primary" className="hidden items-center gap-0.5 lg:flex">
+            {NAV_LINKS.map((item) => (
+              <Link key={item.label} href={item.href} className="nav-link" aria-current={currentFor(item)}>
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="hidden items-center gap-2 lg:flex">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-pressed={theme === "light"}
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors hover:bg-[var(--v2-violet-wash)]"
+              style={{ borderColor: "var(--v2-rule)", color: "var(--v2-text)" }}
             >
-              {item.label}
-            </a>
-          ))}
-        </nav>
+              {theme === "dark" ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+            </button>
 
-        <div className="hidden items-center gap-2.5 lg:flex">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            aria-pressed={theme === "light"}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer"
-            style={{
-              borderColor: "var(--v2-edge)",
-              color: "var(--v2-text)",
-              backgroundColor: "transparent",
-            }}
-          >
-            {theme === "dark" ? (
-              <Sun size={17} aria-hidden="true" />
-            ) : (
-              <Moon size={17} aria-hidden="true" />
-            )}
-          </button>
+            {loginLink("nav-link")}
 
-          {isExternalApp ? (
-            <a
-              href={loginHref}
-              rel="noopener noreferrer"
-              onClick={() => trackLandingEvent("cta_click", { location: "navbar", label: "log_in" })}
-              className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3 text-sm font-medium"
-              style={{ color: "var(--v2-text)" }}
-            >
-              Log in
-            </a>
-          ) : (
             <Link
-              href={loginHref}
-              onClick={() => trackLandingEvent("cta_click", { location: "navbar", label: "log_in" })}
-              className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3 text-sm font-medium"
-              style={{ color: "var(--v2-text)" }}
+              href="/#scanner"
+              onClick={() => trackLandingEvent("cta_click", { location: "navbar", label: "try_free_scanner" })}
+              className="btn btn-primary btn-shine !min-h-[44px] !rounded-xl"
             >
-              Log in
+              <span>Try the free scanner</span>
+              <ArrowRight size={15} aria-hidden="true" />
             </Link>
-          )}
+          </div>
 
-          <a
-            href="#scanner"
-            onClick={() =>
-              trackLandingEvent("cta_click", { location: "navbar", label: "try_free_scanner" })
-            }
-            className="btn btn-primary"
-          >
-            Try the free scanner
-          </a>
+          <div className="flex items-center gap-2 lg:hidden">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-pressed={theme === "light"}
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border"
+              style={{ borderColor: "var(--v2-rule)", color: "var(--v2-text)" }}
+            >
+              {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileOpen((o) => !o)}
+              aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileOpen}
+              aria-controls="v2-mobile-nav"
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border"
+              style={{ borderColor: "var(--v2-rule)", color: "var(--v2-text)" }}
+            >
+              {mobileOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 lg:hidden">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            aria-pressed={theme === "light"}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border cursor-pointer"
-            style={{ borderColor: "var(--v2-edge)", color: "var(--v2-text)" }}
-          >
-            {theme === "dark" ? (
-              <Sun size={18} aria-hidden="true" />
-            ) : (
-              <Moon size={18} aria-hidden="true" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMobileOpen((o) => !o)}
-            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-            aria-expanded={mobileOpen}
-            aria-controls="v2-mobile-nav"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border cursor-pointer"
-            style={{ borderColor: "var(--v2-edge)", color: "var(--v2-text)" }}
-          >
-            {mobileOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
-          </button>
-        </div>
+        <span className="nav-progress" aria-hidden="true" />
       </div>
 
       {mobileOpen && (
         <div
           id="v2-mobile-nav"
-          className="border-t lg:hidden"
-          style={{ borderColor: "var(--v2-rule)", backgroundColor: "var(--v2-ink)" }}
+          className="drawer-in nav-shell mx-auto mt-2 max-w-[1200px] rounded-2xl lg:hidden"
+          data-scrolled="true"
         >
-          <nav aria-label="Mobile" className="wrap flex flex-col gap-1 py-4">
+          <nav aria-label="Mobile" className="flex flex-col gap-1 p-3">
             {NAV_LINKS.map((item) => (
-              <a
-                key={item.href}
+              <Link
+                key={item.label}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className="flex min-h-[44px] items-center rounded-md px-2 text-base font-medium"
-                style={{ color: "var(--v2-text)" }}
+                aria-current={currentFor(item)}
+                className="nav-link !text-base !justify-between"
               >
-                {item.label}
-              </a>
+                <span>{item.label}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
             ))}
-            <div
-              className="mt-3 flex flex-col gap-2.5 border-t pt-4"
-              style={{ borderColor: "var(--v2-rule)" }}
-            >
-              <a
-                href="#scanner"
+            <div className="mt-2 flex flex-col gap-2.5 border-t pt-3" style={{ borderColor: "var(--v2-rule)" }}>
+              <Link
+                href="/#scanner"
                 onClick={() => {
                   setMobileOpen(false);
-                  trackLandingEvent("cta_click", {
-                    location: "mobile_menu",
-                    label: "try_free_scanner",
-                  });
+                  trackLandingEvent("cta_click", { location: "mobile_menu", label: "try_free_scanner" });
                 }}
-                className="btn btn-primary w-full"
+                className="btn btn-primary btn-shine w-full"
               >
                 Try the free scanner
-              </a>
-              {isExternalApp ? (
-                <a
-                  href={loginHref}
-                  rel="noopener noreferrer"
-                  onClick={() => setMobileOpen(false)}
-                  className="btn btn-ghost w-full"
-                >
-                  Log in
-                </a>
-              ) : (
-                <Link
-                  href={loginHref}
-                  onClick={() => setMobileOpen(false)}
-                  className="btn btn-ghost w-full"
-                >
-                  Log in
-                </Link>
-              )}
+              </Link>
+              {loginLink("btn btn-ghost w-full", () => setMobileOpen(false))}
+              <Link href="/signup" onClick={() => setMobileOpen(false)} className="btn btn-ghost w-full">
+                Create account
+              </Link>
             </div>
           </nav>
         </div>
