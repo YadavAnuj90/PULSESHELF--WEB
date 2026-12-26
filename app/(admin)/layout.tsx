@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import "@/styles/ui-v2-tokens.css";
+import { v2FontClasses } from "@/components/landing/v2/fonts";
 import { PlatformAuthProvider } from "../../components/admin/PlatformAuthContext";
 
 export const metadata: Metadata = {
@@ -14,7 +16,13 @@ export default function AdminPortalLayout({
 }) {
   return (
     <PlatformAuthProvider>
-      <div className="min-h-screen bg-[#070B10] text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-100">
+      <div
+        data-ui-v2="true"
+        data-ui-theme="dark"
+        data-admin-portal="true"
+        className={`${v2FontClasses} min-h-screen antialiased`}
+        style={{ backgroundColor: "var(--ui-canvas)", color: "var(--ui-text-primary)" }}
+      >
         {children}
       </div>
     </PlatformAuthProvider>

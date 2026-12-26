@@ -359,11 +359,11 @@ function Desk() {
           )}
           {["Founder", "CFO"].includes(tab) && (
             <>
-              <section className="space-y-4 rounded-2xl bg-emerald-950 p-6 text-white">
-                <p className="text-xs uppercase tracking-widest text-emerald-200">
+              <section className="ui-surface-1 space-y-4 p-5">
+                <p className="text-[12px] font-medium" style={{ color: "var(--ui-brand-text)" }}>
                   Management report · {month}
                 </p>
-                <h2 className="text-xl font-semibold">{d.summary}</h2>
+                <h2 className="ui-font-display text-[18px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>{d.summary}</h2>
                 <div className={grid}>
                   {[
                     ["Sales ex GST", money(t?.revenue)],
@@ -371,9 +371,9 @@ function Desk() {
                     ["Contribution margin", percent(t?.marginPct)],
                     ["Against plan", money(d.gap)],
                   ].map(([k, v]) => (
-                    <div key={k}>
-                      <p className="text-emerald-200">{k}</p>
-                      <strong className="text-xl tabular-nums">{v}</strong>
+                    <div key={k} className="ui-surface-2 px-3.5 py-2.5">
+                      <p className="text-[11.5px]" style={{ color: "var(--ui-text-muted)" }}>{k}</p>
+                      <strong className="ui-font-mono mt-1 block text-[18px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>{v}</strong>
                     </div>
                   ))}
                 </div>

@@ -66,30 +66,18 @@ export function Overview({
     <>
       <div className="overviewMetrics grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-[1.25fr_1fr_1fr_1fr]">
         <Link
-          className="band-navy-aurora relative isolate min-w-0 overflow-hidden rounded-2xl p-3 text-white sm:p-4 xl:p-5"
+          className="ui-surface-1 relative flex min-w-0 flex-col justify-between p-3 sm:p-4 xl:p-5"
+          style={{ borderColor: "var(--ui-brand-text)" }}
           href="/reconciliation?tab=claims"
         >
-          <svg
-            aria-hidden
-            viewBox="0 0 320 160"
-            preserveAspectRatio="none"
-            className="absolute inset-0 -z-10 size-full"
-            fill="none"
-            stroke="#70f4ce"
-            strokeOpacity=".18"
-          >
-            {Array.from({ length: 24 }, (_, i) => (
-              <path key={i} d={`M70 180 Q${200 + i * 5} ${170 - i * 5} 340 ${i * 7}`} />
-            ))}
-          </svg>
-          <div className="flex items-center gap-2 text-xs xl:text-sm font-semibold text-emerald-100">
-            <Wallet size={18} /> Open claims{" "}
-            <ArrowUpRight size={17} className="ml-auto hidden sm:block" />
+          <div className="flex items-center gap-2 text-xs xl:text-sm font-semibold" style={{ color: "var(--ui-brand-text)" }}>
+            <Wallet size={17} /> Open claims{" "}
+            <ArrowUpRight size={16} className="ml-auto hidden sm:block" />
           </div>
-          <p className="font-display mt-5 text-lg font-bold tracking-tight wrap-anywhere sm:text-2xl xl:text-3xl">
+          <p className="ui-font-mono mt-4 text-lg font-semibold tracking-tight wrap-anywhere sm:text-2xl xl:text-[26px]" style={{ color: "var(--ui-text-primary)" }}>
             {formatInr(k.recoverableInr)}
           </p>
-          <p className="mt-2 text-xs text-emerald-100">
+          <p className="mt-1.5 text-xs" style={{ color: "var(--ui-text-muted)" }}>
             {k.openDisputes} active · {k.urgentDeadlines} due within 24h
           </p>
         </Link>

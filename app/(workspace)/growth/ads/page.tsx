@@ -1,8 +1,11 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { ArrowUpRight, Upload, RefreshCw, Download } from "lucide-react";
+import { Upload, RefreshCw, Download, Megaphone } from "lucide-react";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
+import { DateRangePicker, EmptyState, FilterBar, KpiStrip, Select, StatusPill } from "@/components/ui-v2";
 import { apiFetch, getStoredToken } from "@/lib/api";
+import { formatPaise } from "@/lib/money";
+import { normalizeRole } from "@/lib/rbac";
 
 type Performance = { spendPaise: number; totalSalesPaise: number; orders: number; roas: number };
 type Config = {
@@ -64,8 +67,7 @@ type Result = {
   recentUploads: { id: string; fileName: string; insertedCount: number; updatedCount: number }[];
 };
 const root = "/api/growth/ads";
-const money = (n: number) =>
-  (n / 100).toLocaleString("en-IN", { style: "currency", currency: "INR" });
+const money = (n: number) => formatPaise(n, { decimals: 2 });
 const button =
   "btn-outline inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50";
 const primary = button + " btn-brand";
@@ -116,9 +118,9 @@ function Table({ headers, rows }: { headers: string[]; rows: (string | number)[]
 
 export default function AdConsole() {
   const { me } = useWorkspace();
-  const role = me?.rbac?.effectiveRole ?? me?.user.role;
+  const role = normalizeRole(me?.rbac?.effectiveRole ?? me?.user.role);
   const write = me?.billing?.writable !== false && role !== "agency";
-  const manage = write && ["ca", "founder"].includes(role || "");
+  const manage = write && ["ca", "founder"].includes(role);
   const [data, setData] = useState<Result>();
   const [tab, setTab] = useState("performance");
   const [filters, setFilters] = useState("");
@@ -221,74 +223,62 @@ export default function AdConsole() {
   const actions = data?.actions.filter((a) => !state || a.status === state) ?? [];
   return (
     <WorkspacePageFrame
-      title="Advertising"
-      subtitle="Campaign performance and ROAS recommendations"
-    >
-      <div className="space-y-5 text-sm">
-        <div className="band-navy-aurora rounded-2xl p-5 sm:p-7 text-white">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-emerald-200">
-            <ArrowUpRight size={16} />
-            Growth intelligence
-          </div>
-          <h2 className="mt-3 text-2xl font-semibold">Where is ad spend working?</h2>
-          <p className="mt-2 text-sm text-emerald-50/80">
-            Compare attributed sales across Blinkit, Zepto, Instamart and BigBasket. Review
-            suggestions before changing a campaign in its ad console.
-          </p>
-          {write && (
-            <div className="mt-5 flex flex-wrap gap-2">
-              <select
-                aria-label="Platform if missing in file"
-                className="border rounded-lg bg-[#113c34] px-3 py-2 text-xs"
-                value={hint}
-                onChange={(e) => setHint(e.target.value)}
+      title="Ads and ROAS"
+      actions={
+        write ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="file"
+              hidden
+              aria-label="Ad report"
+              ref={upload}
+              accept=".csv,.xlsx"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const body = new FormData();
+                body.set("file", file);
+                if (hint) body.set("defaultPlatform", hint);
+                void submit("/ingest/upload", body, "Report imported");
+                e.target.value = "";
+              }}
+            />
+            <a className="ui-btn-secondary px-2.5 text-[12px]" style={{ minHeight: "34px" }} href="/ad-report-template.csv" download>
+              <Download size={13} />
+              Template
+            </a>
+            {me?.activeOrganization.workspaceMode === "SANDBOX" && (
+              <button
+                type="button"
+                className="ui-btn-secondary px-2.5 text-[12px]"
+                style={{ minHeight: "34px" }}
+                disabled={busy}
+                onClick={() => submit("/ingest/demo-seed", {}, "Demo reports added")}
               >
-                <option value="">Detect platform</option>
-                {["Blinkit", "Zepto", "Instamart", "BigBasket"].map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-              <input
-                type="file"
-                hidden
-                aria-label="Ad report"
-                ref={upload}
-                accept=".csv,.xlsx"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  const body = new FormData();
-                  body.set("file", file);
-                  if (hint) body.set("defaultPlatform", hint);
-                  void submit("/ingest/upload", body, "Report imported");
-                  e.target.value = "";
-                }}
-              />
-              <button disabled={busy} className={primary} onClick={() => upload.current?.click()}>
-                <Upload size={15} />
-                Import CSV or XLSX
+                Sample ads
               </button>
-              <a className={button} href="/ad-report-template.csv" download>
-                <Download size={14} />
-                CSV template
-              </a>
-              {me?.activeOrganization.workspaceMode === "SANDBOX" && (
-                <button
-                  className={button}
-                  disabled={busy}
-                  onClick={() => submit("/ingest/demo-seed", {}, "Demo reports added")}
-                >
-                  Load sample ads
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        {error && (
-          <div role="alert" className="rounded-xl border border-rose-300 p-4">
-            {error}{" "}
+            )}
             <button
-              className={button}
+              type="button"
+              disabled={busy}
+              className="ui-btn-primary px-3 text-[12px]"
+              style={{ minHeight: "34px" }}
+              onClick={() => upload.current?.click()}
+            >
+              <Upload size={13} />
+              Import report
+            </button>
+          </div>
+        ) : undefined
+      }
+    >
+      <div className="space-y-4 text-sm">
+        {error && (
+          <div role="alert" className="ui-surface-1 flex flex-wrap items-center justify-between gap-2 p-4" style={{ color: "var(--ui-coral-text)" }}>
+            <span>{error}</span>
+            <button
+              type="button"
+              className="ui-btn-secondary"
               onClick={() => {
                 setMonth("");
                 refresh((n) => n + 1);
@@ -299,17 +289,19 @@ export default function AdConsole() {
           </div>
         )}
         {message && (
-          <p role="status" className="workspace-action">
+          <p role="status" className="ui-surface-2 px-3.5 py-2 text-[12.5px] font-medium" style={{ color: "var(--ui-mint-text)" }}>
             {message}
           </p>
         )}
-        {busy && <p role="status">Processing request…</p>}
-        <div className="flex flex-wrap gap-2">
+        {busy && <p role="status" className="text-[12.5px]" style={{ color: "var(--ui-text-muted)" }}>Processing request…</p>}
+
+        {/* Clean underline tab rail */}
+        <div className="viewRail" role="tablist" aria-label="Advertising views">
           {tabs.map(([id, label]) => (
             <button
               key={id}
+              type="button"
               aria-pressed={tab === id}
-              className={tab === id ? primary : button}
               onClick={() => {
                 setTab(id);
                 if (id !== "managed") setMonth("");
@@ -325,98 +317,149 @@ export default function AdConsole() {
             </button>
           ))}
         </div>
-        {!data && !error && <p role="status">Loading ad reports…</p>}
+
+        {!data && !error && (
+          <div className="ui-surface-1 p-6 text-[13px]" style={{ color: "var(--ui-text-muted)" }} role="status">
+            Loading ad reports…
+          </div>
+        )}
         {data && k && (
           <>
             {tab !== "managed" && (
-              <form
-                className="grid grid-cols-2 items-end gap-3 md:grid-cols-3 xl:grid-cols-[1fr_1fr_1fr_1fr_1fr_auto_auto]"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = new URLSearchParams();
-                  new FormData(e.currentTarget).forEach((v, key) => {
-                    if (v) q.set(key, String(v));
-                  });
-                  setFilters(q.toString());
-                }}
+              <FilterBar
+                activeCount={[...new URLSearchParams(filters).keys()].length}
+                onClear={() => setFilters("")}
               >
-                {(["platform", "city", "sku"] as const).map((key, i) => (
-                  <label key={key} className="text-xs min-w-0">
-                    {["Platform", "City", "SKU"][i]}
-                    <select
-                      className={field}
-                      name={key}
-                      aria-label={["Platform", "City", "SKU"][i]}
-                      defaultValue={new URLSearchParams(filters).get(key) || ""}
-                    >
-                      <option value="">All</option>
-                      {[
-                        data.availableFilters.platforms,
-                        data.availableFilters.cities,
-                        data.availableFilters.skus,
-                      ][i].map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-                {tab !== "actions" &&
-                  ["dateFrom", "dateTo"].map((key, i) => (
-                    <label key={key} className="text-xs min-w-0">
-                      {i ? "To" : "From"}
-                      <input
-                        type="date"
-                        className={field}
-                        name={key}
-                        defaultValue={new URLSearchParams(filters).get(key) || ""}
-                      />
-                    </label>
-                  ))}
-                <button className={button}>Apply filters</button>
-                <button
-                  type="button"
-                  className={button}
-                  onClick={(e) => {
-                    e.currentTarget.form?.reset();
-                    setFilters("");
-                  }}
-                >
-                  Clear
-                </button>
-              </form>
+                {(["platform", "city", "sku"] as const).map((key, i) => {
+                  const qs = new URLSearchParams(filters);
+                  const currentVal = qs.get(key) || "";
+                  const opts = [
+                    data.availableFilters.platforms,
+                    data.availableFilters.cities,
+                    data.availableFilters.skus,
+                  ][i].map((x) => ({ value: x, label: x }));
+                  return (
+                    <Select
+                      key={key}
+                      label={["Platform", "City", "SKU"][i]}
+                      value={currentVal}
+                      placeholder="All"
+                      options={[{ value: "", label: "All" }, ...opts]}
+                      className="w-full sm:w-40"
+                      onChange={(nextVal) => {
+                        const nextQ = new URLSearchParams(filters);
+                        if (nextVal) nextQ.set(key, nextVal);
+                        else nextQ.delete(key);
+                        setFilters(nextQ.toString());
+                      }}
+                    />
+                  );
+                })}
+                {tab !== "actions" && (
+                  <DateRangePicker
+                    label="Report dates (IST)"
+                    from={new URLSearchParams(filters).get("dateFrom") || ""}
+                    to={new URLSearchParams(filters).get("dateTo") || ""}
+                    className="w-full sm:w-60"
+                    onChange={(next) => {
+                      const nextQ = new URLSearchParams(filters);
+                      if (next.from) nextQ.set("dateFrom", next.from);
+                      else nextQ.delete("dateFrom");
+                      if (next.to) nextQ.set("dateTo", next.to);
+                      else nextQ.delete("dateTo");
+                      setFilters(nextQ.toString());
+                    }}
+                  />
+                )}
+                {write && (
+                  <Select
+                    label="Fallback platform"
+                    value={hint}
+                    placeholder="Auto-detect"
+                    className="w-full sm:w-40"
+                    onChange={setHint}
+                    options={[
+                      { value: "", label: "Auto-detect" },
+                      { value: "Blinkit", label: "Blinkit" },
+                      { value: "Zepto", label: "Zepto" },
+                      { value: "Instamart", label: "Instamart" },
+                      { value: "BigBasket", label: "BigBasket" },
+                    ]}
+                  />
+                )}
+              </FilterBar>
             )}
             {tab === "performance" && (
+              k.totalSpendPaise === 0 && data.dailyTrend.length === 0 ? (
+                <EmptyState
+                  icon={Megaphone}
+                  title="Track quick-commerce ad spend against payouts and stockouts"
+                  description="Upload a Blinkit, Zepto, Instamart, or BigBasket campaign report CSV/XLSX to see blended ROAS, wasted OOS spend, and explainable bid recommendations."
+                  primaryAction={
+                    write ? (
+                      <button type="button" className="ui-btn-primary" onClick={() => upload.current?.click()}>
+                        <Upload size={14} />
+                        Import ad report
+                      </button>
+                    ) : undefined
+                  }
+                  secondaryAction={
+                    <a className="ui-btn-secondary" href="/ad-report-template.csv" download>
+                      <Download size={14} />
+                      Download CSV template
+                    </a>
+                  }
+                  samplePreview={
+                    <div className="space-y-2 text-[12px]">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-semibold">Blinkit</span>
+                        <span className="ui-font-mono">₹4,12,000.00 · 4.2× ROAS</span>
+                        <StatusPill tone="mint" label="Healthy" />
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-semibold">Zepto</span>
+                        <span className="ui-font-mono">₹2,68,000.00 · 3.1× ROAS</span>
+                        <StatusPill tone="amber" label="OOS bleed" />
+                      </div>
+                    </div>
+                  }
+                />
+              ) : (
               <>
-                <Metrics
+                <KpiStrip
                   items={[
-                    ["Spend", money(k.totalSpendPaise)],
-                    ["Attributed sales", money(k.totalSalesPaise)],
-                    ["Blended ROAS", k.totalSpendPaise ? k.blendedRoas + "×" : "—"],
-                    ["Orders", String(k.totalOrders)],
+                    { label: "Spend", value: money(k.totalSpendPaise) },
+                    { label: "Attributed sales", value: money(k.totalSalesPaise) },
+                    { label: "Blended ROAS", value: k.totalSpendPaise ? `${k.blendedRoas}×` : "—" },
+                    { label: "Orders", value: String(k.totalOrders) },
                   ]}
                 />
-                <section className={card}>
-                  <h2 className="font-semibold text-lg">Spend by marketplace</h2>
+                <section className="ui-surface-1 p-5 space-y-3">
+                  <h2 className="text-[14px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                    Spend by marketplace
+                  </h2>
                   {data.channelMix.map((c) => (
                     <div
                       key={c.platform}
                       className="grid grid-cols-[6rem_1fr] items-center gap-3 sm:grid-cols-[7rem_1fr_10rem_5rem]"
                     >
-                      <strong>{c.platform}</strong>
-                      <div className="rounded-full h-2 bg-slate-200">
+                      <strong className="text-[13px]">{c.platform}</strong>
+                      <div className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: "var(--ui-surface-3)" }}>
                         <div
-                          className="h-full rounded-full bg-emerald-500"
-                          style={{ width: c.spendSharePct + "%" }}
+                          className="h-full rounded-full"
+                          style={{ width: `${c.spendSharePct}%`, backgroundColor: "var(--ui-brand-bg)" }}
                         />
                       </div>
-                      <span className="sm:text-right">{money(c.spendPaise)}</span>
-                      <span className="text-right">{c.spendPaise ? c.roas + "×" : "—"}</span>
+                      <span className="ui-font-mono text-[12.5px] sm:text-right">{money(c.spendPaise)}</span>
+                      <span className="ui-font-mono text-right text-[12.5px]" style={{ color: "var(--ui-text-muted)" }}>
+                        {c.spendPaise ? `${c.roas}×` : "—"}
+                      </span>
                     </div>
                   ))}
-                  <p className="workspace-note text-xs">
+                  <p className="text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
                     Target ROAS {k.targetRoas}× · Sales include direct and indirect attribution.{" "}
                     {k.estimatedMarginAfterAdsPaise != null &&
-                      "Estimated contribution after ads " + money(k.estimatedMarginAfterAdsPaise)}
+                      `Estimated contribution after ads ${money(k.estimatedMarginAfterAdsPaise)}`}
                   </p>
                 </section>
                 <section className={card}>
@@ -444,6 +487,7 @@ export default function AdConsole() {
                   ))}
                 </details>
               </>
+              )
             )}
             {tab === "targets" && (
               <section className={card}>

@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { SlideOverDrawer } from "@/components/pulseshelf/SlideOverDrawer";
+import { Select } from "@/components/ui-v2";
 import { getStoredToken } from "@/lib/api";
 import { buildImportSampleCsv, triggerCsvDownload } from "@/lib/sample-csv";
 import {
@@ -418,36 +419,36 @@ export default function ImportsPage() {
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Channel</label>
-              <select
-                aria-label="Channel"
+              <Select
+                label="Channel"
+                ariaLabel="Channel"
                 value={platform}
-                onChange={(e) => setPlatform(e.target.value as typeof platform)}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-medium text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
-              >
-                <option value="Blinkit">Blinkit</option>
-                <option value="Zepto">Zepto</option>
-                <option value="Instamart">Swiggy Instamart</option>
-                <option value="Minutes">Flipkart Minutes</option>
-                <option value="BigBasket">BigBasket</option>
-              </select>
+                onChange={(v) => setPlatform(v as typeof platform)}
+                options={[
+                  { value: "Blinkit", label: "Blinkit" },
+                  { value: "Zepto", label: "Zepto" },
+                  { value: "Instamart", label: "Swiggy Instamart" },
+                  { value: "Minutes", label: "Flipkart Minutes" },
+                  { value: "BigBasket", label: "BigBasket" },
+                ]}
+              />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Document Type</label>
-              <select
-                aria-label="Document type"
+              <Select
+                label="Document type"
+                ariaLabel="Document type"
                 value={docType}
-                onChange={(e) => setDocType(e.target.value as typeof docType)}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-medium text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
-              >
-                <option value="GRN">GRN / Goods Receipt</option>
-                <option value="PO">Purchase Order (PO)</option>
-                <option value="DEBIT_NOTE">Debit Note PDF / CSV</option>
-                <option value="CREDIT_NOTE">Credit Note / DN Reversal</option>
-                <option value="PAYOUT">Settlement / Payout Advice</option>
-                <option value="BANK_UTR">Bank UTR Settlement Statement</option>
-                <option value="SOR_STOCK">SOR Closing Stock Report</option>
-              </select>
+                onChange={(v) => setDocType(v as typeof docType)}
+                options={[
+                  { value: "GRN", label: "GRN / Goods Receipt" },
+                  { value: "PO", label: "Purchase Order (PO)" },
+                  { value: "DEBIT_NOTE", label: "Debit Note PDF / CSV" },
+                  { value: "CREDIT_NOTE", label: "Credit Note / DN Reversal" },
+                  { value: "PAYOUT", label: "Settlement / Payout Advice" },
+                  { value: "BANK_UTR", label: "Bank UTR Settlement Statement" },
+                  { value: "SOR_STOCK", label: "SOR Closing Stock Report" },
+                ]}
+              />
             </div>
           </div>
 

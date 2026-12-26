@@ -1,12 +1,7 @@
-import { Lock } from "lucide-react";
+import { formatInr, formatInrDetailed } from "@/lib/money";
 
 export function formatInrCompact(value: number, showDecimals = false): string {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: showDecimals ? 2 : 0,
-    minimumFractionDigits: showDecimals ? 2 : 0,
-  }).format(value);
+  return formatInr(value, { decimals: showDecimals ? 2 : 0 });
 }
 
 export function CurrencyText({
@@ -14,30 +9,40 @@ export function CurrencyText({
   decimals = false,
   masked = false,
   signed = false,
+  compact = false,
   className = "",
 }: {
   amount: number | null | undefined;
   decimals?: boolean;
   masked?: boolean;
   signed?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
-  if (masked || amount === null || amount === undefined) {
+  // Absent cost/margin UI for masked roles (ops / agency): never render "Restricted" badge
+  if (masked) return null;
+
+  if (amount === null || amount === undefined) {
     return (
-      <span
-        className={`inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ${className}`}
-        title="Masked by workspace COGS RBAC policy"
-      >
-        <Lock size={11} /> Restricted
+      <span className={`ui-font-mono tabular-nums ${className}`} style={{ color: "var(--ui-text-subtle)" }}>
+        —
       </span>
     );
   }
 
-  const prefix = signed && amount > 0 ? "+" : "";
+  const detailed = formatInrDetailed(amount, {
+    decimals: decimals ? 2 : 0,
+    signed,
+    compact,
+  });
+
   return (
-    <span className={`font-mono tabular-nums ${className}`}>
-      {prefix}
-      {formatInrCompact(amount, decimals)}
+    <span
+      className={`ui-font-mono tabular-nums ${className}`}
+      title={compact && detailed.fullText !== detailed.text ? detailed.fullText : undefined}
+      style={detailed.isNegative ? { color: "var(--ui-coral-text)" } : undefined}
+    >
+      {detailed.text}
     </span>
   );
 }

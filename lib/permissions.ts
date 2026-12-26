@@ -28,25 +28,25 @@ export const ADMIN_ROLE_META: Record<
   super_admin: {
     label: "Super Admin",
     shortLabel: "SUPER ADMIN",
-    badgeClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+    badgeClass: "ui-pill-brand",
     description: "Full L0 control plane governance, operator staffing, billing, support, system & audit.",
   },
   support: {
     label: "Support Operator",
     shortLabel: "SUPPORT",
-    badgeClass: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+    badgeClass: "ui-pill-sky",
     description: "Organization metadata, session revocation, leads & error category diagnostics.",
   },
   billing: {
     label: "Billing Operator",
     shortLabel: "BILLING",
-    badgeClass: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    badgeClass: "ui-pill-amber",
     description: "Plan tiers, paidUntil extensions, GST invoice ledger & refunds.",
   },
   engineer_readonly: {
     label: "Engineer (Read-Only)",
     shortLabel: "ENGINEER RO",
-    badgeClass: "border-slate-500/40 bg-slate-500/15 text-slate-300",
+    badgeClass: "ui-pill-neutral",
     description: "Infrastructure readiness, queue telemetry & redacted audit diagnostics.",
   },
 };

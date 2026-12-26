@@ -21,6 +21,7 @@ import {
   Upload,
 } from "lucide-react";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
+import { Select, StatusPill } from "@/components/ui-v2";
 import { apiFetch, getStoredToken } from "@/lib/api";
 import { triggerCsvDownload } from "@/lib/sample-csv";
 
@@ -134,7 +135,14 @@ function DeltaPill({ delta }: { delta: number | null }) {
 function RankTrendChart({ points }: { points: RankTrendPoint[] }) {
   if (points.length === 0) {
     return (
-      <div className="flex h-52 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-xs text-slate-500">
+      <div
+        className="flex h-52 items-center justify-center rounded-xl border border-dashed text-xs"
+        style={{
+          borderColor: "var(--ui-rule)",
+          backgroundColor: "var(--ui-surface-2)",
+          color: "var(--ui-text-muted)",
+        }}
+      >
         Upload a portal export to plot Organic vs. Sponsored rank trendlines.
       </div>
     );
@@ -496,57 +504,56 @@ export default function SearchRankPage() {
       }
     >
       <div className="min-w-0 space-y-5 pb-10">
-        {/* Obsidian Executive KPI Banner */}
-        <section className="rounded-2xl border border-slate-800 bg-gradient-to-br from-[#071310] via-[#0B1F19] to-[#0E2921] p-5 text-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                <Sparkles size={11} /> Search visibility
-              </span>
-              <h2 className="mt-1.5 text-lg font-bold tracking-tight">
-                Blinkit · Zepto · Swiggy Instamart · BigBasket · Flipkart Minutes
-              </h2>
+        {/* Pantone Executive KPI Strip */}
+        <section className="ui-surface-1 overflow-hidden">
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5"
+            style={{ borderColor: "var(--ui-rule)" }}
+          >
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusPill label="Search visibility" tone="brand" />
+                <span className="text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
+                  Blinkit · Zepto · Swiggy Instamart · BigBasket · Flipkart Minutes
+                </span>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {canMutate && (
                 <>
                   {sandbox && (
                     <>
-                      <select
-                        aria-label="Demo niche"
+                      <Select
+                        ariaLabel="Demo niche"
+                        size="sm"
                         value={niche}
-                        onChange={(e) => setNiche(e.target.value as typeof niche)}
-                        className="h-8 rounded-lg border border-white/15 bg-white/10 px-2.5 text-xs font-medium text-white"
-                      >
-                        <option value="all" className="text-slate-900">
-                          All Niches (Snacks + Beauty + Supp)
-                        </option>
-                        <option value="snacks" className="text-slate-900">
-                          Snacks (Protein Bar / Makhana)
-                        </option>
-                        <option value="beauty" className="text-slate-900">
-                          Beauty (Vitamin C Serum)
-                        </option>
-                        <option value="supplements" className="text-slate-900">
-                          Supplements (Whey Isolate)
-                        </option>
-                      </select>
+                        onChange={(v) => setNiche(v as typeof niche)}
+                        className="w-48"
+                        options={[
+                          { value: "all", label: "All niches" },
+                          { value: "snacks", label: "Snacks" },
+                          { value: "beauty", label: "Beauty" },
+                          { value: "supplements", label: "Supplements" },
+                        ]}
+                      />
                       <button
                         type="button"
                         disabled={busy}
                         onClick={seedDemo}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+                        className="ui-btn-primary px-3 text-[12px]"
+                        style={{ minHeight: "32px" }}
                       >
-                        <Sparkles size={13} /> Load Sandbox Feed
+                        <Sparkles size={13} /> Load sandbox feed
                       </button>
                     </>
                   )}
                   <a
-                    className="text-xs font-medium text-emerald-200 underline"
+                    className="ui-btn-secondary px-2.5 text-[12px]"
+                    style={{ minHeight: "32px" }}
                     download
                     href="/shelf-report-template.csv"
                   >
-                    CSV template
+                    Template
                   </a>
                   <input
                     ref={fileRef}
@@ -562,59 +569,65 @@ export default function SearchRankPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => fileRef.current?.click()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/15"
+                    className="ui-btn-primary px-3 text-[12px]"
+                    style={{ minHeight: "32px" }}
                   >
                     <Upload size={13} /> Upload CSV/XLSX
                   </button>
                   <button
                     type="button"
                     onClick={() => (showAddKw ? setShowAddKw(false) : editTerm())}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/15"
+                    className="ui-btn-secondary px-3 text-[12px]"
+                    style={{ minHeight: "32px" }}
                   >
-                    <Plus size={13} /> Track Keyword
+                    <Plus size={13} /> Track keyword
                   </button>
                 </>
               )}
               <button
                 type="button"
                 onClick={downloadExport}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/15"
+                className="ui-btn-secondary px-2.5 text-[12px]"
+                style={{ minHeight: "32px" }}
               >
                 <Download size={13} /> CSV
               </button>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <div
+            className="grid grid-cols-2 divide-y sm:grid-cols-3 sm:divide-y-0 sm:divide-x xl:grid-cols-6"
+            style={{ borderColor: "var(--ui-rule)" }}
+          >
             {[
               [
-                "Tracked Keywords",
+                "Tracked keywords",
                 String(data?.summary.trackedKeywordsCount ?? 0),
                 `${data?.summary.evaluatedCellsCount ?? 0} PIN result${data?.summary.evaluatedCellsCount === 1 ? "" : "s"}`,
               ],
               [
-                "Top-10 Share of Shelf",
+                "Top-10 shelf share",
                 data?.shelf.totals.top10Slots
                   ? data.summary.ownTop10SharePct.toFixed(1) + "%"
                   : "—",
                 "Observed top 10 slots",
               ],
               [
-                "Top-20 Share of Shelf",
+                "Top-20 shelf share",
                 data?.shelf.totals.top20Slots
                   ? data.summary.ownTop20SharePct.toFixed(1) + "%"
                   : "—",
                 "Observed top 20 slots",
               ],
               [
-                "Fold-1 Presence",
+                "Fold-1 presence",
                 data?.rankCells.some((c) => c.organicRank !== null || c.outside)
                   ? data.summary.fold1PresencePct.toFixed(1) + "%"
                   : "—",
                 "Within organic cutoff",
               ],
               [
-                "Avg Organic Rank",
+                "Avg organic rank",
                 data?.summary.avgOrganicRank ? `#${data.summary.avgOrganicRank}` : "—",
                 "Across active keywords",
               ],
@@ -626,10 +639,15 @@ export default function SearchRankPage() {
                   : `${formatInrFromPaisa(data.summary.estimatedDailyRevenueAtRiskPaisa)}/day estimated risk`,
               ],
             ].map(([label, val, sub]) => (
-              <div key={label} className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <p className="text-[11px] font-medium text-emerald-200/80">{label}</p>
-                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-white">{val}</p>
-                <p className="mt-0.5 text-[10px] text-slate-300">{sub}</p>
+              <div key={label} className="px-4 py-3.5" style={{ borderColor: "var(--ui-rule)" }}>
+                <p className="text-[11.5px] font-medium" style={{ color: "var(--ui-text-muted)" }}>{label}</p>
+                <p
+                  className="ui-font-mono mt-1 text-[20px] font-semibold tabular-nums"
+                  style={{ color: label === "Rank drops" && Number(val) > 0 ? "var(--ui-amber-text)" : "var(--ui-text-primary)" }}
+                >
+                  {val}
+                </p>
+                <p className="mt-0.5 text-[11px]" style={{ color: "var(--ui-text-subtle)" }}>{sub}</p>
               </div>
             ))}
           </div>
@@ -692,16 +710,15 @@ export default function SearchRankPage() {
                 placeholder="Competitor brands"
                 className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
-              <select
-                aria-label="Keyword category"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              <Select
+                ariaLabel="Keyword category"
                 value={kwCategory}
-                onChange={(e) => setKwCategory(e.target.value)}
-              >
-                {["snacks", "beauty", "supplements", "general"].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
+                onChange={setKwCategory}
+                options={["snacks", "beauty", "supplements", "general"].map((n) => ({
+                  value: n,
+                  label: n.charAt(0).toUpperCase() + n.slice(1),
+                }))}
+              />
               <label className="text-xs">
                 First-screen slots{" "}
                 <input
@@ -770,72 +787,86 @@ export default function SearchRankPage() {
           </section>
         )}
 
-        {/* Filter Bar */}
-        <section className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-            <Filter size={13} /> Filters:
+        {/* Premium Filter Bar */}
+        <section className="flex flex-wrap items-center gap-2">
+          <span
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium"
+            style={{ color: "var(--ui-text-muted)" }}
+          >
+            <Filter size={13} /> Filters
           </span>
-          <select
-            aria-label="Filter platform"
+          <Select
+            ariaLabel="Filter platform"
+            size="sm"
+            allowClear
             value={platform}
-            onChange={(e) => setPlatform(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800"
-          >
-            <option value="">All Platforms</option>
-            {["Blinkit", "Zepto", "Instamart", "BigBasket", "Minutes"].map((p) => (
-              <option key={p} value={p}>
-                {p === "Minutes" ? "Flipkart Minutes" : p === "Instamart" ? "Swiggy Instamart" : p}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter city"
+            onChange={setPlatform}
+            placeholder="All Platforms"
+            className="w-40"
+            options={[
+              { value: "", label: "All Platforms" },
+              { value: "Blinkit", label: "Blinkit" },
+              { value: "Zepto", label: "Zepto" },
+              { value: "Instamart", label: "Swiggy Instamart" },
+              { value: "BigBasket", label: "BigBasket" },
+              { value: "Minutes", label: "Flipkart Minutes" },
+            ]}
+          />
+          <Select
+            ariaLabel="Filter city"
+            size="sm"
+            allowClear
             value={city}
-            onChange={(e) => setCity(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800"
-          >
-            <option value="">All Cities</option>
-            {(data?.availableFilters.cities ?? []).map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter keyword"
+            onChange={setCity}
+            placeholder="All Cities"
+            className="w-36"
+            options={[
+              { value: "", label: "All Cities" },
+              ...(data?.availableFilters.cities ?? []).map((c) => ({ value: c, label: c })),
+            ]}
+          />
+          <Select
+            ariaLabel="Filter keyword"
+            size="sm"
+            allowClear
             value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800"
-          >
-            <option value="">All Keywords</option>
-            {(data?.availableFilters.keywords ?? []).map((k) => (
-              <option key={k} value={k.toLowerCase()}>
-                {k}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter PIN"
+            onChange={setKeyword}
+            placeholder="All Keywords"
+            className="w-44"
+            options={[
+              { value: "", label: "All Keywords" },
+              ...(data?.availableFilters.keywords ?? []).map((k) => ({
+                value: k.toLowerCase(),
+                label: k,
+              })),
+            ]}
+          />
+          <Select
+            ariaLabel="Filter PIN"
+            size="sm"
+            allowClear
             value={pin}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
-            onChange={(e) => setPin(e.target.value)}
-          >
-            <option value="">All PINs</option>
-            {data?.availableFilters.pins.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter category"
+            onChange={setPin}
+            placeholder="All PINs"
+            className="w-32"
+            options={[
+              { value: "", label: "All PINs" },
+              ...(data?.availableFilters.pins ?? []).map((x) => ({ value: x, label: x })),
+            ]}
+          />
+          <Select
+            ariaLabel="Filter category"
+            size="sm"
+            allowClear
             value={category}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            <option value="">All categories</option>
-            {data?.availableFilters.categories.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
+            onChange={setCategory}
+            placeholder="All categories"
+            className="w-40"
+            options={[
+              { value: "", label: "All categories" },
+              ...(data?.availableFilters.categories ?? []).map((x) => ({ value: x, label: x })),
+            ]}
+          />
           {(platform || city || keyword || pin || category) && (
             <button
               type="button"
@@ -846,7 +877,8 @@ export default function SearchRankPage() {
                 setPin("");
                 setCategory("");
               }}
-              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-lg px-2.5 py-1.5 text-[12px] font-semibold"
+              style={{ color: "var(--ui-brand-text)" }}
             >
               Reset
             </button>
@@ -855,7 +887,8 @@ export default function SearchRankPage() {
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="ui-btn-secondary ml-auto px-3 text-[12px]"
+            style={{ minHeight: "32px" }}
           >
             <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> Refresh
           </button>

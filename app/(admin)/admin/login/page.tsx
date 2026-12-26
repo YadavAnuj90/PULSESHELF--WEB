@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
-import Logo from "../../../../components/Logo";
+import { BrandMarkV2, StatusPill } from "@/components/ui-v2";
 import { usePlatformAuth } from "../../../../components/admin/PlatformAuthContext";
 import { adminApiFetch, AdminApiError } from "../../../../lib/admin-api";
 
@@ -75,21 +75,18 @@ export default function PlatformAdminLoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#070B10] px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0D141C] p-8 shadow-2xl">
+    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12" style={{ backgroundColor: "var(--ui-canvas)" }}>
+      <div className="ui-surface-1 w-full max-w-md p-8" style={{ boxShadow: "var(--ui-shadow-pop)" }}>
         <div className="flex items-center justify-between">
-          <Logo size={28} theme="dark" />
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-emerald-300">
-            <ShieldCheck className="h-3 w-3" />
-            L0 CONTROL PLANE
-          </span>
+          <BrandMarkV2 />
+          <StatusPill label="L0 control plane" tone="brand" />
         </div>
 
         <div className="mt-7">
-          <h1 className="text-xl font-semibold tracking-tight text-white">
-            Platform Operator Sign In
+          <h1 className="ui-font-display text-xl font-semibold tracking-tight" style={{ color: "var(--ui-text-primary)" }}>
+            Platform operator sign in
           </h1>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+          <p className="mt-1.5 text-[13px] leading-relaxed" style={{ color: "var(--ui-text-muted)" }}>
             Restricted to authorized PulseShelf staff. Hardware/TOTP MFA is mandatory on every session.
           </p>
         </div>

@@ -1,22 +1,26 @@
 "use client";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowUpRight,
   ArrowRight,
+  ArrowUpRight,
+  ChartNoAxesCombined,
   CheckCircle2,
   Circle,
   MapPin,
-  TrendingUp,
-  Tag,
-  ChartNoAxesCombined,
   RefreshCw,
+  Tag,
+  TrendingUp,
 } from "lucide-react";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
+import { KpiStrip, StatusPill } from "@/components/ui-v2";
 import { apiFetch } from "@/lib/api";
+import { formatPaise } from "@/lib/money";
+import { normalizeRole } from "@/lib/rbac";
 
 type Overview = {
-  dataHealth?:{expected:number;gaps:number;below:number;failed:number;stale:number}|null;
+  dataHealth?: { expected: number; gaps: number; below: number; failed: number; stale: number } | null;
   tasks: { title: string; detail: string; href: string }[];
   steps: { title: string; href: string; done: boolean }[];
   channels: {
@@ -56,19 +60,19 @@ type Overview = {
     open: number;
   };
 };
-const pct = (n: number | null) => (n === null ? "—" : n + "%");
-const roas = (n: number | null) => (n === null ? "—" : n + "×");
+
+const pct = (n: number | null) => (n === null ? "—" : `${n}%`);
+const roas = (n: number | null) => (n === null ? "—" : `${n}×`);
 const latest = (s: string | null) =>
-  s ? "Latest report · " + s.slice(0, 10) : "Awaiting first report";
-const money = (n: number) =>
-  (n / 100).toLocaleString("en-IN", { style: "currency", currency: "INR" });
-const card = "card-corp rounded-2xl min-w-0 p-5";
+  s ? `Latest report · ${s.slice(0, 10)}` : "Awaiting first report";
+
 export default function Dashboard() {
   const { me, workspaceEpoch } = useWorkspace();
-  const role = me?.rbac?.effectiveRole ?? me?.user.role;
+  const role = normalizeRole(me?.rbac?.effectiveRole ?? me?.user.role);
   const [data, setData] = useState<Overview>();
   const [error, setError] = useState("");
   const [cycle, reload] = useState(0);
+
   useEffect(() => {
     let active = true;
     setError("");
@@ -78,270 +82,293 @@ export default function Dashboard() {
         if (active) setData(d);
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : "Unable to load growth data");
+        if (active) setError(e instanceof Error ? e.message : "Unable to load overview data");
       });
     return () => {
       active = false;
     };
   }, [cycle, workspaceEpoch]);
-  const retry = (
+
+  const refreshBtn = (
     <button
-      className="btn-outline inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold"
+      type="button"
+      className="ui-btn-secondary px-2.5 text-[12px]"
+      style={{ minHeight: "34px" }}
       onClick={() => reload((n) => n + 1)}
     >
-      <RefreshCw size={14} />
+      <RefreshCw size={13} />
       Refresh
     </button>
   );
+
   const next = data?.steps.find((s) => !s.done);
   const first = data?.tasks[0];
+  const doneCount = data ? data.steps.filter((s) => s.done).length : 0;
+
   return (
-    <WorkspacePageFrame title="Growth dashboard" subtitle={me?.activeOrganization.name}>
+    <WorkspacePageFrame title="Overview" actions={refreshBtn}>
       {error ? (
-        <div className={card} role="alert">
-          {error} {retry}
+        <div className="ui-surface-1 flex flex-wrap items-center justify-between gap-3 p-4 text-[13px]" role="alert">
+          <span style={{ color: "var(--ui-coral-text)" }}>{error}</span>
+          {refreshBtn}
         </div>
       ) : !data ? (
-        <p role="status">Loading growth signals…</p>
+        <div className="ui-surface-1 p-6 text-[13px]" style={{ color: "var(--ui-text-muted)" }} role="status">
+          Loading overview signals…
+        </div>
       ) : (
-        <div className="space-y-5 text-sm">
+        <div className="space-y-4">
+          {/* Compact freshness strip */}
           {data.dataHealth && (
-            <Link href="/growth/collection" className={card+" flex flex-wrap items-center justify-between gap-2"}>
-              <span className="font-semibold">Marketplace data · {data.dataHealth.expected ? (data.dataHealth.expected-data.dataHealth.gaps)+" / "+data.dataHealth.expected+" targets fresh" : "Set up coverage targets"}</span>
-              <span className={data.dataHealth.failed||data.dataHealth.below||data.dataHealth.stale?"text-amber-700":"text-emerald-700"}>
-                {data.dataHealth.failed} syncs need attention · {data.dataHealth.stale} stale datasets · {data.dataHealth.below} below target →
+            <Link
+              href="/growth/collection"
+              className="ui-surface-1 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[12.5px]"
+            >
+              <span className="font-medium" style={{ color: "var(--ui-text-primary)" }}>
+                Marketplace data ·{" "}
+                {data.dataHealth.expected
+                  ? `${data.dataHealth.expected - data.dataHealth.gaps} / ${data.dataHealth.expected} targets fresh`
+                  : "Set up coverage targets"}
+              </span>
+              <span className="flex items-center gap-2">
+                {data.dataHealth.failed || data.dataHealth.below || data.dataHealth.stale ? (
+                  <StatusPill
+                    tone="amber"
+                    label={`${data.dataHealth.failed} attention · ${data.dataHealth.stale} stale`}
+                  />
+                ) : (
+                  <StatusPill tone="mint" label="Sources current" />
+                )}
+                <ArrowRight size={13} style={{ color: "var(--ui-text-subtle)" }} />
               </span>
             </Link>
           )}
-          <section className="band-navy-aurora flex flex-wrap items-center justify-between gap-5 rounded-2xl p-6 sm:p-8 text-white">
-            <div className="max-w-2xl">
-              <div className="text-xs font-semibold uppercase tracking-[.16em] text-emerald-200">
-                {first ? "First priority" : next ? "Brand setup" : "Growth intelligence"}
-              </div>
-              <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
-                {first?.title ??
-                  (next ? "Start tracking your products" : "Your marketplace overview")}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-emerald-50/80">
-                {first?.detail ??
-                  (next
-                    ? "Connect your catalogue to local availability, search position, competitor prices and ad spend."
-                    : "Review coverage and report dates before making changes. Missing readings are shown as unknown.")}
-              </p>
-            </div>
-            <Link
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-300 px-4 py-3 font-semibold text-emerald-950"
-              href={first?.href ?? next?.href ?? "/growth/search-rank"}
-            >
-              {first ? "Review priority" : (next?.title ?? "Explore search rank")}
-              <ArrowRight size={16} />
-            </Link>
-          </section>
-          {next && (
-            <section className={card}>
-              <div className="flex justify-between gap-3">
-                <h2 className="font-semibold">Set up growth tracking</h2>
-                <span className="workspace-note text-xs">
-                  {data.steps.filter((s) => s.done).length} of {data.steps.length} complete
-                </span>
-              </div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {data.steps.map((s) => (
-                  <Link
-                    key={s.title}
-                    href={s.href}
-                    className="flex items-center gap-2 rounded-lg border workspace-divider p-3 hover:border-emerald-500"
-                  >
-                    {s.done ? (
-                      <CheckCircle2 size={16} className="workspace-action" />
-                    ) : (
-                      <Circle size={16} className="workspace-note" />
-                    )}
-                    {s.title}
-                    <ArrowUpRight size={14} className="ml-auto" />
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
-          <div
-            className={
-              "grid gap-3 sm:grid-cols-2 " + (data.pins ? "xl:grid-cols-4" : "xl:grid-cols-3")
-            }
-          >
-            {[
+
+          {/* KPI Strip (single hairline surface) */}
+          <KpiStrip
+            items={[
               ...(data.pins
                 ? [
                     {
-                      icon: MapPin,
-                      name: "PIN availability",
+                      label: "PIN availability",
                       value: pct(data.pins.availability),
                       detail: data.pins.known
-                        ? data.pins.outages + " out of stock"
-                        : "No current readings",
-                      date:
-                        data.pins.known + " of " + data.pins.total + " listings with known stock",
+                        ? `${data.pins.outages} out of stock`
+                        : `${data.pins.known} of ${data.pins.total} listings known`,
+                      icon: MapPin,
                       href: "/availability",
                     },
                   ]
                 : []),
               {
-                icon: TrendingUp,
-                name: "Top 10 shelf share",
+                label: "Top 10 shelf share",
                 value: pct(data.search.share),
-                detail:
-                  data.search.keywords + " tracked terms · " + data.search.drops + " rank drops",
-                date: latest(data.search.latest),
+                detail: `${data.search.keywords} terms · ${data.search.drops} rank drops`,
+                icon: TrendingUp,
                 href: "/growth/search-rank",
               },
               {
-                icon: Tag,
-                name: "Price alerts",
+                label: "Price alerts",
                 value: data.pricing.latest ? String(data.pricing.alerts) : "—",
                 detail: data.pricing.latest
-                  ? data.pricing.undercuts +
-                    (data.pricing.undercuts === 1
-                      ? " competitor undercut"
-                      : " competitor undercuts")
-                  : "Compare matched products",
-                date: latest(data.pricing.latest),
+                  ? `${data.pricing.undercuts} competitor undercut${data.pricing.undercuts === 1 ? "" : "s"}`
+                  : latest(data.pricing.latest),
+                tone: data.pricing.undercuts > 0 ? "amber" : "default",
+                icon: Tag,
                 href: "/growth/pricing",
               },
               {
-                icon: ChartNoAxesCombined,
-                name: "7-day ad ROAS",
+                label: "7-day ad ROAS",
                 value: roas(data.ads.roas),
-                detail: data.ads.end ? money(data.ads.spend) + " spent" : "No ad spend reported",
-                date: data.ads.end
-                  ? data.ads.start + " – " + data.ads.end
-                  : "Awaiting first report",
+                detail: data.ads.end ? `${formatPaise(data.ads.spend)} spent` : "Awaiting first report",
+                icon: ChartNoAxesCombined,
                 href: "/growth/ads",
               },
-            ].map(({ icon: Icon, name, value, detail, date, href }) => (
-              <Link key={name} href={href} className={card}>
-                <div className="flex items-center gap-2 font-semibold">
-                  <Icon size={17} className="workspace-action" />
-                  {name}
-                  <ArrowUpRight size={14} className="ml-auto workspace-note" />
-                </div>
-                <div className="my-3 text-3xl font-semibold tracking-tight">{value}</div>
-                <div className="text-sm">{detail}</div>
-                <div className="mt-1 text-xs workspace-note">{date}</div>
-              </Link>
-            ))}
-          </div>
-          <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-            <section className={card}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">Marketplace coverage</h2>
-                {retry}
-              </div>
-              <p className="mt-1 workspace-note text-xs">
-                Shelf share uses observed placements only. Ad performance covers seven days ending
-                on the last imported ad date.
-              </p>
-              <div className="mt-4 overflow-auto">
-                <table className="w-full whitespace-nowrap text-left">
-                  <thead>
-                    <tr>
-                      {[
-                        "Marketplace",
-                        ...(data.pins ? ["Availability"] : []),
-                        "Rank drops",
-                        "Price alerts",
-                        "ROAS",
-                      ].map((h) => (
-                        <th key={h} className="workspace-note p-2">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.channels.map((r) => (
-                      <tr key={r.platform} className="border-t workspace-divider">
-                        <td className="py-4 px-2 font-semibold">{r.platform}</td>
-                        {data.pins && (
-                          <td className="p-2">
-                            {pct(r.availability)}
-                            {r.availability !== null && (
-                              <div className="mt-1 rounded-full h-1 bg-slate-200">
-                                <div
-                                  className="h-full rounded-full bg-emerald-500"
-                                  style={{ width: r.availability + "%" }}
-                                />
-                              </div>
-                            )}
-                          </td>
-                        )}
-                        <td className="p-2">{r.keywords ? r.rankDrops : "—"}</td>
-                        <td className="p-2">{r.priceAlerts || "—"}</td>
-                        <td className="p-2">{roas(r.roas)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {!data.channels.length && (
-                <p className="py-6 workspace-note">
-                  Your marketplaces will appear here after the first stock reading or report.
+            ]}
+          />
+
+          {/* Clean Priority Banner (replaces oversized dark-emerald hero box) */}
+          {(first || next) && (
+            <div className="ui-surface-2 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                  {first?.title ?? "Complete workspace setup"}
                 </p>
+                <p className="mt-0.5 text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
+                  {first?.detail ??
+                    "Connect your catalogue to availability, search rank, competitor pricing, and ad reports."}
+                </p>
+              </div>
+              <Link
+                href={first?.href ?? next?.href ?? "/growth/search-rank"}
+                className="ui-btn-primary shrink-0 px-3 text-[12px]"
+                style={{ minHeight: "34px" }}
+              >
+                <span>{first ? "Review priority" : next?.title ?? "Explore"}</span>
+                <ArrowRight size={13} />
+              </Link>
+            </div>
+          )}
+
+          {/* Main 2-column content */}
+          <div className="grid gap-4 xl:grid-cols-[1.45fr_1fr]">
+            <section className="ui-surface-1 overflow-hidden">
+              <div
+                className="flex items-center justify-between gap-2 border-b px-5 py-3.5"
+                style={{ borderColor: "var(--ui-rule)" }}
+              >
+                <div>
+                  <h2 className="text-[14px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                    Marketplace coverage
+                  </h2>
+                  <p className="text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
+                    Observed placements and 7-day ad performance ending on the latest report date.
+                  </p>
+                </div>
+              </div>
+              {data.channels.length === 0 ? (
+                <p className="px-5 py-7 text-[13px]" style={{ color: "var(--ui-text-muted)" }}>
+                  Your marketplaces will appear here after the first stock reading or report upload.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full whitespace-nowrap text-left">
+                    <thead>
+                      <tr>
+                        <th>Marketplace</th>
+                        {data.pins && <th>Availability</th>}
+                        <th className="text-right">Rank drops</th>
+                        <th className="text-right">Price alerts</th>
+                        <th className="text-right">ROAS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.channels.map((r) => (
+                        <tr key={r.platform}>
+                          <td className="font-semibold">{r.platform}</td>
+                          {data.pins && (
+                            <td>
+                              <span>{pct(r.availability)}</span>
+                              {r.availability !== null && (
+                                <div
+                                  className="mt-1 h-1.5 w-24 overflow-hidden rounded-full"
+                                  style={{ backgroundColor: "var(--ui-surface-3)" }}
+                                >
+                                  <div
+                                    className="h-full rounded-full"
+                                    style={{
+                                      width: `${r.availability}%`,
+                                      backgroundColor: "var(--ui-mint-text)",
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </td>
+                          )}
+                          <td className="ui-font-mono text-right">{r.keywords ? r.rankDrops : "—"}</td>
+                          <td className="ui-font-mono text-right">{r.priceAlerts || "—"}</td>
+                          <td className="ui-font-mono text-right">{roas(r.roas)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
               {data.pins && (
                 <Link
-                  className="mt-4 flex items-center gap-3 border-t workspace-divider pt-4"
                   href="/dark-stores"
+                  className="flex items-center gap-2 border-t px-5 py-3 text-[12.5px] font-medium"
+                  style={{ borderColor: "var(--ui-rule)", color: "var(--ui-text-muted)" }}
                 >
-                  <MapPin size={17} className="workspace-action" />
+                  <MapPin size={14} style={{ color: "var(--ui-brand-text)" }} />
                   <span>
                     {data.pins.storeLines
-                      ? data.pins.storeOutages +
-                        " out-of-stock store listings · " +
-                        data.pins.stores +
-                        " verified stores"
+                      ? `${data.pins.storeOutages} out-of-stock store listings · ${data.pins.stores} verified stores`
                       : "Set up dark-store inventory"}
                   </span>
-                  <ArrowRight size={14} className="ml-auto" />
+                  <ArrowRight size={13} className="ml-auto" />
                 </Link>
               )}
             </section>
-            <section className={card}>
-              <h2 className="text-lg font-semibold">Today’s actions</h2>
-              {data.tasks.map((t) => (
-                <Link
-                  key={t.href}
-                  href={t.href}
-                  className="flex items-center justify-between gap-4 border-b workspace-divider py-4 last:border-0"
-                >
-                  <div>
-                    <strong className="font-semibold">{t.title}</strong>
-                    <p className="workspace-note text-xs mt-1">{t.detail}</p>
+
+            <div className="space-y-4">
+              {next && (
+                <section className="ui-surface-1 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[14px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                      Setup checklist
+                    </h2>
+                    <span className="ui-font-mono text-[11.5px]" style={{ color: "var(--ui-text-subtle)" }}>
+                      {doneCount} / {data.steps.length}
+                    </span>
                   </div>
-                  <ArrowUpRight size={16} className="shrink-0 workspace-action" />
-                </Link>
-              ))}
-              {!data.tasks.length && (
-                <p className="workspace-note py-4">
-                  No actions from the available data. Check that your reports and stock readings are
-                  current.
-                </p>
+                  <div className="mt-3 grid gap-1.5">
+                    {data.steps.map((s) => (
+                      <Link
+                        key={s.title}
+                        href={s.href}
+                        className="flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px]"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: s.done ? "var(--ui-surface-2)" : "transparent",
+                          color: s.done ? "var(--ui-text-muted)" : "var(--ui-text-primary)",
+                        }}
+                      >
+                        {s.done ? (
+                          <CheckCircle2 size={14} style={{ color: "var(--ui-mint-text)" }} className="shrink-0" />
+                        ) : (
+                          <Circle size={14} style={{ color: "var(--ui-text-subtle)" }} className="shrink-0" />
+                        )}
+                        <span className="truncate">{s.title}</span>
+                        <ArrowUpRight size={13} className="ml-auto shrink-0" style={{ color: "var(--ui-text-subtle)" }} />
+                      </Link>
+                    ))}
+                  </div>
+                </section>
               )}
-              {role !== "agency" && (
-                <Link
-                  className="mt-4 inline-flex items-center gap-2 font-semibold workspace-action"
-                  href="/settings?tab=alerts"
-                >
-                  Monday growth brief <ArrowRight size={15} />
-                </Link>
-              )}
-            </section>
+
+              <section className="ui-surface-1 p-5">
+                <h2 className="text-[14px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                  Priority queue
+                </h2>
+                {data.tasks.length === 0 ? (
+                  <p className="mt-2 text-[12.5px]" style={{ color: "var(--ui-text-muted)" }}>
+                    No urgent actions from available data.
+                  </p>
+                ) : (
+                  <div className="mt-2 divide-y" style={{ borderColor: "var(--ui-rule)" }}>
+                    {data.tasks.map((t) => (
+                      <Link
+                        key={t.href}
+                        href={t.href}
+                        className="flex items-center justify-between gap-3 py-3 text-[12.5px]"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                            {t.title}
+                          </p>
+                          <p className="truncate text-[11.5px]" style={{ color: "var(--ui-text-muted)" }}>
+                            {t.detail}
+                          </p>
+                        </div>
+                        <ArrowUpRight size={14} className="shrink-0" style={{ color: "var(--ui-brand-text)" }} />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-[12px]" style={{ borderColor: "var(--ui-rule)" }}>
+                  <Link href="/financial-overview" className="inline-flex items-center gap-1" style={{ color: "var(--ui-text-muted)" }}>
+                    Financial overview <ArrowRight size={12} />
+                  </Link>
+                  {role !== "agency" && (
+                    <Link href="/settings?tab=alerts" className="inline-flex items-center gap-1 font-semibold" style={{ color: "var(--ui-brand-text)" }}>
+                      Monday brief <ArrowRight size={12} />
+                    </Link>
+                  )}
+                </div>
+              </section>
+            </div>
           </div>
-          <Link
-            href="/financial-overview"
-            className="inline-flex gap-2 items-center workspace-note text-xs"
-          >
-            Financial overview, settlements and claims <ArrowRight size={14} />
-          </Link>
         </div>
       )}
     </WorkspacePageFrame>

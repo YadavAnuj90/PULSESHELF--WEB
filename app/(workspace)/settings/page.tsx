@@ -1712,7 +1712,10 @@ export default function SettingsPage() {
             <h2 className="font-display text-base font-bold text-[#0B0F14]">
               Live Brief Payload Preview
             </h2>
-            <pre className="band-navy-aurora whitespace-pre-wrap rounded-xl border border-slate-800 p-4 font-mono text-xs leading-relaxed text-[#34D399]">
+            <pre
+              className="ui-surface-2 ui-font-mono whitespace-pre-wrap p-4 text-xs leading-relaxed"
+              style={{ color: "var(--ui-text-primary)" }}
+            >
               {briefPreview}
             </pre>
             {briefLogs.length > 0 && (
@@ -1733,40 +1736,45 @@ export default function SettingsPage() {
       {/* TAB 3: Razorpay Billing, Grace Period, Quotas & 18% GST */}
       {tab === "billing" && (
         <div className="space-y-6">
-          {/* Executive Hero Subscription Card */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="relative overflow-hidden bg-[#0B1220] px-6 py-5 text-white">
-              <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-500/15 blur-3xl" />
-              <div className="relative flex flex-wrap items-start justify-between gap-4">
+          {/* Subscription Card */}
+          <div className="ui-surface-1 overflow-hidden">
+            <div
+              className="border-b px-6 py-4"
+              style={{
+                backgroundColor: "var(--ui-surface-2)",
+                borderColor: "var(--ui-rule)",
+              }}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-emerald-300">
-                      Subscription &amp; Billing Control
+                    <span className="text-[11.5px] font-medium" style={{ color: "var(--ui-brand-text)" }}>
+                      Subscription &amp; billing control
                     </span>
                     {billingTestMode ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-                        <Zap size={10} /> TEST MODE
+                      <span className="ui-pill-amber ui-font-mono inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                        <Zap size={10} /> Test mode
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200">
-                        <ShieldCheck size={10} /> {razorpayConfigured ? "LIVE RAZORPAY" : "SANDBOX"}
+                      <span className="ui-pill-mint ui-font-mono inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                        <ShieldCheck size={10} /> {razorpayConfigured ? "Live Razorpay" : "Sandbox"}
                       </span>
                     )}
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <h2 className="font-display text-2xl font-bold capitalize tracking-tight text-white">
-                      {currentPlan} Workspace
+                  <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                    <h2 className="ui-font-display text-2xl font-semibold capitalize tracking-tight" style={{ color: "var(--ui-text-primary)" }}>
+                      {currentPlan} workspace
                     </h2>
                     {billingState && (
                       <span
-                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                        className={`ui-font-mono rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
                           billingState.status === "active"
-                            ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-200"
+                            ? "ui-pill-mint"
                             : billingState.status === "grace" ||
                                 billingState.status === "past_due" ||
                                 billingState.status === "trial"
-                              ? "border-amber-400/40 bg-amber-500/20 text-amber-200"
-                              : "border-rose-400/40 bg-rose-500/20 text-rose-200"
+                              ? "ui-pill-amber"
+                              : "ui-pill-coral"
                         }`}
                       >
                         {billingState.status.replace("_", " ")} ·{" "}
@@ -1777,7 +1785,7 @@ export default function SettingsPage() {
                     )}
                   </div>
                   {billingState && (
-                    <p className="mt-1.5 font-mono text-[11px] text-slate-300 tabular-nums">
+                    <p className="ui-font-mono mt-1.5 text-[11px] tabular-nums" style={{ color: "var(--ui-text-muted)" }}>
                       {currentPlan === "pilot" ? "Trial ends" : "Paid through"}{" "}
                       {billingTime(billingState.end)}
                       {billingState.graceEndsAt
@@ -1789,18 +1797,24 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="flex flex-col items-end gap-2.5">
-                  <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1 text-xs font-semibold">
+                  <div
+                    className="inline-flex rounded-xl border p-1 text-xs font-semibold"
+                    style={{
+                      borderColor: "var(--ui-rule)",
+                      backgroundColor: "var(--ui-surface-1)",
+                    }}
+                  >
                     <button
                       type="button"
                       onClick={() => {
                         setQuotePreview(null);
                         setBillingCycle("monthly");
                       }}
-                      className={`rounded-lg px-3 py-1.5 transition ${
-                        billingCycle === "monthly"
-                          ? "bg-white text-[#0B1220] shadow-sm"
-                          : "text-slate-300 hover:text-white"
-                      }`}
+                      className="rounded-lg px-3 py-1.5 transition"
+                      style={{
+                        backgroundColor: billingCycle === "monthly" ? "var(--ui-brand-bg)" : "transparent",
+                        color: billingCycle === "monthly" ? "var(--ui-on-brand)" : "var(--ui-text-muted)",
+                      }}
                     >
                       Monthly
                     </button>
@@ -1810,19 +1824,20 @@ export default function SettingsPage() {
                         setQuotePreview(null);
                         setBillingCycle("annual");
                       }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                        billingCycle === "annual"
-                          ? "bg-emerald-500 text-[#0B1220] shadow-sm"
-                          : "text-slate-300 hover:text-white"
-                      }`}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition"
+                      style={{
+                        backgroundColor: billingCycle === "annual" ? "var(--ui-brand-bg)" : "transparent",
+                        color: billingCycle === "annual" ? "var(--ui-on-brand)" : "var(--ui-text-muted)",
+                      }}
                     >
                       Annual
                       <span
-                        className={`rounded px-1 py-0.5 font-mono text-[9px] font-bold ${
-                          billingCycle === "annual"
-                            ? "bg-[#0B1220]/15 text-[#0B1220]"
-                            : "bg-emerald-500/20 text-emerald-300"
-                        }`}
+                        className="ui-font-mono rounded px-1 py-0.5 text-[9.5px] font-bold"
+                        style={{
+                          backgroundColor:
+                            billingCycle === "annual" ? "var(--ui-surface-1)" : "var(--ui-mint-wash)",
+                          color: billingCycle === "annual" ? "var(--ui-brand-text)" : "var(--ui-mint-text)",
+                        }}
                       >
                         -20%
                       </span>

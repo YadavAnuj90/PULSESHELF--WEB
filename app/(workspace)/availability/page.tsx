@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
+import { Select } from "@/components/ui-v2";
 import ForecastDesk from "./ForecastDesk";
 import PinMap, { type Location, type Marker } from "./PinMap";
 import Directory, { endpoint, input, btn, green, type Territory } from "./Directory";
@@ -423,19 +424,21 @@ function Desk() {
   }
   function filter(title: string, items: string[], value: string, change: (value: string) => void) {
     return (
-      <select
-        aria-label={title}
-        className={input}
+      <Select
+        ariaLabel={title}
+        size="sm"
+        allowClear
         value={value}
-        onChange={(e) => change(e.target.value)}
-      >
-        <option value="">All {title}</option>
-        {items.map((t) => (
-          <option value={t} key={t}>
-            {t === "Minutes" ? "Flipkart Minutes" : t}
-          </option>
-        ))}
-      </select>
+        onChange={change}
+        placeholder={`All ${title}`}
+        options={[
+          { value: "", label: `All ${title}` },
+          ...items.map((t) => ({
+            value: t,
+            label: t === "Minutes" ? "Flipkart Minutes" : t,
+          })),
+        ]}
+      />
     );
   }
   const lostSalesTotal = total(rows, "lost");
@@ -534,49 +537,43 @@ function Desk() {
             )}
             {filter("products", unique(data.rows.map((r) => r.sku)), product, sku)}
             {filter("cities / areas", unique(data.rows.map((r) => r.city)), city, town)}
-            <select
-              className={input}
-              aria-label="Territory"
+            <Select
+              ariaLabel="Territory"
+              size="sm"
+              allowClear
               value={territory}
-              onChange={(e) => {
-                zone(e.target.value);
+              onChange={(v) => {
+                zone(v);
                 search("");
                 pick(undefined);
               }}
-            >
-              <option value="">All territories</option>
-              {data.territories.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <select
-              className={input}
-              aria-label="Status"
+              options={[
+                { value: "", label: "All territories" },
+                ...data.territories.map((t) => ({ value: t.id, label: t.name })),
+              ]}
+            />
+            <Select
+              ariaLabel="Status"
+              size="sm"
+              allowClear
               value={state}
-              onChange={(e) => status(e.target.value)}
-            >
-              <option value="">All statuses</option>
-              {Object.keys(labels).map((k) => (
-                <option key={k} value={k}>
-                  {labels[k]}
-                </option>
-              ))}
-            </select>
-            <select
-              className={input}
-              aria-label="Comparison period"
-              value={days}
+              onChange={status}
+              options={[
+                { value: "", label: "All statuses" },
+                ...Object.keys(labels).map((k) => ({ value: k, label: labels[k] })),
+              ]}
+            />
+            <Select
+              ariaLabel="Comparison period"
+              size="sm"
               disabled={busy}
-              onChange={(e) => period(Number(e.target.value))}
-            >
-              {[1, 7, 30].map((n) => (
-                <option key={n} value={n}>
-                  Last {n === 1 ? "24 hours" : n + " days"}
-                </option>
-              ))}
-            </select>
+              value={String(days)}
+              onChange={(v) => period(Number(v))}
+              options={[1, 7, 30].map((n) => ({
+                value: String(n),
+                label: `Last ${n === 1 ? "24 hours" : `${n} days`}`,
+              }))}
+            />
             <button className={btn} onClick={reset}>
               Reset filters
             </button>

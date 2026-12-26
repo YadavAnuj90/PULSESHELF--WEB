@@ -17,6 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
+import { Select, StatusPill } from "@/components/ui-v2";
 import { apiFetch, getStoredToken } from "@/lib/api";
 import { triggerCsvDownload } from "@/lib/sample-csv";
 
@@ -353,38 +354,39 @@ export default function CompetitorPricingPage() {
       }
     >
       <div className="min-w-0 space-y-5 pb-10">
-        {/* Obsidian Executive KPI Banner */}
-        <section className="rounded-2xl border border-slate-800 bg-gradient-to-br from-[#071310] via-[#0B1F19] to-[#0E2921] p-5 text-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                <Tag size={11} /> Competitor pricing
+        {/* Pantone Executive KPI Strip */}
+        <section className="ui-surface-1 overflow-hidden">
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5"
+            style={{ borderColor: "var(--ui-rule)" }}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill label="Competitor pricing" tone="brand" />
+              <span className="text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
+                Compare prices, unit parity, and discounts by city
               </span>
-              <h2 className="mt-1.5 text-lg font-bold tracking-tight">
-                Compare prices and discounts by city
-              </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {canMutate && (
                 <>
                   {sandbox && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={seedDemo}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-                      >
-                        <Sparkles size={13} /> Load Sandbox Feed
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={seedDemo}
+                      className="ui-btn-primary px-3 text-[12px]"
+                      style={{ minHeight: "32px" }}
+                    >
+                      <Sparkles size={13} /> Load sandbox feed
+                    </button>
                   )}
                   <a
-                    className="text-xs font-medium text-emerald-200 underline"
+                    className="ui-btn-secondary px-2.5 text-[12px]"
+                    style={{ minHeight: "32px" }}
                     download
                     href="/shelf-report-template.csv"
                   >
-                    CSV template
+                    Template
                   </a>
                   <input
                     ref={fileRef}
@@ -400,7 +402,8 @@ export default function CompetitorPricingPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => fileRef.current?.click()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/15"
+                    className="ui-btn-primary px-3 text-[12px]"
+                    style={{ minHeight: "32px" }}
                   >
                     <Upload size={13} /> Upload CSV/XLSX
                   </button>
@@ -409,14 +412,18 @@ export default function CompetitorPricingPage() {
               <button
                 type="button"
                 onClick={downloadExport}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/15"
+                className="ui-btn-secondary px-2.5 text-[12px]"
+                style={{ minHeight: "32px" }}
               >
                 <Download size={13} /> CSV
               </button>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <div
+            className="grid grid-cols-2 divide-y sm:grid-cols-3 sm:divide-y-0 sm:divide-x xl:grid-cols-6"
+            style={{ borderColor: "var(--ui-rule)" }}
+          >
             {[
               [
                 "Monitored Cells",
@@ -449,10 +456,10 @@ export default function CompetitorPricingPage() {
                 "Tracked rival markdowns",
               ],
             ].map(([label, val, sub]) => (
-              <div key={label} className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <p className="text-[11px] font-medium text-emerald-200/80">{label}</p>
-                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-white">{val}</p>
-                <p className="mt-0.5 text-[10px] text-slate-300">{sub}</p>
+              <div key={label} className="px-4 py-3.5" style={{ borderColor: "var(--ui-rule)" }}>
+                <p className="text-[11.5px] font-medium" style={{ color: "var(--ui-text-muted)" }}>{label}</p>
+                <p className="ui-font-mono mt-1 text-[20px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>{val}</p>
+                <p className="mt-0.5 text-[11px]" style={{ color: "var(--ui-text-subtle)" }}>{sub}</p>
               </div>
             ))}
           </div>
@@ -475,82 +482,81 @@ export default function CompetitorPricingPage() {
           </div>
         )}
 
-        {/* Filter & Threshold Controls */}
-        <section className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-            <Filter size={13} /> Filters:
+        {/* Premium Filter & Threshold Controls */}
+        <section className="flex flex-wrap items-center gap-2">
+          <span
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium"
+            style={{ color: "var(--ui-text-muted)" }}
+          >
+            <Filter size={13} /> Filters
           </span>
-          <select
-            aria-label="Platform"
+          <Select
+            ariaLabel="Platform"
+            size="sm"
+            allowClear
             value={platform}
-            onChange={(e) => setPlatform(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800"
-          >
-            <option value="">All Platforms</option>
-            {["Blinkit", "Zepto", "Instamart", "BigBasket", "Minutes"].map((p) => (
-              <option key={p} value={p}>
-                {p === "Minutes" ? "Flipkart Minutes" : p === "Instamart" ? "Swiggy Instamart" : p}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="City"
+            onChange={setPlatform}
+            placeholder="All Platforms"
+            className="w-40"
+            options={[
+              { value: "", label: "All Platforms" },
+              { value: "Blinkit", label: "Blinkit" },
+              { value: "Zepto", label: "Zepto" },
+              { value: "Instamart", label: "Swiggy Instamart" },
+              { value: "BigBasket", label: "BigBasket" },
+              { value: "Minutes", label: "Flipkart Minutes" },
+            ]}
+          />
+          <Select
+            ariaLabel="City"
+            size="sm"
+            allowClear
             value={city}
-            onChange={(e) => setCity(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800"
-          >
-            <option value="">All Cities</option>
-            {(data?.availableFilters.cities ?? []).map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Own SKU"
+            onChange={setCity}
+            placeholder="All Cities"
+            className="w-36"
+            options={[
+              { value: "", label: "All Cities" },
+              ...(data?.availableFilters.cities ?? []).map((c) => ({ value: c, label: c })),
+            ]}
+          />
+          <Select
+            ariaLabel="Own SKU"
+            size="sm"
+            allowClear
             value={sku}
-            onChange={(e) => setSku(e.target.value)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800"
-          >
-            <option value="">All Hero SKUs</option>
-            {(data?.availableFilters.skus ?? []).map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+            onChange={setSku}
+            placeholder="All Hero SKUs"
+            className="w-44"
+            options={[
+              { value: "", label: "All Hero SKUs" },
+              ...(data?.availableFilters.skus ?? []).map((s) => ({ value: s, label: s })),
+            ]}
+          />
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs">
-            <span className="text-slate-500">Undercut &ge;</span>
-            <select
-              aria-label="Undercut threshold"
-              value={undercutPct}
-              onChange={(e) => setUndercutPct(e.target.value)}
-              className="bg-transparent font-mono font-bold text-slate-800"
-            >
-              {["5", "8", "10", "15", "20"].map((v) => (
-                <option key={v} value={v}>
-                  {v}%
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            ariaLabel="Undercut threshold"
+            size="sm"
+            value={undercutPct}
+            onChange={setUndercutPct}
+            className="w-36"
+            options={["5", "8", "10", "15", "20"].map((v) => ({
+              value: v,
+              label: `Undercut ≥ ${v}%`,
+            }))}
+          />
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs">
-            <span className="text-slate-500">Discount cap</span>
-            <select
-              aria-label="Max authorized discount"
-              value={maxDiscountPct}
-              onChange={(e) => setMaxDiscountPct(e.target.value)}
-              className="bg-transparent font-mono font-bold text-slate-800"
-            >
-              {["15", "20", "25", "30"].map((v) => (
-                <option key={v} value={v}>
-                  {v}%
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            ariaLabel="Max authorized discount"
+            size="sm"
+            value={maxDiscountPct}
+            onChange={setMaxDiscountPct}
+            className="w-44"
+            options={["15", "20", "25", "30"].map((v) => ({
+              value: v,
+              label: `Discount cap ${v}%`,
+            }))}
+          />
 
           {(platform || city || sku) && (
             <button
@@ -560,7 +566,8 @@ export default function CompetitorPricingPage() {
                 setCity("");
                 setSku("");
               }}
-              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-lg px-2.5 py-1.5 text-[12px] font-semibold"
+              style={{ color: "var(--ui-brand-text)" }}
             >
               Reset
             </button>
@@ -569,7 +576,8 @@ export default function CompetitorPricingPage() {
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="ui-btn-secondary ml-auto px-3 text-[12px]"
+            style={{ minHeight: "32px" }}
           >
             <RefreshCw size={12} className={loading ? "animate-spin" : ""} /> Refresh
           </button>

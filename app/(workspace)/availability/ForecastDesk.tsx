@@ -212,28 +212,30 @@ export default function ForecastDesk({
       {!data && !error && <p role="status">Checking stock and demand…</p>}
       {data && (
         <>
-          <section className="band-navy-aurora space-y-5 rounded-2xl p-5 text-white">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 text-lg font-semibold">
-                {actions ? <ClipboardList size={18} /> : <CalendarDays size={18} />}
+          <section className="ui-surface-1 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5" style={{ borderColor: "var(--ui-rule)" }}>
+              <h2 className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                {actions ? <ClipboardList size={16} style={{ color: "var(--ui-brand-text)" }} /> : <CalendarDays size={16} style={{ color: "var(--ui-brand-text)" }} />}
                 {actions ? "Replenishment tasks" : "Stockout forecast"}
               </h2>
               <button
-                className="text-xs opacity-90"
+                type="button"
+                className="ui-btn-secondary px-2.5 text-[12px]"
+                style={{ minHeight: "32px" }}
                 onClick={load}
                 disabled={busy}
                 aria-label="Refresh projection"
               >
-                <RefreshCw size={14} className="mr-1 inline" />
+                <RefreshCw size={13} className="mr-1 inline" />
                 {stamp(data.now)} IST ·{" "}
                 {data.interval ? "Checks every " + data.interval + " min" : "Manual checks"}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x md:grid-cols-4" style={{ borderColor: "var(--ui-rule)" }}>
               {summary.map(([v, l]) => (
-                <div key={l}>
-                  <p className="text-xs text-emerald-100">{l}</p>
-                  <p className="mt-1 text-2xl font-semibold tabular-nums">{v}</p>
+                <div key={String(l)} className="px-5 py-4" style={{ borderColor: "var(--ui-rule)" }}>
+                  <p className="text-[12px] font-medium" style={{ color: "var(--ui-text-muted)" }}>{l}</p>
+                  <p className="ui-font-mono mt-1.5 text-[22px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>{v}</p>
                 </div>
               ))}
             </div>

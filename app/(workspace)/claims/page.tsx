@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
+import { Select } from "@/components/ui-v2";
 import { apiFetch, getStoredToken } from "@/lib/api";
 type Row = {
   id: string;
@@ -264,16 +265,18 @@ function Desk({ user, finance }: { user: string; finance: boolean }) {
           </div>
           <details className={card}>
             <summary className="cursor-pointer font-semibold">Recovery analytics</summary>
-            <select
-              className={field}
-              aria-label="Group results"
+            <Select
+              ariaLabel="Group results"
+              size="sm"
               value={group}
-              onChange={(e) => setGroup(e.target.value as typeof group)}
-            >
-              <option value="marketplaces">Marketplace</option>
-              <option value="reasons">Deduction reason</option>
-              <option value="team">Current owner</option>
-            </select>
+              onChange={(v) => setGroup(v as typeof group)}
+              className="w-48"
+              options={[
+                { value: "marketplaces", label: "Marketplace" },
+                { value: "reasons", label: "Deduction reason" },
+                { value: "team", label: "Current owner" },
+              ]}
+            />
             <div className="overflow-auto">
               <table className="w-full text-left">
                 <thead>
@@ -324,13 +327,13 @@ function Desk({ user, finance }: { user: string; finance: boolean }) {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
-                <select
-                  className={field}
-                  aria-label="Claim filter"
+                <Select
+                  ariaLabel="Claim filter"
+                  size="sm"
                   value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                >
-                  {[
+                  onChange={setFilter}
+                  className="w-44"
+                  options={[
                     "All",
                     "Unclaimed",
                     "Mine",
@@ -346,10 +349,8 @@ function Desk({ user, finance }: { user: string; finance: boolean }) {
                     "Rejected",
                     "Failed",
                     "Closed",
-                  ].map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
+                  ].map((t) => ({ value: t, label: t }))}
+                />
               </div>
               <p>{visible.length} discrepancies · deadlines in IST</p>
               <div className="max-h-[720px] space-y-2 overflow-y-auto">

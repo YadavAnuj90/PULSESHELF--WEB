@@ -31,6 +31,7 @@ import {
 } from "@/components/WorkspaceProvider";
 import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi, getStoredToken } from "@/lib/api";
 import { SlideOverDrawer } from "@/components/pulseshelf/SlideOverDrawer";
+import { Select } from "@/components/ui-v2";
 import { useTabSync } from "@/lib/use-tab-sync";
 
 const RECON_TABS = ["CLAIMS", "BANK_UTR", "CN_LIFECYCLE"] as const;
@@ -247,7 +248,13 @@ export default function ReconciliationPage() {
   const finance = Boolean(me?.rbac?.canExportTally);
   const canOperate = finance || me?.rbac?.effectiveRole === "ops";
   const [activeView, setActiveView] = useState<"CLAIMS" | "BANK_UTR" | "CN_LIFECYCLE">("CLAIMS");
-  useTabSync("/reconciliation", RECON_TABS, setActiveView, RECON_TAB_ALIASES);
+  useTabSync("/reconciliation", RECON_TABS, (next) => {
+    if (!canOperate && (next === "BANK_UTR" || next === "CN_LIFECYCLE")) {
+      setActiveView("CLAIMS");
+    } else {
+      setActiveView(next);
+    }
+  }, RECON_TAB_ALIASES);
   const [data, setData] = useState<ReconResponse | null>(() =>
     getCachedApi<ReconResponse>("/api/reconciliation"),
   );
@@ -632,25 +639,13 @@ export default function ReconciliationPage() {
   }
 
   const funnelStages = [
-    { label: "Open Leakage", amount: data.funnel?.openInr ?? 0, color: "bg-[#E11D48]" },
-    { label: "Dispute Ready", amount: data.funnel?.disputeReadyInr ?? 0, color: "bg-[#047857]" },
-    {
-      label: "Claim Submitted",
-      amount: data.funnel?.disputeSubmittedInr ?? 0,
-      color: "bg-[#059669]",
-    },
-    {
-      label: "Claims Suspense",
-      amount: data.funnel?.claimsSuspenseInr ?? 0,
-      color: "bg-amber-500",
-    },
-    { label: "Partial balance", amount: data.funnel?.partialOpenInr ?? 0, color: "bg-sky-500" },
-    { label: "Written off", amount: data.recoveryStats?.writeOffInr ?? 0, color: "bg-slate-500" },
-    {
-      label: "Recovered",
-      amount: data.recoveryStats?.totalRecoveredInr ?? 0,
-      color: "bg-[#047857]",
-    },
+    { label: "Open", amount: data.funnel?.openInr ?? 0, color: "var(--ui-coral-text)" },
+    { label: "Dispute ready", amount: data.funnel?.disputeReadyInr ?? 0, color: "var(--ui-brand-text)" },
+    { label: "Submitted", amount: data.funnel?.disputeSubmittedInr ?? 0, color: "var(--ui-sky-text)" },
+    { label: "Suspense", amount: data.funnel?.claimsSuspenseInr ?? 0, color: "var(--ui-amber-text)" },
+    { label: "Partial", amount: data.funnel?.partialOpenInr ?? 0, color: "var(--ui-sky-text)" },
+    { label: "Written off", amount: data.recoveryStats?.writeOffInr ?? 0, color: "var(--ui-text-subtle)" },
+    { label: "Recovered", amount: data.recoveryStats?.totalRecoveredInr ?? 0, color: "var(--ui-mint-text)" },
   ];
   const funnelTotal = Math.max(
     1,
@@ -845,30 +840,49 @@ export default function ReconciliationPage() {
                 </span>
               </div>
 
-              <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full"
+                style={{ backgroundColor: "var(--ui-surface-3)" }}
+              >
                 {funnelStages
                   .filter((s) => s.amount > 0)
                   .map((stage) => (
                     <div
                       key={stage.label}
-                      style={{ width: `${Math.max(4, (stage.amount / funnelTotal) * 100)}%` }}
+                      style={{
+                        width: `${Math.max(4, (stage.amount / funnelTotal) * 100)}%`,
+                        backgroundColor: stage.color,
+                      }}
                       title={`${stage.label}: ${formatInr(stage.amount)}`}
-                      className={`${stage.color} h-full transition-all`}
+                      className="h-full transition-all"
                     />
                   ))}
               </div>
 
-              <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
                 {funnelStages.map((s) => (
                   <div
                     key={s.label}
-                    className="rounded-xl border border-slate-100 bg-slate-50/75 px-3 py-2"
+                    className="rounded-lg border px-2.5 py-2"
+                    style={{
+                      backgroundColor: "var(--ui-surface-2)",
+                      borderColor: "var(--ui-rule)",
+                    }}
                   >
-                    <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-slate-500">
-                      <span className={`h-2 w-2 rounded-full ${s.color}`} />
-                      {s.label}
+                    <div
+                      className="flex items-center gap-1.5 text-[11px] font-medium"
+                      style={{ color: "var(--ui-text-muted)" }}
+                    >
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: s.color }}
+                      />
+                      <span className="truncate">{s.label}</span>
                     </div>
-                    <p className="mt-1 font-mono text-xs font-bold text-[#0B0F14]">
+                    <p
+                      className="ui-font-mono mt-1 text-[12px] font-semibold tabular-nums"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
                       {formatInr(s.amount)}
                     </p>
                   </div>
@@ -910,20 +924,20 @@ export default function ReconciliationPage() {
 
           {/* Accounting Voucher Strip */}
           {voucherSummary && (
-            <div className="card-corp flex flex-wrap items-center justify-between gap-4 rounded-2xl border-emerald-200/80 bg-gradient-to-r from-white via-emerald-50/40 to-teal-50/40 px-5 py-3.5 text-xs">
+            <div className="ui-surface-2 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#047857]">
-                  {voucherSummary.balanced ? "Dr === Cr BALANCED" : "UNBALANCED"}
+                <span className="ui-pill-mint ui-font-mono rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold">
+                  {voucherSummary.balanced ? "Dr === Cr balanced" : "Unbalanced"}
                 </span>
-                <span className="text-slate-600">
+                <span style={{ color: "var(--ui-text-muted)" }}>
                   Slabs:{" "}
-                  <strong className="text-[#0B0F14]">
+                  <strong style={{ color: "var(--ui-text-primary)" }}>
                     {voucherSummary.slabBreakdown
                       .map((s) => `${s.gstSlab}% (${formatInr(s.taxableInr)})`)
                       .join(" · ") || "—"}
                   </strong>
                 </span>
-                <span className="text-slate-600">
+                <span style={{ color: "var(--ui-text-muted)" }}>
                   CGST+SGST:{" "}
                   {formatInr(
                     voucherSummary.totals.outputCgstInr + voucherSummary.totals.outputSgstInr,
@@ -931,13 +945,13 @@ export default function ReconciliationPage() {
                   · IGST: {formatInr(voucherSummary.totals.outputIgstInr)}
                 </span>
               </div>
-              <div className="font-mono text-[11px] font-medium text-slate-700">
+              <div className="ui-font-mono text-[11px] font-medium" style={{ color: "var(--ui-text-muted)" }}>
                 Sec 52 TCS:{" "}
-                <span className="font-semibold text-[#047857]">
+                <span className="font-semibold" style={{ color: "var(--ui-text-primary)" }}>
                   {formatInr(voucherSummary.totals.sec52TcsInr)}
                 </span>{" "}
                 · 194-O TDS:{" "}
-                <span className="font-semibold text-[#047857]">
+                <span className="font-semibold" style={{ color: "var(--ui-text-primary)" }}>
                   {formatInr(voucherSummary.totals.tds194OInr)}
                 </span>
               </div>
@@ -958,10 +972,10 @@ export default function ReconciliationPage() {
                   key={val}
                   type="button"
                   onClick={() => setModelTab(val)}
-                  className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                     modelTab === val
-                      ? "bg-gradient-to-r from-[#0B0F14] via-[#047857] to-[#059669] text-white shadow-sm"
-                      : "border border-slate-200 bg-white text-slate-600 hover:border-[#059669]/40 hover:text-[#0B0F14]"
+                      ? "ui-btn-primary"
+                      : "ui-btn-secondary"
                   }`}
                 >
                   {label}
@@ -970,19 +984,21 @@ export default function ReconciliationPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <Select
+                ariaLabel="Marketplace"
+                size="sm"
                 value={channel}
-                onChange={(e) => setChannel(e.target.value)}
-                aria-label="Marketplace"
-                className="rounded-lg border bg-white p-2 text-xs"
-              >
-                <option value="ALL">All marketplaces</option>
-                {["Blinkit", "Zepto", "Instamart", "Minutes","BigBasket"].map((p) => (
-                  <option key={p} value={p}>
-                    {p === "Minutes" ? "Flipkart Minutes" : p}
-                  </option>
-                ))}
-              </select>
+                onChange={setChannel}
+                className="w-44"
+                options={[
+                  { value: "ALL", label: "All marketplaces" },
+                  { value: "Blinkit", label: "Blinkit" },
+                  { value: "Zepto", label: "Zepto" },
+                  { value: "Instamart", label: "Swiggy Instamart" },
+                  { value: "Minutes", label: "Flipkart Minutes" },
+                  { value: "BigBasket", label: "BigBasket" },
+                ]}
+              />
               {selectedIds.length > 0 && (
                 <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs">
                   <span className="font-bold text-[#0B0F14]">{selectedIds.length} selected</span>

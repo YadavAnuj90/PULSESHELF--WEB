@@ -638,39 +638,58 @@ function Desk({orgId,userId,email}:{orgId:string;userId:string;email:string}) {
               }
             }catch{setError("Could not import shared queue.");}
           }}>Import for review</button></p>}
-        {/* Hero */}
-        <section className="rounded-2xl border border-emerald-950/60 bg-gradient-to-br from-[#061812] via-[#072219] to-[#0B1915] p-5 text-white">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
+        {/* Pantone Executive KPI Strip */}
+        <section className="ui-surface-1 overflow-hidden">
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5"
+            style={{ borderColor: "var(--ui-rule)" }}
+          >
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                  <Warehouse className="h-3 w-3" /> Warehouse operations
-                </span>
+                <p className="text-[13px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                  Warehouse operations
+                </p>
                 {data?.ledgerIntegrity && (
-                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${data.ledgerIntegrity.valid ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200" : "border-rose-400/40 bg-rose-500/20 text-rose-200"}`}>
-                    <ShieldCheck className="h-3 w-3" /> {data.ledgerIntegrity.valid ? `LEDGER VERIFIED · #${data.ledgerIntegrity.digest.slice(0,12)}` : "INTEGRITY ALERT"}
+                  <span
+                    className={`ui-font-mono inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      data.ledgerIntegrity.valid ? "ui-pill-mint" : "ui-pill-coral"
+                    }`}
+                  >
+                    <ShieldCheck className="h-3 w-3" />{" "}
+                    {data.ledgerIntegrity.valid
+                      ? `Ledger verified · #${data.ledgerIntegrity.digest.slice(0, 12)}`
+                      : "Integrity alert"}
                   </span>
                 )}
               </div>
-              <h2 className="mt-2 text-xl font-semibold">Trace every unit from GRN to dispatch</h2>
-              <p className="mt-1 text-xs text-slate-300">
-                {data&&<><strong className="text-emerald-300">{data.summary.pickable.toLocaleString("en-IN")} units ready to pick</strong> · {(data.summary.available-data.summary.pickable).toLocaleString("en-IN")} held back from available stock</>}
+              <p className="mt-0.5 text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
+                {data && (
+                  <>
+                    <strong style={{ color: "var(--ui-mint-text)" }}>
+                      {data.summary.pickable.toLocaleString("en-IN")} units ready to pick
+                    </strong>{" "}
+                    · {(data.summary.available - data.summary.pickable).toLocaleString("en-IN")} held back from available stock
+                  </>
+                )}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button onClick={() => void downloadCsv("locations")} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"><Download className="h-3.5 w-3.5" /> Bins CSV</button>
-              <button onClick={() => void downloadCsv("balances")} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"><Download className="h-3.5 w-3.5" /> Balances CSV</button>
-              <button onClick={() => void downloadCsv("ledger")} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"><Download className="h-3.5 w-3.5" /> Ledger CSV</button>
-              <button onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-[#04140e] hover:bg-emerald-400"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
+              <button type="button" onClick={() => void downloadCsv("locations")} className="ui-btn-secondary px-2.5 text-[12px]" style={{ minHeight: "32px" }}><Download className="h-3.5 w-3.5" /> Bins CSV</button>
+              <button type="button" onClick={() => void downloadCsv("balances")} className="ui-btn-secondary px-2.5 text-[12px]" style={{ minHeight: "32px" }}><Download className="h-3.5 w-3.5" /> Balances CSV</button>
+              <button type="button" onClick={() => void downloadCsv("ledger")} className="ui-btn-secondary px-2.5 text-[12px]" style={{ minHeight: "32px" }}><Download className="h-3.5 w-3.5" /> Ledger CSV</button>
+              <button type="button" onClick={() => void load()} disabled={loading} className="ui-btn-primary px-3 text-[12px]" style={{ minHeight: "32px" }}><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
             </div>
           </div>
 
           {data && (
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            <div
+              className="grid grid-cols-2 divide-y sm:grid-cols-4 sm:divide-y-0 sm:divide-x lg:grid-cols-7"
+              style={{ borderColor: "var(--ui-rule)" }}
+            >
               {BUCKETS.map((bucket) => (
-                <div key={bucket} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400">{bucket}</div>
-                  <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-white">{data.summary[bucket].toLocaleString("en-IN")}</div>
+                <div key={bucket} className="px-4 py-3" style={{ borderColor: "var(--ui-rule)" }}>
+                  <div className="text-[11px] font-medium capitalize" style={{ color: "var(--ui-text-muted)" }}>{bucket}</div>
+                  <div className="ui-font-mono mt-0.5 text-[19px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>{data.summary[bucket].toLocaleString("en-IN")}</div>
                 </div>
               ))}
             </div>

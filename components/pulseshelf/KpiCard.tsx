@@ -1,23 +1,21 @@
 import Link from "next/link";
-import { Lock } from "lucide-react";
 
 type KpiTone = "default" | "recovery" | "danger" | "warn" | "brand";
 
-const TONE_ACCENT: Record<KpiTone, string> = {
-  default: "from-[#0B0F14] to-slate-600",
-  recovery: "from-[#047857] to-[#10B981]",
-  danger: "from-[#BE123C] to-rose-500",
-  warn: "from-[#B45309] to-amber-500",
-  brand: "from-[#0B0F14] via-[#047857] to-[#10B981]",
-};
-
-const TONE_VALUE: Record<KpiTone, string> = {
-  default: "text-[#0B0F14]",
-  recovery: "text-[#047857]",
-  danger: "text-[#BE123C]",
-  warn: "text-[#B45309]",
-  brand: "text-[#0B0F14]",
-};
+function toneStyle(tone: KpiTone): string {
+  switch (tone) {
+    case "recovery":
+      return "var(--ui-mint-text)";
+    case "danger":
+      return "var(--ui-coral-text)";
+    case "warn":
+      return "var(--ui-amber-text)";
+    case "brand":
+      return "var(--ui-brand-text)";
+    default:
+      return "var(--ui-text-primary)";
+  }
+}
 
 export function KpiCard({
   label,
@@ -34,29 +32,30 @@ export function KpiCard({
   locked?: boolean;
   href?: string;
 }) {
+  // Cost/margin KPIs withheld by RBAC are absent, never rendered as "Restricted" pills
+  if (locked) return null;
+
   const inner = (
-    <div className="card-corp relative flex h-full flex-col justify-between overflow-hidden rounded-2xl p-4 sm:p-5">
-      <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${TONE_ACCENT[tone]}`} />
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+    <div className="ui-surface-1 flex h-full flex-col justify-between p-4 sm:p-5">
+      <p className="text-[12px] font-medium" style={{ color: "var(--ui-text-muted)" }}>
         {label}
       </p>
-      <div className="mt-2">
-        {locked ? (
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
-            <Lock size={12} /> Restricted by Role
-          </span>
-        ) : (
-          <p className={`font-mono text-2xl font-extrabold tabular-nums sm:text-3xl ${TONE_VALUE[tone]}`}>
-            {value}
-          </p>
-        )}
-      </div>
-      {subtitle && <p className="mt-1.5 text-[11px] text-slate-500">{subtitle}</p>}
+      <p
+        className="ui-font-mono mt-2 text-[22px] font-semibold tabular-nums sm:text-[25px]"
+        style={{ color: toneStyle(tone) }}
+      >
+        {value}
+      </p>
+      {subtitle && (
+        <p className="mt-1.5 text-[11.5px]" style={{ color: "var(--ui-text-subtle)" }}>
+          {subtitle}
+        </p>
+      )}
     </div>
   );
 
   return href ? (
-    <Link href={href} className="block h-full transition hover:-translate-y-0.5">
+    <Link href={href} className="block h-full">
       {inner}
     </Link>
   ) : (

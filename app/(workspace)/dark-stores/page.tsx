@@ -16,6 +16,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
+import { Select } from "@/components/ui-v2";
 import { apiFetch, getStoredToken } from "@/lib/api";
 import {
   ProfileForm,
@@ -529,45 +530,54 @@ function Desk() {
 
   return (
     <div className="min-w-0 space-y-5 pb-10 text-sm text-slate-900">
-      {/* Executive Hero Summary Banner */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="relative overflow-hidden bg-[#0B1220] px-5 py-4 text-white sm:px-6">
-          <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-emerald-500/15 blur-3xl" />
-          <div className="relative flex flex-wrap items-center justify-between gap-3">
+      {/* Executive Summary Strip */}
+      <div className="ui-surface-1 overflow-hidden">
+        <div
+          className="border-b px-5 py-3.5 sm:px-6"
+          style={{
+            backgroundColor: "var(--ui-surface-2)",
+            borderColor: "var(--ui-rule)",
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300">
-                Plan 39 · Dark-Store Intelligence
+              <p className="text-[12.5px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                Dark-store network telemetry
               </p>
-              <p className="mt-1 text-xs text-slate-300">
-                Every verified node tracks physical, reserved, blocked &amp; in-transit stock,
-                many-to-many PIN coverage, demand range forecasts, and explicit uncertainty flags.
+              <p className="mt-0.5 text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
+                Verified nodes track physical, reserved, blocked &amp; in-transit stock, PIN coverage, and demand forecasts.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] text-slate-400">{ist(data.now)}</span>
+              <span className="ui-font-mono text-[10.5px]" style={{ color: "var(--ui-text-subtle)" }}>{ist(data.now)}</span>
               <button
                 type="button"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
+                className="ui-btn-secondary px-2.5 text-[11.5px]"
+                style={{ minHeight: "32px" }}
                 onClick={() => void exportCsv("network")}
               >
                 <Download size={12} /> Network CSV
               </button>
               <button
                 type="button"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
+                className="ui-btn-secondary px-2.5 text-[11.5px]"
+                style={{ minHeight: "32px" }}
                 onClick={() => void exportCsv("inventory")}
               >
                 <Download size={12} /> Inventory CSV
               </button>
               <button
                 type="button"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/10"
+                className="ui-btn-secondary px-2.5 text-[11.5px]"
+                style={{ minHeight: "32px" }}
                 onClick={() => void exportCsv("transfers")}
               >
                 <Download size={12} /> Transfers CSV
               </button>
               <button
-                className="inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 p-1.5 text-slate-200 transition hover:bg-white/10"
+                type="button"
+                className="ui-btn-secondary px-2"
+                style={{ minHeight: "32px" }}
                 aria-label="Refresh stores"
                 disabled={busy}
                 onClick={load}
@@ -576,7 +586,9 @@ function Desk() {
               </button>
               {data.canWrite && (
                 <button
-                  className="rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#047857] disabled:opacity-50"
+                  type="button"
+                  className="ui-btn-primary px-3 text-[12px]"
+                  style={{ minHeight: "32px" }}
                   disabled={busy}
                   onClick={() => {
                     pick("");
@@ -744,58 +756,53 @@ function Desk() {
               className={field}
               placeholder="City, PIN, store code, zone or SKU"
             />
-            <select
-              aria-label="Filter platform"
-              className={field}
+            <Select
+              ariaLabel="Filter platform"
+              size="sm"
+              allowClear
               value={market}
-              onChange={(e) => select(e.target.value)}
-            >
-              <option value="">All platforms</option>
-              {channels.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-            <select
-              aria-label="Verification"
-              className={field}
+              onChange={select}
+              options={[
+                { value: "", label: "All platforms" },
+                ...channels.map((p) => ({ value: p, label: p })),
+              ]}
+            />
+            <Select
+              ariaLabel="Verification"
+              size="sm"
+              allowClear
               value={filter}
-              onChange={(e) => restrict(e.target.value)}
-            >
-              <option value="">All verification states</option>
-              {["Verified", "Unverified", "Inferred", "Closed"].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            <select
-              aria-label="Confidence filter"
-              className={field}
+              onChange={restrict}
+              options={[
+                { value: "", label: "All verification states" },
+                ...["Verified", "Unverified", "Inferred", "Closed"].map((k) => ({ value: k, label: k })),
+              ]}
+            />
+            <Select
+              ariaLabel="Confidence filter"
+              size="sm"
+              allowClear
               value={confFilter}
-              onChange={(e) => setConfFilter(e.target.value)}
-            >
-              <option value="">All confidence levels</option>
-              {["HIGH", "MEDIUM", "LOW", "NONE"].map((k) => (
-                <option key={k} value={k}>
-                  {k} confidence
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Rank stores"
-              className={field}
+              onChange={setConfFilter}
+              options={[
+                { value: "", label: "All confidence levels" },
+                ...["HIGH", "MEDIUM", "LOW", "NONE"].map((k) => ({ value: k, label: `${k} confidence` })),
+              ]}
+            />
+            <Select
+              ariaLabel="Rank stores"
+              size="sm"
               value={order}
-              onChange={(e) => rank(e.target.value)}
-            >
-              {[
+              onChange={rank}
+              options={[
                 "Priority",
                 "Performance score",
                 "Best availability",
                 "Lowest availability",
                 "Fill rate",
                 "Recurring OOS",
-              ].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
+              ].map((k) => ({ value: k, label: k }))}
+            />
           </div>
 
           <section className={card}>

@@ -24,6 +24,7 @@ import {
   WorkspaceSectionLoader,
   useWorkspace,
 } from "@/components/WorkspaceProvider";
+import { Select } from "@/components/ui-v2";
 import {
   ApiClientError,
   apiFetch,
@@ -817,33 +818,32 @@ export default function TaxMatcherPage() {
                 <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Return Type
-                      </label>
-                      <select
+                      <Select
+                        label="Return type"
+                        ariaLabel="Return type"
                         value={filingType}
-                        onChange={(e) => setFilingType(e.target.value as FilingType)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0B0F14]"
-                      >
-                        <option value="GSTR_2B">GSTR-2B (18% ITC)</option>
-                        <option value="GSTR_8">GSTR-8 (0.5% TCS)</option>
-                        <option value="FORM_26AS">Form 26AS (194-O TDS)</option>
-                      </select>
+                        onChange={(v) => setFilingType(v as FilingType)}
+                        options={[
+                          { value: "GSTR_2B", label: "GSTR-2B", hint: "18% ITC reconciliation" },
+                          { value: "GSTR_8", label: "GSTR-8", hint: "0.5% Sec 52 TCS" },
+                          { value: "FORM_26AS", label: "Form 26AS", hint: "194-O TDS statements" },
+                        ]}
+                      />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Platform
-                      </label>
-                      <select
+                      <Select
+                        label="Platform"
+                        ariaLabel="Platform"
                         value={platform}
-                        onChange={(e) => setPlatform(e.target.value as PlatformName)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-[#0B0F14]"
-                      >
-                        <option value="Blinkit">Blinkit</option>
-                        <option value="Zepto">Zepto</option>
-                        <option value="Instamart">Instamart</option>
-                        <option value="Minutes">Minutes</option><option value="BigBasket">BigBasket</option>
-                      </select>
+                        onChange={(v) => setPlatform(v as PlatformName)}
+                        options={[
+                          { value: "Blinkit", label: "Blinkit" },
+                          { value: "Zepto", label: "Zepto" },
+                          { value: "Instamart", label: "Swiggy Instamart" },
+                          { value: "Minutes", label: "Flipkart Minutes" },
+                          { value: "BigBasket", label: "BigBasket" },
+                        ]}
+                      />
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-slate-700">

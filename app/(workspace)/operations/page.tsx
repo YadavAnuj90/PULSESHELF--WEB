@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode, type FormEvent } from "react";
 import Link from "next/link";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
 import { apiFetch } from "@/lib/api";
+import { formatPaise } from "@/lib/money";
 import {
   RefreshCw,
   ArrowUpRight,
@@ -309,12 +310,10 @@ const tabs = [
   "Returns",
 ];
 const icons = [PackageSearch, MapPin, Warehouse, FileCheck2, Plug, ListChecks, TrendingUp, Undo2];
-const btn =
-  "inline-flex items-center justify-center gap-2 bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold disabled:opacity-50 cursor-pointer";
-const box =
-  "rounded-2xl border border-slate-200 bg-white text-slate-900 p-4 space-y-3 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100";
-const input = "min-w-0 w-full border border-slate-300 rounded-lg bg-transparent px-3 py-2 text-sm";
-const muted = "text-xs text-slate-500 dark:text-slate-400";
+const btn = "ui-btn-primary";
+const box = "ui-surface-1 p-4 space-y-3";
+const input = "ui-control min-w-0 w-full px-3 py-2 text-sm";
+const muted = "text-xs workspace-note";
 const date = (x?: string) =>
   x
     ? new Date(x).toLocaleString("en-IN", {
@@ -323,8 +322,7 @@ const date = (x?: string) =>
         timeStyle: "short",
       }) + " IST"
     : "—";
-const money = (p: number) =>
-  (p / 100).toLocaleString("en-IN", { style: "currency", currency: "INR" });
+const money = (p: number) => formatPaise(p, { decimals: 2 });
 function jump(href: string, label: string) {
   return (
     <Link

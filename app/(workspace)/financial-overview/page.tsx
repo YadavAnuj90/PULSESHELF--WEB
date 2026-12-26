@@ -676,28 +676,30 @@ export default function FinancialOverview() {
             {formatInr(data.kpis.cnTiedGstr2bInr ?? 0)} matched in GSTR-2B
           </p>
         </Link>
-        <Link
-          href="/profitability"
-          className="card-corp card-interactive relative flex flex-col justify-between overflow-hidden rounded-2xl p-5"
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Net Contribution Margin
+        {data.rbac.canViewCogs && (
+          <Link
+            href="/profitability"
+            className="card-corp card-interactive relative flex flex-col justify-between overflow-hidden rounded-2xl p-5"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Net Contribution Margin
+              </p>
+              <ArrowUpRight
+                size={14}
+                className="text-slate-400 transition group-hover:text-[#059669]"
+              />
+            </div>
+            <p className="font-display mt-2 text-2xl font-bold tabular-nums text-[#0B0F14] sm:text-[26px]">
+              {netPct !== null ? `${netPct}%` : "Add cost →"}
             </p>
-            <ArrowUpRight
-              size={14}
-              className="text-slate-400 transition group-hover:text-[#059669]"
-            />
-          </div>
-          <p className="font-display mt-2 text-2xl font-bold tabular-nums text-[#0B0F14] sm:text-[26px]">
-            {data.rbac.canViewCogs && netPct !== null ? `${netPct}%` : "Restricted"}
-          </p>
-          <p className="mt-3 text-xs text-slate-500">
-            {data.rbac.canViewCogs && netInr !== null
-              ? `${formatCompactLakhs(netInr)} net profit after COGS & ads`
-              : "Margin unavailable for this role"}
-          </p>
-        </Link>
+            <p className="mt-3 text-xs text-slate-500">
+              {netInr !== null
+                ? `${formatCompactLakhs(netInr)} net profit after COGS & ads`
+                : "Add SKU cost in SKU master"}
+            </p>
+          </Link>
+        )}
 
         <Link
           href="/skus"
@@ -1102,31 +1104,30 @@ function ClaimDrawer({
             </p>
           </section>
 
-          {/* Obsidian-Emerald Exposure & Variance Card */}
-          <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs">
-            <div className="relative bg-gradient-to-br from-[#0B0F14] via-[#0F1820] to-[#082C24] px-5 py-4.5 text-white">
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/50 to-transparent" />
+          {/* Exposure & Variance Card */}
+          <section className="ui-surface-1 overflow-hidden">
+            <div className="border-b px-5 py-4" style={{ backgroundColor: "var(--ui-surface-2)", borderColor: "var(--ui-rule)" }}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-semibold tracking-[0.14em] text-emerald-300/80 uppercase">
-                    Net Outstanding Claim
+                  <p className="text-[11.5px] font-medium" style={{ color: "var(--ui-text-muted)" }}>
+                    Net outstanding claim
                   </p>
-                  <p className="font-mono mt-1.5 text-3xl font-bold tracking-tight text-white tabular-nums">
+                  <p className="ui-font-mono mt-1 text-3xl font-semibold tracking-tight tabular-nums" style={{ color: "var(--ui-text-primary)" }}>
                     {formatInr(outstanding)}
                   </p>
                 </div>
                 {outstanding > 0 && (
                   <div className="text-right">
-                    <p className="text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
-                      Dispute Window
+                    <p className="text-[11.5px] font-medium" style={{ color: "var(--ui-text-muted)" }}>
+                      Dispute window
                     </p>
                     <span
-                      className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                      className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         row.deadlineHours > 24
-                          ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
+                          ? "ui-pill-mint"
                           : row.deadlineHours > 0
-                            ? "border-amber-400/30 bg-amber-500/15 text-amber-200"
-                            : "border-rose-400/30 bg-rose-500/15 text-rose-200"
+                            ? "ui-pill-amber"
+                            : "ui-pill-coral"
                       }`}
                     >
                       <Clock3 size={12} />

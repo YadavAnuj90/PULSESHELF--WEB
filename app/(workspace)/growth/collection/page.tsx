@@ -206,7 +206,7 @@ function Collection({ writable }: { writable: boolean }) {
       {!data && !error && <p role="status">Checking marketplace data…</p>}
       {data && market && (
         <>
-          <section className="band-navy-aurora grid grid-cols-2 gap-5 rounded-2xl p-6 text-white md:grid-cols-4">
+          <section className="ui-surface-1 grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x md:grid-cols-4" style={{ borderColor: "var(--ui-rule)" }}>
             {[
               [expected ? String(expected - gaps) + " / " + expected : "—", "Fresh targets"],
               [gaps, "Coverage gaps"],
@@ -216,9 +216,9 @@ function Collection({ writable }: { writable: boolean }) {
               ],
               [sources.filter((s) => s.outcome === "Failed").length, "Failed feeds"],
             ].map(([val, label]) => (
-              <div key={label}>
-                <p className="text-xs text-emerald-100">{label}</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">{val}</p>
+              <div key={String(label)} className="px-5 py-4" style={{ borderColor: "var(--ui-rule)" }}>
+                <p className="text-[12px] font-medium" style={{ color: "var(--ui-text-muted)" }}>{label}</p>
+                <p className="ui-font-mono mt-1.5 text-[22px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>{val}</p>
               </div>
             ))}
           </section>

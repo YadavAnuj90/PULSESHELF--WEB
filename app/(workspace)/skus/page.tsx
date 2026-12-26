@@ -22,6 +22,8 @@ import {
   WorkspaceLoadError,
 } from "@/components/WorkspaceProvider";
 import { ApiClientError, apiFetch, cachedApiFetch, getCachedApi } from "@/lib/api";
+import { canShowCostUi } from "@/lib/rbac";
+import { Select } from "@/components/ui-v2";
 
 type SupplyModel = "OUTRIGHT" | "SOR";
 type GstSlab = 0 | 5 | 12 | 18 | 28;
@@ -498,7 +500,9 @@ export default function SkusPage() {
                 <th className="px-5 py-3.5 font-semibold">Internal SKU</th>
                 <th className="px-5 py-3.5 font-semibold">Product Title</th>
                 <th className="px-5 py-3.5 font-semibold">Supply Model</th>
-                <th className="px-5 py-3.5 font-semibold">MRP / COGS</th>
+                <th className="px-5 py-3.5 font-semibold">
+                  {canShowCostUi(me?.rbac?.effectiveRole ?? me?.user.role) ? "MRP / COGS" : "MRP"}
+                </th>
                 <th className="px-5 py-3.5 font-semibold">HSN &amp; GST</th>
                 <th className="px-5 py-3.5 font-semibold">Channel Mappings</th>
                 <th className="px-5 py-3.5 text-right font-semibold">Actions</th>
@@ -528,19 +532,27 @@ export default function SkusPage() {
                     </span>
                   </td>
                   <td className="px-5 py-4">
-                    <p className="font-semibold text-[#0B0F14]">₹{sku.mrp}</p>
-                    {data.canViewCogs &&
-                    sku.baseCogs !== null &&
-                    sku.baseCogs !== undefined &&
-                    Number.isFinite(sku.baseCogs) ? (
-                      <p className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        COGS: ₹{sku.baseCogs.toLocaleString("en-IN")}
-                      </p>
-                    ) : (
-                      <p className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
-                        <Lock size={10} /> COGS: Restricted
-                      </p>
-                    )}
+                    <p className="font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                      ₹{sku.mrp.toLocaleString("en-IN")}
+                    </p>
+                    {data.canViewCogs && canShowCostUi(me?.rbac?.effectiveRole ?? me?.user.role) ? (
+                      sku.baseCogs !== null &&
+                      sku.baseCogs !== undefined &&
+                      Number.isFinite(sku.baseCogs) ? (
+                        <p className="ui-font-mono text-[11px] tabular-nums" style={{ color: "var(--ui-text-muted)" }}>
+                          COGS: ₹{sku.baseCogs.toLocaleString("en-IN")}
+                        </p>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(sku)}
+                          className="text-[11px] font-medium underline underline-offset-2"
+                          style={{ color: "var(--ui-brand-text)" }}
+                        >
+                          Add cost →
+                        </button>
+                      )
+                    ) : null}
                   </td>
                   <td className="px-5 py-4">
                     <p className="font-mono text-slate-700">{sku.hsnCode}</p>
@@ -642,15 +654,16 @@ export default function SkusPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">Supply Model *</label>
-                <select
+                <Select
+                  label="Supply model"
+                  ariaLabel="Supply model"
                   value={supplyModel}
-                  onChange={(e) => setSupplyModel(e.target.value as SupplyModel)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
-                >
-                  <option value="OUTRIGHT">OUTRIGHT (PO → GRN → Credit Days)</option>
-                  <option value="SOR">SOR (Sale-or-Return Inventory)</option>
-                </select>
+                  onChange={(v) => setSupplyModel(v as SupplyModel)}
+                  options={[
+                    { value: "OUTRIGHT", label: "OUTRIGHT", hint: "PO → GRN → Credit days" },
+                    { value: "SOR", label: "SOR", hint: "Sale-or-return inventory" },
+                  ]}
+                />
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-medium text-slate-600">Product Title *</label>
@@ -672,16 +685,20 @@ export default function SkusPage() {
                   className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">Base COGS (₹) *</label>
-                <input
-                  required
-                  type="number"
-                  value={baseCogs}
-                  onChange={(e) => setBaseCogs(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
-                />
-              </div>
+              {canShowCostUi(me?.rbac?.effectiveRole ?? me?.user.role) && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium" style={{ color: "var(--ui-text-muted)" }}>
+                    Base COGS (₹) *
+                  </label>
+                  <input
+                    required
+                    type="number"
+                    value={baseCogs}
+                    onChange={(e) => setBaseCogs(e.target.value)}
+                    className="w-full rounded-xl border px-3 py-2.5 text-xs outline-none"
+                  />
+                </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">HSN Code *</label>
                 <input
@@ -692,18 +709,16 @@ export default function SkusPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">GST Slab *</label>
-                <select
-                  value={gstSlab}
-                  onChange={(e) => setGstSlab(Number(e.target.value) as GstSlab)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
-                >
-                  {[0, 5, 12, 18, 28].map((s) => (
-                    <option key={s} value={s}>
-                      {s}% GST
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  label="GST slab"
+                  ariaLabel="GST slab"
+                  value={String(gstSlab)}
+                  onChange={(v) => setGstSlab(Number(v) as GstSlab)}
+                  options={[0, 5, 12, 18, 28].map((s) => ({
+                    value: String(s),
+                    label: `${s}% GST`,
+                  }))}
+                />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">Shelf-Life (Days)</label>

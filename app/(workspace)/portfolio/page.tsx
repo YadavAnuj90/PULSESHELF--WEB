@@ -253,27 +253,24 @@ export default function PortfolioHqPage() {
           </p>
         </div>
 
-        <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-          <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              Tax &amp; Rate-Card Exposure
+        {data.totalTaxGapInr !== null && (
+          <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-[12px] font-medium" style={{ color: "var(--ui-text-muted)" }}>
+                Tax &amp; rate-card exposure
+              </p>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={{ backgroundColor: "var(--ui-brand-wash)", color: "var(--ui-brand-text)" }}>
+                <TrendingUp size={16} />
+              </span>
+            </div>
+            <p className="ui-font-mono mt-3 text-2xl font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>
+              {formatInr(data.totalTaxGapInr + (data.totalCommissionCreepInr ?? 0))}
             </p>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#059669]">
-              <TrendingUp size={16} />
-            </span>
+            <p className="mt-2 text-xs" style={{ color: "var(--ui-text-muted)" }}>
+              Tax Gap: {formatInr(data.totalTaxGapInr)} · Drift: {formatInr(data.totalCommissionCreepInr ?? 0)}
+            </p>
           </div>
-          <p className="font-display mt-3 text-2xl font-bold text-[#0B0F14] tabular-nums sm:text-[26px]">
-            {data.totalTaxGapInr !== null
-              ? formatInr(data.totalTaxGapInr + (data.totalCommissionCreepInr ?? 0))
-              : "Role Restricted"}
-          </p>
-          <p className="mt-2 text-xs text-slate-500">
-            {data.totalTaxGapInr !== null
-              ? `Tax Gap: ${formatInr(data.totalTaxGapInr)} · Drift: ${formatInr(data.totalCommissionCreepInr ?? 0)}`
-              : "Statutory & Commission drift visible to Founder / CA seats"}
-          </p>
-        </div>
+        )}
       </div>
 
       {/* Consolidated Brand Matrix */}
@@ -391,7 +388,7 @@ export default function PortfolioHqPage() {
                         </div>
                       </div>
                     ) : (
-                      <span className="text-slate-400">Restricted</span>
+                      <span style={{ color: "var(--ui-text-subtle)" }}>—</span>
                     )}
                   </td>
 
@@ -401,7 +398,8 @@ export default function PortfolioHqPage() {
                         type="button"
                         disabled={downloadingOrgId === b.id}
                         onClick={() => handleDownloadExecutivePdf(b)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-[#0B0F14] via-[#047857] to-[#059669] px-3 py-1.5 text-[11px] font-semibold text-white shadow-xs transition hover:opacity-95 disabled:opacity-50"
+                        className="ui-btn-primary px-3 py-1.5 text-[11px]"
+                        style={{ minHeight: "30px" }}
                       >
                         <Download size={12} />
                         {downloadingOrgId === b.id ? "Building..." : "Client PDF"}

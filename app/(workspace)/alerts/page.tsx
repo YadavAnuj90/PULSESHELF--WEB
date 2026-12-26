@@ -306,7 +306,7 @@ const CHANNEL_META: Record<ChannelType, { label: string; placeholder: string; hi
 };
 
 function fmtInr(n: number | null) {
-  if (n === null) return "Restricted";
+  if (n === null) return "—";
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
@@ -693,56 +693,66 @@ function AlertDesk() {
       subtitle="Predictive 6–72h stockout detection, 8-channel delivery, duplicate suppression & accountable incident resolution"
     >
       <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
-        {/* Obsidian Hero Command Header */}
-        <section className="rounded-2xl border border-emerald-950/60 bg-gradient-to-br from-[#061812] via-[#072219] to-[#0B1915] p-5 text-white shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                <BellRing className="h-3 w-3" />{" "}
+        {/* Pantone Executive Command Strip */}
+        <section className="ui-surface-1 overflow-hidden">
+          <div
+            className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5"
+            style={{ borderColor: "var(--ui-rule)" }}
+          >
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
+                Stockout watchlist
+              </p>
+              <p className="mt-0.5 text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
                 {data?.rules.intervalMinutes && data.schedulerEnabled
-                  ? "Automatic checks every " + data.rules.intervalMinutes + " min"
-                  : "Manual checks"}
-              </div>
-              <h2 className="mt-2 text-xl font-semibold tracking-tight">Stockout watchlist</h2>
-              <p className="mt-1 max-w-2xl text-xs text-slate-300">
-                Run a check to assign incidents and notify enabled channels. A fresh stock reading must
-                clear the shortage before closure. Daily exposure uses MRP and sales velocity, counted
-                once per store and SKU.
+                  ? `Automatic checks every ${data.rules.intervalMinutes} min`
+                  : "Manual checks"} · A fresh reading must clear each shortage before closure.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
+                type="button"
                 onClick={() => void downloadCsv("alerts")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15"
+                className="ui-btn-secondary px-2.5 text-[12px]"
+                style={{ minHeight: "32px" }}
               >
                 <Download className="h-3.5 w-3.5" /> Alerts CSV
               </button>
               <button
+                type="button"
                 onClick={() => void downloadCsv("incidents")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15"
+                className="ui-btn-secondary px-2.5 text-[12px]"
+                style={{ minHeight: "32px" }}
               >
                 <Download className="h-3.5 w-3.5" /> Incidents CSV
               </button>
               <button
+                type="button"
                 onClick={() => void load()}
                 disabled={loading || busy}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15"
+                className="ui-btn-secondary px-2.5 text-[12px]"
+                style={{ minHeight: "32px" }}
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
               </button>
               <button
+                type="button"
                 onClick={() => void runEvaluate()}
                 disabled={busy || loading || !data}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-[#04140e] shadow-sm hover:bg-emerald-400 disabled:opacity-50"
+                className="ui-btn-primary px-3 text-[12px]"
+                style={{ minHeight: "32px" }}
               >
-                <Play className="h-3.5 w-3.5" /> Run Alert Evaluation
+                <Play className="h-3.5 w-3.5" /> Run evaluation
               </button>
             </div>
           </div>
 
           {/* KPI Strip */}
           {data && (
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div
+              className="grid grid-cols-2 divide-y sm:grid-cols-3 sm:divide-y-0 sm:divide-x lg:grid-cols-6"
+              style={{ borderColor: "var(--ui-rule)" }}
+            >
               {[
                 {
                   label: "Active alerts",
@@ -777,13 +787,14 @@ function AlertDesk() {
               ].map((kpi) => (
                 <div
                   key={kpi.label}
-                  className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5"
+                  className="px-4 py-3.5"
+                  style={{ borderColor: "var(--ui-rule)" }}
                 >
-                  <div className="text-[11px] font-medium text-slate-400">{kpi.label}</div>
-                  <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-white">
+                  <div className="text-[11.5px] font-medium" style={{ color: "var(--ui-text-muted)" }}>{kpi.label}</div>
+                  <div className="ui-font-mono mt-1 text-[20px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>
                     {kpi.value}
                   </div>
-                  <div className="text-[11px] text-emerald-300/90">{kpi.sub}</div>
+                  <div className="text-[11px]" style={{ color: "var(--ui-text-subtle)" }}>{kpi.sub}</div>
                 </div>
               ))}
             </div>

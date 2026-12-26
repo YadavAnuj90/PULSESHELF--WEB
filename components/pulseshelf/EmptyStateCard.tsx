@@ -12,17 +12,20 @@ export function EmptyStateCard({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="card-corp flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-[#047857]">
-        <Icon size={22} />
+    <div className="ui-surface-1 flex flex-col items-center justify-center px-6 py-10 text-center">
+      <span
+        className="flex h-11 w-11 items-center justify-center rounded-xl"
+        style={{ backgroundColor: "var(--ui-brand-wash)", color: "var(--ui-brand-text)" }}
+      >
+        <Icon size={20} />
       </span>
-      <h3 className="font-display mt-4 text-base font-bold text-[#0B0F14]">
+      <h3 className="ui-font-display mt-3.5 text-[16px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
         {title}
       </h3>
-      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-500">
+      <p className="mt-1 max-w-md text-[12.5px] leading-5" style={{ color: "var(--ui-text-muted)" }}>
         {description}
       </p>
-      {action && <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">{action}</div>}
+      {action && <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div>}
     </div>
   );
 }
