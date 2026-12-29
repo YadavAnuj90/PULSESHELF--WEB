@@ -1,36 +1,61 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   ArrowUpRight,
   Bot,
+  Boxes,
+  Check,
   CheckCircle2,
   ClipboardCheck,
+  Clock3,
+  Coins,
+  Copy,
   Download,
   FileDiff,
   FileSearch,
   FileText,
   Gauge,
+  Landmark,
   Loader2,
   Play,
   RefreshCw,
+  RotateCcw,
   Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
+  TrendingUp,
+  Zap,
 } from "lucide-react";
 import {
   WorkspacePageFrame,
   WorkspaceSectionLoader,
   useWorkspace,
 } from "@/components/WorkspaceProvider";
+import {
+  DetailDrawer,
+  Select,
+  StatusPill,
+  type SelectOption,
+  type StatusTone,
+} from "@/components/ui-v2";
 import { ApiClientError, apiFetch } from "@/lib/api";
-import { useTabSync } from "@/lib/use-tab-sync";
+import {
+  formatInr,
+  formatInrDetailed,
+  formatPaise,
+} from "@/lib/money";
+import { normalizeRole } from "@/lib/rbac";
+import { dispatchTabChange, useTabSync } from "@/lib/use-tab-sync";
 
 type TabId = "copilot" | "predictive" | "agreements" | "automation";
 type PlatformName = "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
@@ -340,11 +365,70 @@ const SAMPLE_AGREEMENT_NEW = [
   "RTV reverse logistics freight shall be 100% borne by brand",
 ].join("\n");
 
-const ALLOWED_TABS: readonly TabId[] = ["copilot", "predictive", "agreements", "automation"];
+const ALLOWED_TABS: readonly TabId[] = [
+  "copilot",
+  "predictive",
+  "agreements",
+  "automation",
+];
 
-function fmtInr(n: number): string {
-  const sign = n < 0 ? "-" : "";
-  return `${sign}₹${Math.abs(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const AGREEMENT_PLATFORM_OPTIONS: SelectOption[] = [
+  { value: "Blinkit", label: "Blinkit" },
+  { value: "Zepto", label: "Zepto" },
+  { value: "Instamart", label: "Swiggy Instamart" },
+  { value: "BigBasket", label: "BigBasket" },
+  { value: "Minutes", label: "Flipkart Minutes" },
+];
+
+const GMV_PRESETS: readonly { label: string; value: string }[] = [
+  { label: "₹1Cr", value: "10000000" },
+  { label: "₹5Cr", value: "50000000" },
+  { label: "₹10Cr", value: "100000000" },
+  { label: "₹25Cr", value: "250000000" },
+];
+
+const MONOGRAM_INFO: Record<
+  PlatformName,
+  { code: string; bg: string; fg: string }
+> = {
+  Blinkit: {
+    code: "b",
+    bg: "var(--ui-plat-blinkit-bg)",
+    fg: "var(--ui-plat-blinkit-fg)",
+  },
+  Zepto: {
+    code: "Z",
+    bg: "var(--ui-plat-zepto-bg)",
+    fg: "var(--ui-plat-zepto-fg)",
+  },
+  Instamart: {
+    code: "S",
+    bg: "var(--ui-plat-instamart-bg)",
+    fg: "var(--ui-plat-instamart-fg)",
+  },
+  BigBasket: {
+    code: "bb",
+    bg: "var(--ui-plat-bigbasket-bg)",
+    fg: "var(--ui-plat-bigbasket-fg)",
+  },
+  Minutes: {
+    code: "F",
+    bg: "var(--ui-plat-minutes-bg)",
+    fg: "var(--ui-plat-minutes-fg)",
+  },
+};
+
+function decisionTone(status: DecisionRecord["status"]): StatusTone {
+  switch (status) {
+    case "EXECUTED":
+      return "mint";
+    case "APPROVED":
+      return "sky";
+    case "REJECTED":
+      return "coral";
+    case "PROPOSED":
+      return "amber";
+  }
 }
 
 export default function AiIntelligencePage() {
@@ -358,10 +442,20 @@ export default function AiIntelligencePage() {
 
 function IntelligenceWorkspace() {
   const { me } = useWorkspace();
+  const router = useRouter();
   const activeOrg = me?.activeOrganization;
   const user = me?.user;
   const [tab, setTab] = useState<TabId>("copilot");
   useTabSync<TabId>("/intelligence", ALLOWED_TABS, setTab);
+
+  function selectTab(next: TabId) {
+    setTab(next);
+    dispatchTabChange("/intelligence", next);
+    router.replace(
+      next === "copilot" ? "/intelligence" : `/intelligence?tab=${next}`,
+      { scroll: false },
+    );
+  }
 
   // Copilot state
   const [prompts, setPrompts] = useState<string[]>([
@@ -375,13 +469,14 @@ function IntelligenceWorkspace() {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [copilotHistory, setCopilotHistory] = useState<CopilotResponse[]>([]);
+  const [copiedAnswerIdx, setCopiedAnswerIdx] = useState<number | null>(null);
 
   // Predictive state
   const [predictive, setPredictive] = useState<PredictiveResponse | null>(null);
   const [loadingPredictive, setLoadingPredictive] = useState(false);
 
   // Agreements state
-  const [sales, setSales] = useState("");
+  const [sales, setSales] = useState("50000000");
   const [agPlatform, setAgPlatform] = useState<PlatformName>("Blinkit");
   const [agText, setAgText] = useState(SAMPLE_AGREEMENT_NEW);
   const [baseText, setBaseText] = useState(SAMPLE_AGREEMENT_BASE);
@@ -396,21 +491,22 @@ function IntelligenceWorkspace() {
   const [execReport, setExecReport] = useState<ExecutiveReport | null>(null);
   const [accuracy, setAccuracy] = useState<AccuracySummary | null>(null);
   const [evidencePrep, setEvidencePrep] = useState<EvidencePrepResult | null>(null);
+  const [copiedDraft, setCopiedDraft] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
 
-  const role = me?.rbac?.effectiveRole ?? user?.role;
+  const role = normalizeRole(me?.rbac?.effectiveRole ?? user?.role);
   const isFinanceApprover = role === "founder" || role === "ca";
-
   const canReadDashboard = isFinanceApprover || role === "ops";
   const loadRecommendations = !canReadDashboard && tab === "automation";
 
   useEffect(() => {
     if (!activeOrg?.id) return;
-    // Keep the built-in questions when suggested prompts are unavailable.
     void apiFetch<{ prompts: string[] }>("/api/ai/copilot/prompts")
-      .then(({ prompts }) => setPrompts(prompts))
+      .then(({ prompts: list }) => {
+        if (list?.length) setPrompts(list);
+      })
       .catch(() => {});
   }, [activeOrg?.id]);
 
@@ -419,7 +515,9 @@ function IntelligenceWorkspace() {
     setErrorMsg("");
     try {
       if (!canReadDashboard) {
-        const overview = await apiFetch<PredictiveResponse>("/api/ai/predictive/overview");
+        const overview = await apiFetch<PredictiveResponse>(
+          "/api/ai/predictive/overview",
+        );
         setPredictive(overview);
         if (loadRecommendations) {
           const actions = await apiFetch<{
@@ -446,11 +544,15 @@ function IntelligenceWorkspace() {
       setExecReport(d.report);
       setAccuracy(null);
       if (isFinanceApprover) {
-        const accRes = await apiFetch<{ ok: true } & AccuracySummary>("/api/ai/accuracy");
+        const accRes = await apiFetch<{ ok: true } & AccuracySummary>(
+          "/api/ai/accuracy",
+        );
         setAccuracy(accRes);
       }
     } catch (e) {
-      setErrorMsg(e instanceof ApiClientError ? e.message : "Failed to load AI Intelligence.");
+      setErrorMsg(
+        e instanceof ApiClientError ? e.message : "Failed to load AI Intelligence.",
+      );
     } finally {
       setLoadingPredictive(false);
     }
@@ -486,31 +588,39 @@ function IntelligenceWorkspace() {
     setErrorMsg("");
     try {
       const [anRes, cmpRes] = await Promise.all([
-        apiFetch<{ ok: true; analysis: AgreementAnalysis }>("/api/ai/agreements/analyze", {
-          method: "POST",
-          body: JSON.stringify({
-            platform: agPlatform,
-            annualGmvInr: Number(sales),
-            title: `${agPlatform} Commercial Renewal Draft`,
-            text: agText,
-          }),
-        }),
-        apiFetch<{ ok: true; comparison: AgreementComparison }>("/api/ai/agreements/compare", {
-          method: "POST",
-          body: JSON.stringify({
-            platform: agPlatform,
-            annualGmvInr: Number(sales),
-            baseTitle: `${agPlatform} Current Contract`,
-            baseText,
-            candidateTitle: `${agPlatform} Proposed Renewal`,
-            candidateText: agText,
-          }),
-        }),
+        apiFetch<{ ok: true; analysis: AgreementAnalysis }>(
+          "/api/ai/agreements/analyze",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              platform: agPlatform,
+              annualGmvInr: Number(sales),
+              title: `${agPlatform} Commercial Renewal Draft`,
+              text: agText,
+            }),
+          },
+        ),
+        apiFetch<{ ok: true; comparison: AgreementComparison }>(
+          "/api/ai/agreements/compare",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              platform: agPlatform,
+              annualGmvInr: Number(sales),
+              baseTitle: `${agPlatform} Current Contract`,
+              baseText,
+              candidateTitle: `${agPlatform} Proposed Renewal`,
+              candidateText: agText,
+            }),
+          },
+        ),
       ]);
       setAnalysis(anRes.analysis);
       setComparison(cmpRes.comparison);
     } catch (e) {
-      setErrorMsg(e instanceof ApiClientError ? e.message : "Agreement analysis failed.");
+      setErrorMsg(
+        e instanceof ApiClientError ? e.message : "Agreement analysis failed.",
+      );
     } finally {
       setAnalyzingAg(false);
     }
@@ -540,7 +650,9 @@ function IntelligenceWorkspace() {
       setBanner(`Queued "${s.title}" for mandatory human approval.`);
       await loadCoreData();
     } catch (e) {
-      setErrorMsg(e instanceof ApiClientError ? e.message : "Failed to propose action.");
+      setErrorMsg(
+        e instanceof ApiClientError ? e.message : "Failed to propose action.",
+      );
     } finally {
       setBusyId(null);
     }
@@ -556,7 +668,9 @@ function IntelligenceWorkspace() {
       );
       setEvidencePrep(res);
     } catch (e) {
-      setErrorMsg(e instanceof ApiClientError ? e.message : "Could not prepare evidence pack.");
+      setErrorMsg(
+        e instanceof ApiClientError ? e.message : "Could not prepare evidence pack.",
+      );
     } finally {
       setBusyId(null);
     }
@@ -611,7 +725,9 @@ function IntelligenceWorkspace() {
 
   function downloadExecutiveMarkdown() {
     if (!execReport) return;
-    const blob = new Blob([execReport.markdownReport], { type: "text/markdown;charset=utf-8" });
+    const blob = new Blob([execReport.markdownReport], {
+      type: "text/markdown;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -620,938 +736,2423 @@ function IntelligenceWorkspace() {
     URL.revokeObjectURL(url);
   }
 
+  function copyAnswer(res: CopilotResponse, idx: number) {
+    if (typeof navigator === "undefined") return;
+    const text = `Q: ${res.question}\n\n${res.answer}\n\nFormula: ${res.formula}`;
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopiedAnswerIdx(idx);
+      setTimeout(() => setCopiedAnswerIdx(null), 1600);
+    });
+  }
+
+  function copyEvidenceEmail() {
+    if (!evidencePrep || typeof navigator === "undefined") return;
+    const text = `Subject: ${evidencePrep.draftEmailSubject}\n\n${evidencePrep.draftEmailBody}`;
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopiedDraft(true);
+      setTimeout(() => setCopiedDraft(false), 1600);
+    });
+  }
+
+  /* Formatted KPI details */
+  const recDet = formatInrDetailed(
+    predictive?.summary.expectedRecoveryInr ?? 0,
+    { compact: true },
+  );
+  const leakDet = formatInrDetailed(
+    predictive?.summary.predicted30dLeakageInr ?? 0,
+    { compact: true },
+  );
+  const cashDet = formatInrDetailed(
+    predictive?.summary.projected30dCashInflowInr ?? 0,
+    { compact: true },
+  );
+  const expDet = formatInrDetailed(
+    predictive?.summary.projectedExpiryLossInr ?? 0,
+    { compact: true },
+  );
+
+  const maxCashBucket = useMemo(() => {
+    const vals = (predictive?.cashFlowForecast.buckets ?? []).map(
+      (b) => b.totalProjectedInflowInr,
+    );
+    return Math.max(1, ...vals);
+  }, [predictive?.cashFlowForecast.buckets]);
+
+  const maxLeakageForecast = useMemo(() => {
+    const vals = (predictive?.revenueLeakageForecast ?? []).map(
+      (r) => r.predictedNext30dLeakageInr,
+    );
+    return Math.max(1, ...vals);
+  }, [predictive?.revenueLeakageForecast]);
+
+  const pendingApprovals = decisions.filter(
+    (d) => d.status === "PROPOSED" || d.status === "APPROVED",
+  ).length;
+
   return (
     <WorkspacePageFrame
-      title="AI Financial Intelligence"
-      subtitle="Grounded Finance Copilot · 9 Predictive Models · Commercial Agreement AI · Human-Controlled Automation"
+      title="AI intelligence"
+      subtitle="Cited finance copilot, 9 predictive models, commercial agreement review, and human-approved automation."
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {execReport && (
             <button
               type="button"
               onClick={downloadExecutiveMarkdown}
-              className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
+              className="ui-btn-secondary px-3 text-[12px]"
+              style={{ minHeight: "34px" }}
             >
-              <Download size={14} /> Executive Brief (.md)
+              <Download size={13.5} />
+              <span>Executive Brief (.md)</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => void loadCoreData()}
             disabled={loadingPredictive}
-            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
+            className="ui-btn-primary px-3.5 text-[12px]"
+            style={{ minHeight: "34px" }}
           >
-            <RefreshCw size={14} className={loadingPredictive ? "animate-spin" : ""} />
-            Refresh Models
+            <RefreshCw
+              size={13.5}
+              className={loadingPredictive ? "animate-spin" : ""}
+            />
+            <span>Refresh Models</span>
           </button>
         </div>
       }
     >
-      <p className="mb-4 text-xs leading-5 text-slate-600">
-        Finance supplies posted invoice balances and due dates. Recovery, leakage, inventory risk
-        and margins are estimates based on available records. Review source documents in Claims
-        before approving a packet.
-      </p>
-      {/* Inline notices */}
-      {banner && (
-        <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
-          <CheckCircle2 size={15} /> {banner}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
-          <AlertTriangle size={15} /> {errorMsg}
-        </div>
-      )}
-
-      {/* Top KPI Summary Strip */}
-      {predictive && (
-        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="card-corp rounded-2xl p-4">
-            <p className="text-xs font-medium text-slate-500">Estimated claim recovery</p>
-            <p className="mt-1 font-mono text-2xl font-extrabold text-emerald-700 tabular-nums">
-              {fmtInr(predictive.summary.expectedRecoveryInr)}
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-slate-500">
-              {predictive.summary.avgRecoveryProbabilityPct}% estimated share recoverable
-            </p>
-          </div>
-          <div className="card-corp rounded-2xl p-4">
-            <p className="text-xs font-medium text-slate-500">Predicted 30-Day Leakage</p>
-            <p className="mt-1 font-mono text-2xl font-extrabold text-rose-700 tabular-nums">
-              {fmtInr(predictive.summary.predicted30dLeakageInr)}
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-slate-500">
-              {predictive.summary.abnormalDeductionCount} abnormal MAD outlier(s)
-            </p>
-          </div>
-          <div className="card-corp rounded-2xl p-4">
-            <p className="text-xs font-medium text-slate-500">Invoices due in 30 days</p>
-            <p className="mt-1 font-mono text-2xl font-extrabold text-slate-900 tabular-nums">
-              {predictive.cashFlowForecast.invoiceCount
-                ? fmtInr(predictive.summary.projected30dCashInflowInr)
-                : "No invoices"}
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-amber-700">
-              {predictive.cashFlowForecast.invoiceCount
-                ? fmtInr(predictive.cashFlowForecast.overdueReceivablesInr) + " overdue in Finance"
-                : "Post invoices in Finance"}
-            </p>
-          </div>
-          <div className="card-corp rounded-2xl p-4">
-            <p className="text-xs font-medium text-slate-500">Supply &amp; Expiry Exposure</p>
-            <p className="mt-1 font-mono text-2xl font-extrabold text-amber-700 tabular-nums">
-              {fmtInr(predictive.summary.projectedExpiryLossInr)}
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-slate-500">
-              {predictive.summary.criticalStockoutCount} stockout risk(s) ·{" "}
-              {predictive.summary.marginAlertCount} margin alert(s)
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 1: 13.1 AI Finance Copilot */}
-      {tab === "copilot" && (
-        <div className="space-y-5">
-          <div className="card-corp rounded-2xl p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Bot size={18} className="text-emerald-700" />
-                <h2 className="font-display text-base font-bold text-slate-900">
-                  Finance Copilot
-                </h2>
-              </div>
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
-                Rule-based analysis · review sources
-              </span>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleAsk();
-              }}
-              className="mt-4 flex flex-col gap-2.5 sm:flex-row"
+      <div className="min-w-0 max-w-full space-y-4">
+        {/* Inline Notices */}
+        {banner && (
+          <div
+            role="status"
+            className="ui-surface-1 flex items-center justify-between gap-2 border-l-4 px-4 py-2.5 text-[12.5px] font-medium"
+            style={{
+              borderLeftColor: "var(--ui-mint-text)",
+              backgroundColor: "var(--ui-mint-wash)",
+              color: "var(--ui-mint-text)",
+            }}
+          >
+            <span className="flex items-center gap-2">
+              <CheckCircle2 size={15} />
+              <span>{banner}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setBanner("")}
+              className="text-[11.5px] underline"
             >
-              <input
-                type="text"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Ask: Why did my Blinkit profitability decrease? Which deductions should I dispute today?"
-                className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
-              />
-              <button
-                type="submit"
-                disabled={asking || !question.trim()}
-                className="btn-primary inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold disabled:opacity-60"
-              >
-                {asking ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                Ask Copilot
-              </button>
-            </form>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {errorMsg && (
+          <div
+            role="alert"
+            className="ui-surface-1 flex items-center justify-between gap-2 border-l-4 px-4 py-2.5 text-[12.5px] font-medium"
+            style={{
+              borderLeftColor: "var(--ui-coral-text)",
+              backgroundColor: "var(--ui-coral-wash)",
+              color: "var(--ui-coral-text)",
+            }}
+          >
+            <span className="flex items-center gap-2">
+              <AlertTriangle size={15} />
+              <span>{errorMsg}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setErrorMsg("")}
+              className="text-[11.5px] underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
-            {/* Quick Executive Prompt Chips */}
-            <div className="mt-4 flex flex-wrap gap-2">
-              {prompts.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => void handleAsk(p)}
-                  className="cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800"
+        {/* ROW 1: 4 SEMANTIC GRADIENT HERO KPI CARDS */}
+        {predictive && (
+          <section
+            aria-label="Predictive intelligence summary"
+            className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            {/* Card 1: Estimated Claim Recovery (Sovereign-Jade Mint Tint) */}
+            <button
+              type="button"
+              onClick={() => selectTab("predictive")}
+              className="ui-kpi-tint-mint flex min-w-0 items-start gap-3.5 p-4 text-left transition-transform hover:-translate-y-0.5"
+            >
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "var(--ui-kpi-mint-icon-bg)",
+                  color: "var(--ui-mint-text)",
+                }}
+              >
+                <Coins size={19} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className="text-[12.5px] font-medium"
+                  style={{ color: "var(--ui-text-muted)" }}
                 >
-                  {p}
+                  Estimated Claim Recovery
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
+                  <span
+                    className="ui-font-mono text-[22px] font-bold leading-7 tracking-tight tabular-nums"
+                    style={{ color: "var(--ui-mint-text)" }}
+                    title={recDet.fullText}
+                  >
+                    {formatInr(predictive.summary.expectedRecoveryInr)}
+                  </span>
+                  <StatusPill
+                    label={`${predictive.summary.avgRecoveryProbabilityPct}% win`}
+                    tone="mint"
+                    hideIcon
+                  />
+                </div>
+                <p
+                  className="mt-1 truncate text-[11.5px]"
+                  style={{ color: "var(--ui-text-subtle)" }}
+                >
+                  Probability-weighted across open claims
+                </p>
+              </div>
+            </button>
+
+            {/* Card 2: Predicted 30-Day Leakage (Coral Blush Tint) */}
+            <button
+              type="button"
+              onClick={() => selectTab("predictive")}
+              className="ui-kpi-tint-coral flex min-w-0 items-start gap-3.5 p-4 text-left transition-transform hover:-translate-y-0.5"
+            >
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "var(--ui-kpi-coral-icon-bg)",
+                  color: "var(--ui-coral-text)",
+                }}
+              >
+                <AlertTriangle size={19} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className="text-[12.5px] font-medium"
+                  style={{ color: "var(--ui-text-muted)" }}
+                >
+                  Predicted 30-Day Leakage
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
+                  <span
+                    className="ui-font-mono text-[22px] font-bold leading-7 tracking-tight tabular-nums"
+                    style={{ color: "var(--ui-coral-text)" }}
+                    title={leakDet.fullText}
+                  >
+                    {formatInr(predictive.summary.predicted30dLeakageInr)}
+                  </span>
+                  {predictive.summary.abnormalDeductionCount > 0 && (
+                    <StatusPill
+                      label={`${predictive.summary.abnormalDeductionCount} MAD`}
+                      tone="coral"
+                    />
+                  )}
+                </div>
+                <p
+                  className="mt-1 truncate text-[11.5px]"
+                  style={{ color: "var(--ui-text-subtle)" }}
+                >
+                  {predictive.summary.abnormalDeductionCount} abnormal deduction outlier(s)
+                </p>
+              </div>
+            </button>
+
+            {/* Card 3: Scheduled 30-Day Invoices (Cerulean Sky Tint) */}
+            <Link
+              href={isFinanceApprover ? "/finance" : "/reconciliation"}
+              className="ui-kpi-tint-sky flex min-w-0 items-start gap-3.5 p-4 transition-transform hover:-translate-y-0.5"
+            >
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "var(--ui-kpi-sky-icon-bg)",
+                  color: "var(--ui-sky-text)",
+                }}
+              >
+                <Landmark size={19} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className="text-[12.5px] font-medium"
+                  style={{ color: "var(--ui-text-muted)" }}
+                >
+                  Invoices Due in 30 Days
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
+                  <span
+                    className="ui-font-mono text-[22px] font-bold leading-7 tracking-tight tabular-nums"
+                    style={{ color: "var(--ui-text-primary)" }}
+                    title={cashDet.fullText}
+                  >
+                    {predictive.cashFlowForecast.invoiceCount
+                      ? cashDet.text
+                      : "No invoices"}
+                  </span>
+                  <StatusPill
+                    label={
+                      predictive.cashFlowForecast.invoiceCount
+                        ? `${predictive.cashFlowForecast.invoiceCount} open`
+                        : "Finance desk"
+                    }
+                    tone="sky"
+                    hideIcon
+                  />
+                </div>
+                <p
+                  className="mt-1 truncate text-[11.5px]"
+                  style={{ color: "var(--ui-text-subtle)" }}
+                >
+                  {predictive.cashFlowForecast.invoiceCount
+                    ? `${formatInr(predictive.cashFlowForecast.overdueReceivablesInr)} overdue receivables`
+                    : "Post invoices in Finance desk →"}
+                </p>
+              </div>
+            </Link>
+
+            {/* Card 4: Supply, Stockout & Expiry Exposure (Royal Iris Tint) */}
+            <button
+              type="button"
+              onClick={() => selectTab("predictive")}
+              className="ui-kpi-tint-brand flex min-w-0 items-start gap-3.5 p-4 text-left transition-transform hover:-translate-y-0.5"
+            >
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                style={{
+                  backgroundColor: "var(--ui-kpi-brand-icon-bg)",
+                  color: "var(--ui-brand-text)",
+                }}
+              >
+                <Boxes size={19} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className="text-[12.5px] font-medium"
+                  style={{ color: "var(--ui-text-muted)" }}
+                >
+                  Supply &amp; Expiry Exposure
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
+                  <span
+                    className="ui-font-mono text-[22px] font-bold leading-7 tracking-tight tabular-nums"
+                    style={{ color: "var(--ui-text-primary)" }}
+                    title={expDet.fullText}
+                  >
+                    {expDet.text}
+                  </span>
+                  {(predictive.summary.criticalStockoutCount > 0 ||
+                    predictive.summary.marginAlertCount > 0) && (
+                    <StatusPill
+                      label={`${predictive.summary.criticalStockoutCount + predictive.summary.marginAlertCount} signals`}
+                      tone="amber"
+                      hideIcon
+                    />
+                  )}
+                </div>
+                <p
+                  className="mt-1 truncate text-[11.5px]"
+                  style={{ color: "var(--ui-text-subtle)" }}
+                >
+                  {predictive.summary.criticalStockoutCount} stockout risk(s) ·{" "}
+                  {predictive.summary.marginAlertCount} margin alert(s)
+                </p>
+              </div>
+            </button>
+          </section>
+        )}
+
+        {/* STUDIO 4-TAB SWITCHER + GOVERNANCE DISCLOSURE */}
+        <div className="ui-surface-1 flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5">
+          <div
+            role="tablist"
+            aria-label="AI Intelligence workspaces"
+            className="flex min-w-0 flex-wrap items-center gap-1 rounded-xl p-1"
+            style={{ backgroundColor: "var(--ui-surface-2)" }}
+          >
+            {(
+              [
+                {
+                  id: "copilot" as const,
+                  label: "Finance Copilot",
+                  icon: Sparkles,
+                  badge: copilotHistory.length ? String(copilotHistory.length) : "Cited",
+                },
+                {
+                  id: "predictive" as const,
+                  label: "Predictive Radar",
+                  icon: TrendingUp,
+                  badge: "9",
+                },
+                {
+                  id: "agreements" as const,
+                  label: "Agreement AI",
+                  icon: FileSearch,
+                  badge: renewals.length ? String(renewals.length) : "Diff",
+                },
+                {
+                  id: "automation" as const,
+                  label: "Automation",
+                  icon: ShieldCheck,
+                  badge: String(suggestions.length + pendingApprovals),
+                },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => selectTab(item.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold transition-all"
+                  style={{
+                    backgroundColor: active
+                      ? "var(--ui-brand-bg)"
+                      : "transparent",
+                    color: active
+                      ? "var(--ui-on-brand)"
+                      : "var(--ui-text-muted)",
+                    boxShadow: active ? "var(--ui-btn-bevel)" : "none",
+                  }}
+                >
+                  <Icon size={13.5} />
+                  <span>{item.label}</span>
+                  <span
+                    className="ui-font-mono rounded-full px-1.5 py-0.2 text-[10.5px]"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--ui-rail-surface-hover)"
+                        : "var(--ui-surface-3)",
+                      color: active
+                        ? "var(--ui-on-brand)"
+                        : "var(--ui-text-subtle)",
+                    }}
+                  >
+                    {item.badge}
+                  </span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
 
-          {/* Grounded Answer Thread */}
-          {copilotHistory.length === 0 && execReport && (
-            <div className="card-corp rounded-2xl p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-bold text-emerald-700 uppercase">
-                  Personalized {execReport.persona} Brief · {execReport.asOfDate}
-                </span>
-                <span className="font-mono text-[10px] text-slate-500">
-                  {execReport.cogsIncluded ? "Full P&L Access" : "COGS Masked by Role"}
-                </span>
-              </div>
-              <p className="mt-2 text-sm font-semibold text-slate-900">{execReport.headline}</p>
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
-                {execReport.sections.map((sec) => (
-                  <div
-                    key={sec.title}
-                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+          <p
+            className="text-[11.5px] leading-4"
+            style={{ color: "var(--ui-text-subtle)" }}
+          >
+            Grounded in workspace records · Consequential actions require human sign-off.
+          </p>
+        </div>
+
+        {/* =================================================================
+            TAB 1: AI FINANCE COPILOT STUDIO
+            ================================================================= */}
+        {tab === "copilot" && (
+          <div className="space-y-4">
+            {/* Luminous AI Command Composer */}
+            <section
+              className="ui-surface-1 overflow-hidden p-5"
+              style={{
+                background: "var(--ui-kpi-brand-bg)",
+                borderColor: "var(--ui-kpi-brand-border)",
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="flex h-9 w-9 items-center justify-center rounded-xl"
+                    style={{
+                      background: "var(--ui-rail-active-bg)",
+                      boxShadow: "var(--ui-rail-active-shadow)",
+                      color: "var(--ui-on-brand)",
+                    }}
                   >
-                    <p className="text-xs font-bold text-slate-900">{sec.title}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">{sec.narrative}</p>
+                    <Bot size={18} />
+                  </span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2
+                        className="text-[15.5px] font-semibold tracking-tight"
+                        style={{ color: "var(--ui-text-primary)" }}
+                      >
+                        Finance Copilot
+                      </h2>
+                      <StatusPill
+                        label="Cited ledger records"
+                        tone="mint"
+                      />
+                    </div>
+                    <p
+                      className="text-[12px]"
+                      style={{ color: "var(--ui-text-muted)" }}
+                    >
+                      Ask plain-English questions across payouts, deductions, SKUs, overdue receivables, and cash-flow horizons.
+                    </p>
                   </div>
+                </div>
+
+                {copilotHistory.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCopilotHistory([])}
+                    className="ui-btn-secondary px-2.5 text-[12px]"
+                    style={{ minHeight: "32px" }}
+                  >
+                    <Trash2 size={13} />
+                    <span>Clear thread ({copilotHistory.length})</span>
+                  </button>
+                )}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleAsk();
+                }}
+                className="mt-4 flex flex-col gap-2.5 sm:flex-row"
+              >
+                <div className="relative flex-1">
+                  <Sparkles
+                    size={15}
+                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
+                    style={{ color: "var(--ui-brand-text)" }}
+                  />
+                  <input
+                    type="text"
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    placeholder="Ask: Why did my Blinkit profitability decrease? Which deductions should I dispute today?"
+                    aria-label="Ask Finance Copilot"
+                    className="ui-control w-full pr-4 pl-10 text-[13.5px]"
+                    style={{
+                      minHeight: "42px",
+                      backgroundColor: "var(--ui-surface-1)",
+                    }}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={asking || !question.trim()}
+                  className="ui-btn-primary shrink-0 px-5 text-[13px]"
+                  style={{ minHeight: "42px" }}
+                >
+                  {asking ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Send size={14} />
+                  )}
+                  <span>Ask Copilot</span>
+                </button>
+              </form>
+
+              {/* Executive Prompt Chips */}
+              <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                <span
+                  className="text-[11px] font-semibold"
+                  style={{ color: "var(--ui-text-subtle)" }}
+                >
+                  Try asking:
+                </span>
+                {prompts.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    disabled={asking}
+                    onClick={() => void handleAsk(p)}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-[12px] font-medium transition-colors"
+                    style={{
+                      borderColor: "var(--ui-rule)",
+                      backgroundColor: "var(--ui-surface-1)",
+                      color: "var(--ui-text-primary)",
+                    }}
+                  >
+                    <span className="truncate">{p}</span>
+                    <ArrowUpRight
+                      size={12}
+                      className="shrink-0"
+                      style={{ color: "var(--ui-brand-text)" }}
+                    />
+                  </button>
                 ))}
               </div>
-            </div>
-          )}
+            </section>
 
-          {copilotHistory.map((res, idx) => (
-            <div key={`${res.intent}-${idx}`} className="card-corp rounded-2xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <p className="text-sm font-bold text-slate-900">“{res.question}”</p>
-                <div className="flex items-center gap-2 font-mono text-[10px]">
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-bold text-slate-700">
-                    {res.intent}
-                  </span>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-700">
-                    Rule-based answer · check sources
-                  </span>
-                </div>
-              </div>
-
-              <p className="mt-3 text-sm leading-relaxed text-slate-800">{res.answer}</p>
-
-              {res.keyMetrics.length > 0 && (
-                <div className="mt-4 grid gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                  {res.keyMetrics.map((km) => (
-                    <div
-                      key={km.label}
-                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"
-                    >
-                      <p className="text-[11px] font-medium text-slate-500">{km.label}</p>
-                      <p className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums">
-                        {km.value}
-                      </p>
+            {/* Conversational Cited Answers Thread */}
+            {copilotHistory.map((res, idx) => (
+              <article
+                key={`${res.intent}-${idx}`}
+                className="ui-surface-1 overflow-hidden p-5"
+              >
+                <div
+                  className="flex flex-wrap items-start justify-between gap-3 border-b pb-3.5"
+                  style={{ borderColor: "var(--ui-rule)" }}
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusPill label={res.intent} tone="brand" hideIcon />
+                      <StatusPill
+                        label={`${res.confidencePct}% grounded`}
+                        tone={res.confidencePct >= 80 ? "mint" : "amber"}
+                      />
+                      {res.cogsRestricted && (
+                        <StatusPill
+                          label="COGS masked by role"
+                          tone="neutral"
+                          hideIcon
+                        />
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
+                    <h3
+                      className="mt-2 text-[15px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      &ldquo;{res.question}&rdquo;
+                    </h3>
+                  </div>
 
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 font-mono text-[11px] text-slate-600">
-                <strong>Formula:</strong> {res.formula}
-              </div>
-
-              {res.evidenceRefs.length > 0 && (
-                <div className="mt-4">
-                  <p className="font-mono text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-                    Source records ({res.evidenceRefs.length})
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {res.evidenceRefs.map((ref) => (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => copyAnswer(res, idx)}
+                      className="ui-btn-secondary px-2.5 text-[11.5px]"
+                      style={{ minHeight: "30px" }}
+                    >
+                      {copiedAnswerIdx === idx ? (
+                        <Check
+                          size={12.5}
+                          style={{ color: "var(--ui-mint-text)" }}
+                        />
+                      ) : (
+                        <Copy size={12.5} />
+                      )}
+                      <span>{copiedAnswerIdx === idx ? "Copied" : "Copy"}</span>
+                    </button>
+                    {res.recommendedRoute && (
                       <Link
-                        key={`${ref.collection}-${ref.id}`}
-                        href={ref.route || res.recommendedRoute}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                        href={res.recommendedRoute}
+                        className="ui-btn-primary px-3 text-[11.5px]"
+                        style={{ minHeight: "30px" }}
                       >
-                        <span>{ref.label}</span>
-                        <ArrowUpRight size={12} />
+                        <span>Open desk</span>
+                        <ArrowRight size={12.5} />
                       </Link>
-                    ))}
+                    )}
                   </div>
                 </div>
-              )}
+
+                <p
+                  className="mt-3.5 text-[13.5px] leading-relaxed"
+                  style={{ color: "var(--ui-text-primary)" }}
+                >
+                  {res.answer}
+                </p>
+
+                {res.keyMetrics.length > 0 && (
+                  <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                    {res.keyMetrics.map((km) => (
+                      <div
+                        key={km.label}
+                        className="rounded-xl border px-3.5 py-2.5"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-surface-2)",
+                        }}
+                      >
+                        <p
+                          className="text-[11px] font-medium"
+                          style={{ color: "var(--ui-text-muted)" }}
+                        >
+                          {km.label}
+                        </p>
+                        <p
+                          className="ui-font-mono mt-0.5 text-[15px] font-bold tabular-nums"
+                          style={{
+                            color:
+                              km.tone === "emerald"
+                                ? "var(--ui-mint-text)"
+                                : km.tone === "rose"
+                                  ? "var(--ui-coral-text)"
+                                  : km.tone === "amber"
+                                    ? "var(--ui-amber-text)"
+                                    : "var(--ui-text-primary)",
+                          }}
+                        >
+                          {km.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div
+                  className="ui-font-mono mt-4 rounded-xl border px-3.5 py-2.5 text-[11.5px]"
+                  style={{
+                    borderColor: "var(--ui-rule)",
+                    backgroundColor: "var(--ui-surface-2)",
+                    color: "var(--ui-text-muted)",
+                  }}
+                >
+                  <strong style={{ color: "var(--ui-text-primary)" }}>
+                    Calculation:{" "}
+                  </strong>
+                  {res.formula}
+                </div>
+
+                {res.evidenceRefs.length > 0 && (
+                  <div className="mt-4">
+                    <p
+                      className="text-[11px] font-semibold"
+                      style={{ color: "var(--ui-text-subtle)" }}
+                    >
+                      Cited workspace records ({res.evidenceRefs.length})
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {res.evidenceRefs.map((ref) => (
+                        <Link
+                          key={`${ref.collection}-${ref.id}`}
+                          href={ref.route || res.recommendedRoute || "/reconciliation"}
+                          className="ui-font-mono inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition-opacity hover:opacity-90"
+                          style={{
+                            borderColor: "var(--ui-rule)",
+                            backgroundColor: "var(--ui-mint-wash)",
+                            color: "var(--ui-mint-text)",
+                          }}
+                        >
+                          <span>{ref.label}</span>
+                          {ref.amountPaisa !== undefined && (
+                            <span>({formatPaise(ref.amountPaisa)})</span>
+                          )}
+                          <ArrowUpRight size={12} />
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {res.suggestedFollowUps?.length > 0 && (
+                  <div
+                    className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3"
+                    style={{ borderColor: "var(--ui-rule)" }}
+                  >
+                    <span
+                      className="text-[11px] font-semibold"
+                      style={{ color: "var(--ui-text-subtle)" }}
+                    >
+                      Follow-ups:
+                    </span>
+                    {res.suggestedFollowUps.map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => void handleAsk(f)}
+                        className="rounded-full border px-2.5 py-1 text-[11.5px] font-medium"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          color: "var(--ui-brand-text)",
+                        }}
+                      >
+                        {f} →
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </article>
+            ))}
+
+            {/* Personalized Executive Brief + Priority Decisions Bento */}
+            {execReport && (
+              <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+                <section className="ui-surface-1 min-w-0 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <StatusPill
+                        label={`Personalized ${execReport.persona} Brief · ${execReport.asOfDate}`}
+                        tone="mint"
+                      />
+                      <StatusPill
+                        label={
+                          execReport.cogsIncluded
+                            ? "Full P&L Access"
+                            : "COGS Masked by Role"
+                        }
+                        tone="neutral"
+                        hideIcon
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={downloadExecutiveMarkdown}
+                      className="text-[12px] font-semibold hover:underline"
+                      style={{ color: "var(--ui-brand-text)" }}
+                    >
+                      Export .md →
+                    </button>
+                  </div>
+
+                  <p
+                    className="mt-3 text-[14.5px] font-semibold leading-snug"
+                    style={{ color: "var(--ui-text-primary)" }}
+                  >
+                    {execReport.headline}
+                  </p>
+
+                  <div className="mt-4 grid gap-3 md:grid-cols-2">
+                    {execReport.sections.map((sec, i) => (
+                      <div
+                        key={sec.title}
+                        className="rounded-xl border p-3.5"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-surface-2)",
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="ui-font-mono flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold"
+                            style={{
+                              backgroundColor: "var(--ui-brand-wash)",
+                              color: "var(--ui-brand-text)",
+                            }}
+                          >
+                            {i + 1}
+                          </span>
+                          <p
+                            className="text-[12.5px] font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {sec.title.replace(/^\d+\.\s*/, "")}
+                          </p>
+                        </div>
+                        <p
+                          className="mt-1.5 text-[12px] leading-relaxed"
+                          style={{ color: "var(--ui-text-muted)" }}
+                        >
+                          {sec.narrative}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Right: Top AI-Surfaced Decisions Today */}
+                <section className="ui-surface-1 flex min-w-0 flex-col justify-between p-5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="flex h-7 w-7 items-center justify-center rounded-lg"
+                          style={{
+                            backgroundColor: "var(--ui-brand-wash)",
+                            color: "var(--ui-brand-text)",
+                          }}
+                        >
+                          <Zap size={14} />
+                        </span>
+                        <h3
+                          className="text-[14px] font-semibold"
+                          style={{ color: "var(--ui-text-primary)" }}
+                        >
+                          Recommended Actions Today
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => selectTab("automation")}
+                        className="text-[12px] font-semibold hover:underline"
+                        style={{ color: "var(--ui-brand-text)" }}
+                      >
+                        Queue ({suggestions.length}) →
+                      </button>
+                    </div>
+
+                    <div className="mt-3.5 space-y-2.5">
+                      {suggestions.slice(0, 3).map((s) => (
+                        <div
+                          key={s.suggestionKey}
+                          className="rounded-xl border p-3"
+                          style={{
+                            borderColor: "var(--ui-rule)",
+                            backgroundColor: "var(--ui-surface-2)",
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <StatusPill
+                              label={`P${s.priorityScore}`}
+                              tone={s.priorityScore >= 80 ? "coral" : "amber"}
+                              hideIcon
+                            />
+                            <span
+                              className="ui-font-mono text-[12.5px] font-bold tabular-nums"
+                              style={{ color: "var(--ui-mint-text)" }}
+                            >
+                              {formatInr(s.expectedImpactInr)}
+                            </span>
+                          </div>
+                          <p
+                            className="mt-1.5 text-[12.5px] font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {s.title}
+                          </p>
+                          <p
+                            className="mt-0.5 line-clamp-2 text-[11.5px]"
+                            style={{ color: "var(--ui-text-muted)" }}
+                          >
+                            {s.rationale}
+                          </p>
+                        </div>
+                      ))}
+
+                      {suggestions.length === 0 &&
+                        (execReport.topDecisionsToday ?? []).map((line) => (
+                          <div
+                            key={line}
+                            className="rounded-xl border p-3 text-[12px]"
+                            style={{
+                              borderColor: "var(--ui-rule)",
+                              backgroundColor: "var(--ui-surface-2)",
+                              color: "var(--ui-text-primary)",
+                            }}
+                          >
+                            {line}
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => selectTab("automation")}
+                    className="ui-btn-secondary mt-4 w-full text-[12px]"
+                    style={{ minHeight: "34px" }}
+                  >
+                    <span>Review &amp; approve recovery actions</span>
+                    <ArrowRight size={13} />
+                  </button>
+                </section>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* =================================================================
+            TAB 2: PREDICTIVE INTELLIGENCE RADAR (9 MODELS)
+            ================================================================= */}
+        {tab === "predictive" &&
+          (!predictive ? (
+            loadingPredictive ? (
+              <WorkspaceSectionLoader label="Computing 9 predictive FinOps models..." />
+            ) : (
+              <button
+                type="button"
+                className="ui-btn-secondary"
+                onClick={() => void loadCoreData()}
+              >
+                Retry Predictive Radar
+              </button>
+            )
+          ) : (
+            <div className="space-y-4">
+              {/* Cash Flow Horizon Bars + Marketplace Delay & Leakage Matrix */}
+              <div className="grid gap-4 xl:grid-cols-[1fr_1.25fr]">
+                <section className="ui-surface-1 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3
+                        className="text-[14.5px] font-semibold"
+                        style={{ color: "var(--ui-text-primary)" }}
+                      >
+                        Cash-Flow &amp; Claim Recovery Horizon
+                      </h3>
+                      <p
+                        className="ui-font-mono mt-0.5 text-[11px]"
+                        style={{ color: "var(--ui-text-subtle)" }}
+                      >
+                        {predictive.cashFlowForecast.formula}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 space-y-3">
+                    {predictive.cashFlowForecast.buckets.map((b) => {
+                      const barPct =
+                        b.totalProjectedInflowInr > 0
+                          ? Math.max(
+                              6,
+                              Math.round(
+                                (b.totalProjectedInflowInr * 100) / maxCashBucket,
+                              ),
+                            )
+                          : 0;
+                      return (
+                        <div
+                          key={b.horizonDays}
+                          className="rounded-xl border p-3"
+                          style={{
+                            borderColor: "var(--ui-rule)",
+                            backgroundColor: "var(--ui-surface-2)",
+                          }}
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span
+                              className="ui-font-mono text-[11.5px] font-semibold"
+                              style={{ color: "var(--ui-text-primary)" }}
+                            >
+                              Next {b.horizonDays} days
+                            </span>
+                            <span
+                              className="ui-font-mono text-[14px] font-bold tabular-nums"
+                              style={{ color: "var(--ui-mint-text)" }}
+                            >
+                              {formatInr(b.totalProjectedInflowInr)}
+                            </span>
+                          </div>
+                          <div
+                            className="mt-2 h-2 w-full overflow-hidden rounded-full"
+                            style={{ backgroundColor: "var(--ui-surface-3)" }}
+                          >
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${barPct}%`,
+                                backgroundColor: "var(--ui-brand-bg)",
+                              }}
+                            />
+                          </div>
+                          <div
+                            className="mt-1.5 flex items-center justify-between text-[11px]"
+                            style={{ color: "var(--ui-text-muted)" }}
+                          >
+                            <span>
+                              {b.openItemCount} scheduled invoices (
+                              {formatPaise(b.expectedPayoutInflowPaisa)})
+                            </span>
+                            <span>
+                              Claim est. {formatPaise(b.expectedClaimRecoveryPaisa)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="ui-surface-1 overflow-hidden">
+                  <div
+                    className="border-b px-5 py-3.5"
+                    style={{ borderColor: "var(--ui-rule)" }}
+                  >
+                    <h3
+                      className="text-[14.5px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      Marketplace Payment Delay &amp; 30-Day Leakage Forecast
+                    </h3>
+                    <p
+                      className="text-[12px]"
+                      style={{ color: "var(--ui-text-muted)" }}
+                    >
+                      Settlement lag vs. contracted credit terms and projected deduction exposure.
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full whitespace-nowrap text-left text-[12.5px]">
+                      <thead>
+                        <tr
+                          className="border-b text-[11px]"
+                          style={{
+                            borderColor: "var(--ui-rule)",
+                            backgroundColor: "var(--ui-surface-2)",
+                            color: "var(--ui-text-muted)",
+                          }}
+                        >
+                          <th className="px-4 py-2.5 font-semibold">Marketplace</th>
+                          <th className="px-3 py-2.5 text-right font-semibold">
+                            Contract
+                          </th>
+                          <th className="px-3 py-2.5 text-right font-semibold">
+                            Median Lag
+                          </th>
+                          <th className="px-3 py-2.5 text-center font-semibold">
+                            Delay Risk
+                          </th>
+                          <th className="px-4 py-2.5 text-right font-semibold">
+                            30d Leakage
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody
+                        className="divide-y"
+                        style={{ borderColor: "var(--ui-rule)" }}
+                      >
+                        {predictive.paymentDelayPredictions.map((p) => {
+                          const lk = predictive.revenueLeakageForecast.find(
+                            (x) => x.platform === p.platform,
+                          );
+                          const leakVal = lk?.predictedNext30dLeakageInr ?? 0;
+                          const leakBarPct =
+                            leakVal > 0
+                              ? Math.max(
+                                  8,
+                                  Math.round((leakVal * 100) / maxLeakageForecast),
+                                )
+                              : 0;
+                          const badge = MONOGRAM_INFO[p.platform];
+                          return (
+                            <tr key={p.platform}>
+                              <td className="px-4 py-3">
+                                <div className="flex items-center gap-2.5">
+                                  <span
+                                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold"
+                                    style={{
+                                      backgroundColor: badge.bg,
+                                      color: badge.fg,
+                                    }}
+                                  >
+                                    {badge.code}
+                                  </span>
+                                  <span
+                                    className="font-semibold"
+                                    style={{ color: "var(--ui-text-primary)" }}
+                                  >
+                                    {p.platform}
+                                  </span>
+                                </div>
+                              </td>
+                              <td
+                                className="ui-font-mono px-3 py-3 text-right"
+                                style={{ color: "var(--ui-text-muted)" }}
+                              >
+                                {p.contractedCreditDays}d
+                              </td>
+                              <td
+                                className="ui-font-mono px-3 py-3 text-right"
+                                style={{ color: "var(--ui-text-primary)" }}
+                              >
+                                {p.sampleSize
+                                  ? `${p.medianSettlementDays}d (+${p.predictedDelayDays}d)`
+                                  : "No data"}
+                              </td>
+                              <td className="px-3 py-3 text-center">
+                                <StatusPill
+                                  label={p.riskLevel}
+                                  tone={
+                                    p.riskLevel === "HIGH"
+                                      ? "coral"
+                                      : p.riskLevel === "MEDIUM"
+                                        ? "amber"
+                                        : "mint"
+                                  }
+                                  hideIcon
+                                />
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="inline-flex flex-col items-end gap-1">
+                                  <span
+                                    className="ui-font-mono font-bold tabular-nums"
+                                    style={{
+                                      color:
+                                        leakVal > 0
+                                          ? "var(--ui-coral-text)"
+                                          : "var(--ui-text-subtle)",
+                                    }}
+                                  >
+                                    {formatInr(leakVal)}
+                                  </span>
+                                  {leakVal > 0 && (
+                                    <div
+                                      className="h-1 w-20 overflow-hidden rounded-full"
+                                      style={{
+                                        backgroundColor: "var(--ui-surface-3)",
+                                      }}
+                                    >
+                                      <div
+                                        className="h-full rounded-full"
+                                        style={{
+                                          width: `${leakBarPct}%`,
+                                          backgroundColor:
+                                            "var(--ui-coral-text)",
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+
+              {/* Claim Recovery Probability Leaderboard */}
+              <section className="ui-surface-1 overflow-hidden">
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5"
+                  style={{ borderColor: "var(--ui-rule)" }}
+                >
+                  <div>
+                    <h3
+                      className="text-[14.5px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      Intelligent Claim Prioritization &amp; Win Probability
+                    </h3>
+                    <p
+                      className="text-[12px]"
+                      style={{ color: "var(--ui-text-muted)" }}
+                    >
+                      Ranked by SLA urgency, evidence completeness, and historical platform win rate.
+                    </p>
+                  </div>
+                  <Link
+                    href="/claims"
+                    className="text-[12px] font-semibold hover:underline"
+                    style={{ color: "var(--ui-brand-text)" }}
+                  >
+                    Open Claims Desk →
+                  </Link>
+                </div>
+
+                {predictive.claimRecoveryPredictions.length === 0 ? (
+                  <p
+                    className="px-5 py-6 text-[13px]"
+                    style={{ color: "var(--ui-text-muted)" }}
+                  >
+                    No open claims scored right now. Import settlement reports to score recovery probability.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[680px] text-left text-[12.5px]">
+                      <thead>
+                        <tr
+                          className="border-b text-[11px]"
+                          style={{
+                            borderColor: "var(--ui-rule)",
+                            backgroundColor: "var(--ui-surface-2)",
+                            color: "var(--ui-text-muted)",
+                          }}
+                        >
+                          <th className="px-4 py-2.5 font-semibold">PO / Claim</th>
+                          <th className="px-3 py-2.5 font-semibold">
+                            Marketplace &amp; Issue
+                          </th>
+                          <th className="px-3 py-2.5 text-right font-semibold">
+                            Open Amount
+                          </th>
+                          <th className="px-3 py-2.5 font-semibold">
+                            Win Probability
+                          </th>
+                          <th className="px-3 py-2.5 text-right font-semibold">
+                            Expected Recovery
+                          </th>
+                          <th className="px-4 py-2.5 text-right font-semibold">
+                            Priority
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody
+                        className="divide-y"
+                        style={{ borderColor: "var(--ui-rule)" }}
+                      >
+                        {predictive.claimRecoveryPredictions
+                          .slice(0, 10)
+                          .map((c) => (
+                            <tr key={c.claimId}>
+                              <td className="px-4 py-3">
+                                <span
+                                  className="ui-font-mono font-bold"
+                                  style={{ color: "var(--ui-text-primary)" }}
+                                >
+                                  {c.poNumber}
+                                </span>
+                                <span
+                                  className="block text-[11px]"
+                                  style={{ color: "var(--ui-text-subtle)" }}
+                                >
+                                  {c.hoursRemaining}h SLA · {c.evidenceReadinessPct}% proof
+                                </span>
+                              </td>
+                              <td className="px-3 py-3">
+                                <span
+                                  className="font-medium"
+                                  style={{ color: "var(--ui-text-primary)" }}
+                                >
+                                  {c.platform}
+                                </span>
+                                <span
+                                  className="block max-w-xs truncate text-[11.5px]"
+                                  style={{ color: "var(--ui-text-muted)" }}
+                                >
+                                  {c.issueType}
+                                </span>
+                              </td>
+                              <td
+                                className="ui-font-mono px-3 py-3 text-right tabular-nums"
+                                style={{ color: "var(--ui-text-primary)" }}
+                              >
+                                {formatInr(c.outstandingInr)}
+                              </td>
+                              <td className="px-3 py-3">
+                                <div className="flex items-center gap-2">
+                                  <div
+                                    className="h-1.5 w-16 overflow-hidden rounded-full"
+                                    style={{
+                                      backgroundColor: "var(--ui-surface-3)",
+                                    }}
+                                  >
+                                    <div
+                                      className="h-full rounded-full"
+                                      style={{
+                                        width: `${c.recoveryProbabilityPct}%`,
+                                        backgroundColor:
+                                          c.recoveryProbabilityPct >= 60
+                                            ? "var(--ui-mint-text)"
+                                            : "var(--ui-amber-text)",
+                                      }}
+                                    />
+                                  </div>
+                                  <span
+                                    className="ui-font-mono text-[12px] font-semibold"
+                                    style={{ color: "var(--ui-mint-text)" }}
+                                  >
+                                    {c.recoveryProbabilityPct}%
+                                  </span>
+                                </div>
+                              </td>
+                              <td
+                                className="ui-font-mono px-3 py-3 text-right font-bold tabular-nums"
+                                style={{ color: "var(--ui-mint-text)" }}
+                              >
+                                {formatInr(c.expectedRecoveryInr)}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <StatusPill
+                                  label={`${c.priorityScore}/100`}
+                                  tone={
+                                    c.priorityScore >= 75
+                                      ? "coral"
+                                      : c.priorityScore >= 50
+                                        ? "amber"
+                                        : "brand"
+                                  }
+                                  hideIcon
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {/* Stockout/Expiry + MAD Outliers & Margin Alerts */}
+              <div className="grid gap-4 lg:grid-cols-2">
+                <section className="ui-surface-1 p-5">
+                  <h3
+                    className="text-[14.5px] font-semibold"
+                    style={{ color: "var(--ui-text-primary)" }}
+                  >
+                    Stockout &amp; FEFO Shelf-Life Forecasts
+                  </h3>
+                  <div className="mt-3 space-y-2.5 text-[12px]">
+                    {predictive.stockoutPredictions.slice(0, 4).map((s) => (
+                      <div
+                        key={s.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-surface-2)",
+                        }}
+                      >
+                        <div className="min-w-0">
+                          <p
+                            className="ui-font-mono truncate font-bold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {s.platform} {s.darkStoreCode} · {s.internalSku}
+                          </p>
+                          <p
+                            className="text-[11px]"
+                            style={{ color: "var(--ui-text-muted)" }}
+                          >
+                            {s.onHandUnits} units · DRR {s.dailyRunRate}/d · OOS{" "}
+                            {s.predictedStockoutDate}
+                          </p>
+                        </div>
+                        <StatusPill
+                          label={`${s.daysUntilStockout}d cover`}
+                          tone="coral"
+                        />
+                      </div>
+                    ))}
+                    {predictive.expiryLossForecasts.slice(0, 3).map((e) => (
+                      <div
+                        key={e.batchId}
+                        className="flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-amber-wash)",
+                        }}
+                      >
+                        <div className="min-w-0">
+                          <p
+                            className="ui-font-mono truncate font-bold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            Batch {e.batchNumber} · {e.internalSku}
+                          </p>
+                          <p
+                            className="text-[11px]"
+                            style={{ color: "var(--ui-amber-text)" }}
+                          >
+                            {e.remainingShelfLifePct}% life · {e.atRiskUnits} unit(s) at gate risk
+                          </p>
+                        </div>
+                        <span
+                          className="ui-font-mono font-bold tabular-nums"
+                          style={{ color: "var(--ui-amber-text)" }}
+                        >
+                          {formatInr(e.projectedExpiryLossInr)}
+                        </span>
+                      </div>
+                    ))}
+                    {predictive.stockoutPredictions.length === 0 &&
+                      predictive.expiryLossForecasts.length === 0 && (
+                        <p style={{ color: "var(--ui-text-muted)" }}>
+                          No immediate dark-store stockouts or warehouse FEFO shelf-life risks flagged.
+                        </p>
+                      )}
+                  </div>
+                </section>
+
+                <section className="ui-surface-1 p-5">
+                  <h3
+                    className="text-[14.5px] font-semibold"
+                    style={{ color: "var(--ui-text-primary)" }}
+                  >
+                    Abnormal Deductions (MAD) &amp; Margin Erosion Alerts
+                  </h3>
+                  <div className="mt-3 space-y-2.5 text-[12px]">
+                    {predictive.abnormalDeductions.slice(0, 4).map((a) => (
+                      <div
+                        key={a.claimId}
+                        className="rounded-xl border p-3"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-coral-wash)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="ui-font-mono font-bold"
+                            style={{ color: "var(--ui-coral-text)" }}
+                          >
+                            {a.platform} {a.poNumber} · {a.deviationMultiple}× Peer Median
+                          </span>
+                          <span
+                            className="ui-font-mono font-bold tabular-nums"
+                            style={{ color: "var(--ui-coral-text)" }}
+                          >
+                            {formatInr(a.amountInr)}
+                          </span>
+                        </div>
+                        <p
+                          className="mt-1 text-[11.5px]"
+                          style={{ color: "var(--ui-text-primary)" }}
+                        >
+                          {a.explanation}
+                        </p>
+                      </div>
+                    ))}
+                    {predictive.marginDeteriorationAlerts.slice(0, 4).map((m) => (
+                      <div
+                        key={m.id}
+                        className="rounded-xl border p-3"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-surface-2)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {m.label}
+                          </span>
+                          <span
+                            className="ui-font-mono font-bold tabular-nums"
+                            style={{ color: "var(--ui-amber-text)" }}
+                          >
+                            {formatInr(m.estimatedMonthlyErosionInr)}/mo
+                          </span>
+                        </div>
+                        <p
+                          className="mt-1 text-[11.5px]"
+                          style={{ color: "var(--ui-text-muted)" }}
+                        >
+                          {m.reason}
+                        </p>
+                      </div>
+                    ))}
+                    {predictive.abnormalDeductions.length === 0 &&
+                      predictive.marginDeteriorationAlerts.length === 0 && (
+                        <p style={{ color: "var(--ui-text-muted)" }}>
+                          No statistical deduction anomalies or margin erosion alerts detected.
+                        </p>
+                      )}
+                  </div>
+                </section>
+              </div>
             </div>
           ))}
-        </div>
-      )}
 
-      {/* TAB 2: 13.2 Predictive Intelligence */}
-      {tab === "predictive" &&
-        (!predictive ? (
-          loadingPredictive ? (
-            <WorkspaceSectionLoader label="Computing 9 predictive FinOps models..." />
-          ) : (
-            <button type="button" className="btn-ghost rounded-xl px-4 py-2" onClick={() => void loadCoreData()}>
-              Retry Predictive Radar
-            </button>
-          )
-        ) : (
-          <div className="space-y-6">
-            {/* Cash Flow & Payment Delay */}
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div className="card-corp rounded-2xl p-5">
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Invoice schedule and claim estimates
-                </h3>
-                <p className="mt-1 font-mono text-[11px] text-slate-500">
-                  {predictive.cashFlowForecast.formula}
-                </p>
-                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {predictive.cashFlowForecast.buckets.map((b) => (
-                    <div
-                      key={b.horizonDays}
-                      className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+        {/* =================================================================
+            TAB 3: COMMERCIAL AGREEMENT AI & TERM DIFF COMPARATOR
+            ================================================================= */}
+        {tab === "agreements" && (
+          <div className="space-y-4">
+            <section className="ui-surface-1 p-5">
+              <div className="flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <FileSearch
+                      size={17}
+                      style={{ color: "var(--ui-brand-text)" }}
+                    />
+                    <h2
+                      className="text-[15px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
                     >
-                      <p className="font-mono text-[10px] font-bold text-slate-500">
-                        NEXT {b.horizonDays} DAYS
-                      </p>
-                      <p className="mt-1 font-mono text-base font-extrabold text-emerald-700 tabular-nums">
-                        {fmtInr(b.totalProjectedInflowInr)}
-                      </p>
-                      <p className="mt-0.5 text-[10px] text-slate-500">
-                        {b.openItemCount} invoices · Separate claim estimate{" "}
-                        {fmtInr(b.expectedClaimRecoveryPaisa / 100)}
-                      </p>
-                    </div>
-                  ))}
+                      Commercial Agreement Analyzer &amp; Term Diff Studio
+                    </h2>
+                  </div>
+                  <p
+                    className="mt-0.5 text-[12px]"
+                    style={{ color: "var(--ui-text-muted)" }}
+                  >
+                    Compare current vs. proposed vendor terms, flag unfavorable clauses, and model annualized rupee impact.
+                  </p>
                 </div>
-              </div>
 
-              <div className="card-corp rounded-2xl p-5">
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Marketplace Payment Delay &amp; Leakage Prediction
-                </h3>
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 font-mono text-[10px] text-slate-500 uppercase">
-                        <th className="pb-2">Platform</th>
-                        <th className="pb-2 text-right">Contract</th>
-                        <th className="pb-2 text-right">Median Lag</th>
-                        <th className="pb-2 text-right">Predicted Delay</th>
-                        <th className="pb-2 text-right">30d Leakage</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {predictive.paymentDelayPredictions.map((p) => {
-                        const lk = predictive.revenueLeakageForecast.find(
-                          (x) => x.platform === p.platform,
-                        );
-                        return (
-                          <tr key={p.platform}>
-                            <td className="py-2.5 font-semibold text-slate-900">{p.platform}</td>
-                            <td className="py-2.5 text-right font-mono">
-                              {p.contractedCreditDays}d
-                            </td>
-                            <td className="py-2.5 text-right font-mono">
-                              {p.sampleSize ? p.medianSettlementDays + "d" : "No data"}
-                            </td>
-                            <td className="py-2.5 text-right font-mono font-bold text-amber-700">
-                              {p.sampleSize ? "+" + p.predictedDelayDays + "d" : "—"}
-                            </td>
-                            <td className="py-2.5 text-right font-mono font-bold text-rose-700">
-                              {fmtInr(lk?.predictedNext30dLeakageInr ?? 0)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            {/* Claim Recovery Probability & Expected Recovery */}
-            <div className="card-corp rounded-2xl p-5">
-              <h3 className="font-display text-sm font-bold text-slate-900">
-                Intelligent Claim Prioritization &amp; Recovery Probability Estimation
-              </h3>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[680px] text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 font-mono text-[10px] text-slate-500 uppercase">
-                      <th className="pb-2">PO / Claim</th>
-                      <th className="pb-2">Platform &amp; Issue</th>
-                      <th className="pb-2 text-right">Open</th>
-                      <th className="pb-2 text-right">Win Prob</th>
-                      <th className="pb-2 text-right">Expected Recovery</th>
-                      <th className="pb-2 text-right">Priority</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {predictive.claimRecoveryPredictions.slice(0, 10).map((c) => (
-                      <tr key={c.claimId}>
-                        <td className="py-2.5 font-mono font-bold text-slate-900">{c.poNumber}</td>
-                        <td className="py-2.5 text-slate-600">
-                          {c.platform} · {c.issueType}
-                        </td>
-                        <td className="py-2.5 text-right font-mono">{fmtInr(c.outstandingInr)}</td>
-                        <td className="py-2.5 text-right font-mono font-semibold text-emerald-700">
-                          {c.recoveryProbabilityPct}%
-                        </td>
-                        <td className="py-2.5 text-right font-mono font-bold text-emerald-800">
-                          {fmtInr(c.expectedRecoveryInr)}
-                        </td>
-                        <td className="py-2.5 text-right">
-                          <span className="rounded-full bg-slate-900 px-2.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                            {c.priorityScore}/100
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Stockout, Expiry Loss, Margin Alerts & Abnormal Deductions */}
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div className="card-corp rounded-2xl p-5">
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Stockout &amp; Expiry Loss Forecasts
-                </h3>
-                <div className="mt-3 space-y-2.5 text-xs">
-                  {predictive.stockoutPredictions.slice(0, 4).map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="text-[11.5px] font-medium"
+                      style={{ color: "var(--ui-text-muted)" }}
                     >
-                      <div>
-                        <p className="font-mono font-bold text-slate-900">
-                          {s.platform} {s.darkStoreCode} · {s.internalSku}
-                        </p>
-                        <p className="text-[11px] text-slate-600">
-                          {s.onHandUnits} units · DRR {s.dailyRunRate}/d · Est. OOS{" "}
-                          {s.predictedStockoutDate}
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-rose-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-rose-700">
-                        {s.daysUntilStockout}d cover
-                      </span>
+                      Annual GMV (₹):
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="1000000000000"
+                      value={sales}
+                      onChange={(e) => {
+                        setSales(e.target.value);
+                        setAnalysis(null);
+                        setComparison(null);
+                      }}
+                      aria-label="Annual GMV in INR"
+                      className="ui-control ui-font-mono w-32 px-2.5 text-[12.5px]"
+                      style={{ minHeight: "34px" }}
+                    />
+                    <div className="hidden items-center gap-1 sm:flex">
+                      {GMV_PRESETS.map((p) => (
+                        <button
+                          key={p.value}
+                          type="button"
+                          onClick={() => {
+                            setSales(p.value);
+                            setAnalysis(null);
+                            setComparison(null);
+                          }}
+                          className="rounded-md border px-2 py-1 text-[11px] font-semibold"
+                          style={{
+                            borderColor:
+                              sales === p.value
+                                ? "var(--ui-brand-text)"
+                                : "var(--ui-rule)",
+                            backgroundColor:
+                              sales === p.value
+                                ? "var(--ui-brand-wash)"
+                                : "var(--ui-surface-2)",
+                            color:
+                              sales === p.value
+                                ? "var(--ui-brand-text)"
+                                : "var(--ui-text-muted)",
+                          }}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
                     </div>
-                  ))}
-                  {predictive.expiryLossForecasts.slice(0, 3).map((e) => (
-                    <div
-                      key={e.batchId}
-                      className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/50 px-3 py-2.5"
-                    >
-                      <div>
-                        <p className="font-mono font-bold text-slate-900">
-                          Batch {e.batchNumber} · {e.internalSku}
-                        </p>
-                        <p className="text-[11px] text-amber-800">
-                          {e.remainingShelfLifePct}% life · {e.atRiskUnits} unit(s) at gate risk
-                        </p>
-                      </div>
-                      <span className="font-mono text-xs font-bold text-amber-900">
-                        {fmtInr(e.projectedExpiryLossInr)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+                  </div>
 
-              <div className="card-corp rounded-2xl p-5">
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Abnormal Deductions (MAD) &amp; Margin Deterioration Alerts
-                </h3>
-                <div className="mt-3 space-y-2.5 text-xs">
-                  {predictive.abnormalDeductions.slice(0, 4).map((a) => (
-                    <div
-                      key={a.claimId}
-                      className="rounded-xl border border-rose-200 bg-rose-50/60 p-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono font-bold text-rose-800">
-                          {a.platform} {a.poNumber} · {a.deviationMultiple}× Peer Median
-                        </span>
-                        <span className="font-mono font-bold text-rose-700">
-                          {fmtInr(a.amountInr)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-700">{a.explanation}</p>
-                    </div>
-                  ))}
-                  {predictive.marginDeteriorationAlerts.slice(0, 4).map((m) => (
-                    <div
-                      key={m.id}
-                      className="rounded-xl border border-amber-200 bg-amber-50/50 p-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900">{m.label}</span>
-                        <span className="font-mono font-bold text-amber-800">
-                          {fmtInr(m.estimatedMonthlyErosionInr)}/mo
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-600">{m.reason}</p>
-                    </div>
-                  ))}
-                  {predictive.abnormalDeductions.length === 0 &&
-                    predictive.marginDeteriorationAlerts.length === 0 && (
-                      <p className="text-xs text-slate-500">
-                        No statistical deduction anomalies or margin erosion alerts currently
-                        detected.
-                      </p>
-                    )}
-                </div>
-              </div>
-            </div>
-          </div>
-        ))}
+                  <div className="w-40">
+                    <Select
+                      value={agPlatform}
+                      onChange={(v) => setAgPlatform(v as PlatformName)}
+                      options={AGREEMENT_PLATFORM_OPTIONS}
+                      size="sm"
+                      ariaLabel="Select agreement marketplace"
+                    />
+                  </div>
 
-      {/* TAB 3: 13.3 AI Agreement Intelligence */}
-      {tab === "agreements" && (
-        <div className="space-y-6">
-          <div className="card-corp rounded-2xl p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <FileSearch size={18} className="text-emerald-700" />
-                <h2 className="font-display text-base font-bold text-slate-900">
-                  Commercial Agreement Analyzer &amp; Term Diff Comparator
-                </h2>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="text-xs text-slate-600">
-                  Annual GMV (₹) for estimates
-                  <input
-                    type="number"
-                    min="1"
-                    max="1000000000000"
-                    required
-                    placeholder="Enter sales"
-                    className="ml-2 w-32 rounded-lg border border-slate-300 px-2 py-1.5"
-                    value={sales}
-                    onChange={(e) => {
-                      setSales(e.target.value);
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBaseText(SAMPLE_AGREEMENT_BASE);
+                      setAgText(SAMPLE_AGREEMENT_NEW);
                       setAnalysis(null);
                       setComparison(null);
                     }}
-                  />
-                </label>
-                <select
-                  value={agPlatform}
-                  onChange={(e) => setAgPlatform(e.target.value as PlatformName)}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
-                >
-                  {(["Blinkit", "Zepto", "Instamart", "Minutes", "BigBasket"] as const).map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={
-                    analyzingAg ||
-                    !isFinanceApprover ||
-                    !(Number(sales) > 0 && Number(sales) <= 1e12)
-                  }
-                  onClick={() => void handleAnalyzeAgreement()}
-                  className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50"
-                >
-                  {analyzingAg ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <FileDiff size={14} />
-                  )}
-                  Analyze &amp; Compare
-                </button>
-              </div>
-            </div>
+                    className="ui-btn-secondary px-2.5 text-[12px]"
+                    style={{ minHeight: "34px" }}
+                    title="Reset sample contract text"
+                  >
+                    <RotateCcw size={13} />
+                    <span>Sample</span>
+                  </button>
 
-            <p className="mt-3 text-xs text-slate-600">The editor starts with example contracts. Replace both texts before reviewing your terms. Annual savings are estimates based on the GMV you enter.</p>
-            {!isFinanceApprover && (
-              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Commercial agreement risk analysis requires Founder or CA privileges.
-              </p>
+                  <button
+                    type="button"
+                    disabled={
+                      analyzingAg ||
+                      !isFinanceApprover ||
+                      !(Number(sales) > 0 && Number(sales) <= 1e12)
+                    }
+                    onClick={() => void handleAnalyzeAgreement()}
+                    className="ui-btn-primary px-4 text-[12.5px]"
+                    style={{ minHeight: "34px" }}
+                  >
+                    {analyzingAg ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <FileDiff size={14} />
+                    )}
+                    <span>Analyze &amp; Compare</span>
+                  </button>
+                </div>
+              </div>
+
+              {!isFinanceApprover && (
+                <div
+                  className="mt-3 rounded-xl border px-3.5 py-2 text-[12px]"
+                  style={{
+                    borderColor: "var(--ui-rule)",
+                    backgroundColor: "var(--ui-amber-wash)",
+                    color: "var(--ui-amber-text)",
+                  }}
+                >
+                  Commercial agreement risk analysis requires Founder or CA / Finance privileges.
+                </div>
+              )}
+
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <div>
+                  <label
+                    className="mb-1.5 flex items-center justify-between text-[11.5px] font-semibold"
+                    style={{ color: "var(--ui-text-muted)" }}
+                  >
+                    <span>Current / Base Vendor Contract</span>
+                    <span className="ui-font-mono text-[10.5px]">
+                      {baseText.split("\n").length} lines
+                    </span>
+                  </label>
+                  <textarea
+                    rows={8}
+                    value={baseText}
+                    onChange={(e) => setBaseText(e.target.value)}
+                    className="ui-control ui-font-mono w-full p-3 text-[12px] leading-relaxed"
+                    style={{ backgroundColor: "var(--ui-surface-2)" }}
+                  />
+                </div>
+                <div>
+                  <label
+                    className="mb-1.5 flex items-center justify-between text-[11.5px] font-semibold"
+                    style={{ color: "var(--ui-text-muted)" }}
+                  >
+                    <span>Candidate Renewal / Proposed Draft</span>
+                    <span className="ui-font-mono text-[10.5px]">
+                      {agText.split("\n").length} lines
+                    </span>
+                  </label>
+                  <textarea
+                    rows={8}
+                    value={agText}
+                    onChange={(e) => setAgText(e.target.value)}
+                    className="ui-control ui-font-mono w-full p-3 text-[12px] leading-relaxed"
+                    style={{ backgroundColor: "var(--ui-surface-2)" }}
+                  />
+                </div>
+              </div>
+            </section>
+
+            {analysis && (
+              <div className="grid gap-4 lg:grid-cols-2">
+                <section className="ui-surface-1 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3
+                      className="text-[14.5px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      Unfavorable Clauses Flagged ({analysis.unfavorableClauses.length})
+                    </h3>
+                    <StatusPill
+                      label={`Risk ${analysis.overallRiskScore}/100 (${analysis.riskGrade})`}
+                      tone={analysis.overallRiskScore >= 60 ? "coral" : "amber"}
+                    />
+                  </div>
+                  <div className="mt-3 space-y-2.5">
+                    {analysis.unfavorableClauses.map((u) => (
+                      <div
+                        key={u.id}
+                        className="rounded-xl border p-3.5 text-[12px]"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-coral-wash)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {u.title}
+                          </span>
+                          <span
+                            className="ui-font-mono font-bold tabular-nums"
+                            style={{ color: "var(--ui-coral-text)" }}
+                          >
+                            {formatInr(u.estimatedAnnualImpactInr)}/yr
+                          </span>
+                        </div>
+                        <p
+                          className="mt-1 text-[11.5px]"
+                          style={{ color: "var(--ui-text-muted)" }}
+                        >
+                          {u.explanation}
+                        </p>
+                        <p
+                          className="ui-font-mono mt-1 text-[10.5px]"
+                          style={{ color: "var(--ui-text-subtle)" }}
+                        >
+                          Extracted: {u.extractedValue} · Benchmark: {u.marketBenchmark}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="ui-surface-1 p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3
+                      className="text-[14.5px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      Negotiation Playbook &amp; Levers
+                    </h3>
+                    <StatusPill
+                      label={`+${formatInr(analysis.estimatedTotalNegotiableSavingsInr, { compact: true })}/yr target`}
+                      tone="mint"
+                    />
+                  </div>
+                  <div className="mt-3 space-y-2.5">
+                    {analysis.negotiationOpportunities.map((n) => (
+                      <div
+                        key={n.id}
+                        className="rounded-xl border p-3.5 text-[12px]"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-mint-wash)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {n.lever}
+                          </span>
+                          <span
+                            className="ui-font-mono font-bold tabular-nums"
+                            style={{ color: "var(--ui-mint-text)" }}
+                          >
+                            +{formatInr(n.estimatedAnnualSavingsInr)}/yr
+                          </span>
+                        </div>
+                        <p
+                          className="mt-1 text-[11.5px]"
+                          style={{ color: "var(--ui-text-muted)" }}
+                        >
+                          {n.talkingPoint}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
             )}
 
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block font-mono text-[11px] font-bold text-slate-600 uppercase">
-                  Base / Current Contract Text
-                </label>
-                <textarea
-                  rows={7}
-                  value={baseText}
-                  onChange={(e) => setBaseText(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-800 outline-none focus:border-emerald-600 focus:bg-white"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-mono text-[11px] font-bold text-slate-600 uppercase">
-                  Candidate Renewal / New Agreement Text
-                </label>
-                <textarea
-                  rows={7}
-                  value={agText}
-                  onChange={(e) => setAgText(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-800 outline-none focus:border-emerald-600 focus:bg-white"
-                />
-              </div>
-            </div>
-          </div>
-
-          {analysis && (
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div className="card-corp rounded-2xl p-5">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-display text-sm font-bold text-slate-900">
-                    Unfavorable Clauses Flagged ({analysis.unfavorableClauses.length})
-                  </h3>
-                  <span className="rounded-full bg-rose-50 px-2.5 py-0.5 font-mono text-[11px] font-bold text-rose-700">
-                    Risk {analysis.overallRiskScore}/100 ({analysis.riskGrade})
-                  </span>
-                </div>
-                <div className="mt-3 space-y-2.5">
-                  {analysis.unfavorableClauses.map((u) => (
-                    <div
-                      key={u.id}
-                      className="rounded-xl border border-rose-200 bg-rose-50/50 p-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-rose-900">{u.title}</span>
-                        <span className="font-mono font-bold text-rose-700">
-                          {fmtInr(u.estimatedAnnualImpactInr)}/yr
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-700">{u.explanation}</p>
-                      <p className="mt-1 font-mono text-[10px] text-slate-500">
-                        Extracted: {u.extractedValue} · Model assumption: {u.marketBenchmark}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="card-corp rounded-2xl p-5">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-display text-sm font-bold text-slate-900">
-                    Negotiation Opportunities
-                  </h3>
-                  <span className="font-mono text-xs font-bold text-emerald-700">
-                    Potential savings {fmtInr(analysis.estimatedTotalNegotiableSavingsInr)}/yr
-                  </span>
-                </div>
-                <div className="mt-3 space-y-2.5">
-                  {analysis.negotiationOpportunities.map((n) => (
-                    <div
-                      key={n.id}
-                      className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-emerald-900">{n.lever}</span>
-                        <span className="font-mono font-bold text-emerald-700">
-                          +{fmtInr(n.estimatedAnnualSavingsInr)}/yr
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-700">{n.talkingPoint}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {comparison && (
-            <div className="card-corp rounded-2xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Commercial Term Change Detection
-                </h3>
-                <span
-                  className={`font-mono text-xs font-bold ${
-                    comparison.netAnnualizedImpactInr < 0 ? "text-rose-700" : "text-emerald-700"
-                  }`}
-                >
-                  Estimated annual impact: {fmtInr(comparison.netAnnualizedImpactInr)}/yr
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-600">{comparison.summary}</p>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 font-mono text-[10px] text-slate-500 uppercase">
-                      <th className="pb-2">Commercial Term</th>
-                      <th className="pb-2">Current</th>
-                      <th className="pb-2">Proposed</th>
-                      <th className="pb-2">Change</th>
-                      <th className="pb-2 text-right">Annual Impact</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {comparison.diffs.map((d) => (
-                      <tr key={d.termKey}>
-                        <td className="py-2 font-semibold text-slate-900">{d.label}</td>
-                        <td className="py-2 font-mono">{String(d.baseValue ?? "—")}</td>
-                        <td className="py-2 font-mono font-bold">
-                          {String(d.candidateValue ?? "—")}
-                        </td>
-                        <td className="py-2 font-mono text-[10px] font-bold">{d.changeType}</td>
-                        <td className="py-2 text-right font-mono font-bold">
-                          {d.annualizedImpactInr !== 0 ? fmtInr(d.annualizedImpactInr) : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Contract Renewal Reminders */}
-          {canReadDashboard && (
-            <div className="card-corp rounded-2xl p-5">
-              <h3 className="font-display text-sm font-bold text-slate-900">
-                Contract Renewal Reminders ({renewals.length})
-              </h3>
-              <div className="mt-3 space-y-2 text-xs">
-                {renewals.map((r) => (
-                  <div
-                    key={r.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
-                  >
-                    <div>
-                      <p className="font-bold text-slate-900">{r.name}</p>
-                      <p className="text-[11px] text-slate-600">{r.recommendedAction}</p>
-                    </div>
-                    <span className="rounded-full border border-slate-300 bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold text-slate-800">
-                      {r.urgency} {r.daysRemaining !== null ? `(${r.daysRemaining}d)` : ""}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 4: 13.4 Intelligent Automation, Human Approval & Accuracy Evaluation */}
-      {tab === "automation" && (
-        <div className="space-y-6">
-          {/* AI Accuracy Scorecard */}
-          {accuracy && (
-            <div className="card-corp rounded-2xl p-5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Gauge size={17} className="text-emerald-700" />
-                  <h3 className="font-display text-sm font-bold text-slate-900">
-                    Historical recovery backtest
-                  </h3>
-                </div>
-                <span className="font-mono text-[10px] text-slate-500">{accuracy.formula}</span>
-              </div>
-              <p className="my-3 text-xs text-slate-600">
-                {accuracy.metrics.evaluatedSampleCount} resolved cases scored from{" "}
-                {accuracy.metrics.trackedClaimCount} tracked claims · {accuracy.metrics.manualCount}{" "}
-                manual reports ({fmtInr(accuracy.metrics.manualOutcomeInr)}) excluded from scores
-                and verified credits.
-              </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-4">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">Approval Acceptance Rate</p>
-                  <p className="mt-1 font-mono text-xl font-extrabold text-slate-900">
-                    {accuracy.metrics.acceptanceRatePct !== null
-                      ? `${accuracy.metrics.acceptanceRatePct}%`
-                      : "—"}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">Brier score · lower is better</p>
-                  <p className="mt-1 font-mono text-xl font-extrabold text-emerald-700">
-                    {accuracy.metrics.brierScore !== null
-                      ? accuracy.metrics.brierScore.toFixed(3)
-                      : "—"}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">Amount Prediction Accuracy</p>
-                  <p className="mt-1 font-mono text-xl font-extrabold text-emerald-700">
-                    {accuracy.metrics.avgAmountAccuracyPct !== null
-                      ? `${accuracy.metrics.avgAmountAccuracyPct}%`
-                      : "—"}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">
-                    Verified bank credits after prediction
-                  </p>
-                  <p className="mt-1 font-mono text-xl font-extrabold text-emerald-800">
-                    {fmtInr(accuracy.metrics.verifiedValueRealizedInr)}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Suggested Recovery Actions */}
-          <div className="card-corp rounded-2xl p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sparkles size={17} className="text-emerald-700" />
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Explainable Suggested Recovery Actions (Human Approval Required)
-                </h3>
-              </div>
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-mono text-[10px] font-bold text-amber-800">
-                ZERO AUTONOMOUS DISPATCH WITHOUT SIGN-OFF
-              </span>
-            </div>
-
-            <div className="mt-4 space-y-3">
-              {suggestions.map((s) => (
+            {comparison && (
+              <section className="ui-surface-1 overflow-hidden">
                 <div
-                  key={s.suggestionKey}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center"
+                  className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5"
+                  style={{ borderColor: "var(--ui-rule)" }}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                        P{s.priorityScore}
-                      </span>
-                      <p className="text-sm font-bold text-slate-900">{s.title}</p>
-                      <span className="font-mono text-xs font-bold text-emerald-700">
-                        Est. {fmtInr(s.expectedImpactInr)}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-600">{s.rationale}</p>
-                    <p className="mt-1 font-mono text-[10px] text-slate-500">{s.formula}</p>
+                  <div>
+                    <h3
+                      className="text-[14.5px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      Commercial Term Change Detection
+                    </h3>
+                    <p
+                      className="text-[12px]"
+                      style={{ color: "var(--ui-text-muted)" }}
+                    >
+                      {comparison.summary}
+                    </p>
                   </div>
-                  {canReadDashboard && (
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {["DISPATCH_CLAIM", "ESCALATE_DISPUTE", "PREPARE_EVIDENCE"].includes(
-                        s.actionType,
-                      ) && (
-                        <button
-                          type="button"
-                          disabled={busyId === `prep:${s.targetId}`}
-                          onClick={() => void handlePrepareEvidence(s.targetId)}
-                          className="btn-ghost inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold"
-                        >
-                          <ClipboardCheck size={13} /> Prep Evidence
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={busyId === s.suggestionKey}
-                        onClick={() => void handlePropose(s)}
-                        className="btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  <StatusPill
+                    label={`Net annual impact: ${formatInr(comparison.netAnnualizedImpactInr)}/yr`}
+                    tone={comparison.netAnnualizedImpactInr < 0 ? "coral" : "mint"}
+                  />
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full whitespace-nowrap text-left text-[12.5px]">
+                    <thead>
+                      <tr
+                        className="border-b text-[11px]"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-surface-2)",
+                          color: "var(--ui-text-muted)",
+                        }}
                       >
-                        <ShieldCheck size={13} /> Propose for Approval
-                      </button>
+                        <th className="px-4 py-2.5 font-semibold">
+                          Commercial Term
+                        </th>
+                        <th className="px-3 py-2.5 font-semibold">Current</th>
+                        <th className="px-3 py-2.5 font-semibold">Proposed</th>
+                        <th className="px-3 py-2.5 font-semibold">Change</th>
+                        <th className="px-4 py-2.5 text-right font-semibold">
+                          Annual Impact
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody
+                      className="divide-y"
+                      style={{ borderColor: "var(--ui-rule)" }}
+                    >
+                      {comparison.diffs.map((d) => (
+                        <tr key={d.termKey}>
+                          <td
+                            className="px-4 py-2.5 font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {d.label}
+                          </td>
+                          <td
+                            className="ui-font-mono px-3 py-2.5"
+                            style={{ color: "var(--ui-text-muted)" }}
+                          >
+                            {String(d.baseValue ?? "—")}
+                          </td>
+                          <td
+                            className="ui-font-mono px-3 py-2.5 font-bold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {String(d.candidateValue ?? "—")}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <StatusPill
+                              label={d.changeType}
+                              tone={
+                                d.annualizedImpactInr < 0
+                                  ? "coral"
+                                  : d.annualizedImpactInr > 0
+                                    ? "mint"
+                                    : "neutral"
+                              }
+                              hideIcon
+                            />
+                          </td>
+                          <td
+                            className="ui-font-mono px-4 py-2.5 text-right font-bold tabular-nums"
+                            style={{
+                              color:
+                                d.annualizedImpactInr < 0
+                                  ? "var(--ui-coral-text)"
+                                  : d.annualizedImpactInr > 0
+                                    ? "var(--ui-mint-text)"
+                                    : "var(--ui-text-subtle)",
+                            }}
+                          >
+                            {d.annualizedImpactInr !== 0
+                              ? formatInr(d.annualizedImpactInr)
+                              : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {canReadDashboard && (
+              <section className="ui-surface-1 p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock3
+                      size={16}
+                      style={{ color: "var(--ui-brand-text)" }}
+                    />
+                    <h3
+                      className="text-[14.5px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      Contract &amp; Rate-Card Renewal Watch ({renewals.length})
+                    </h3>
+                  </div>
+                  <Link
+                    href="/margins"
+                    className="text-[12px] font-semibold hover:underline"
+                    style={{ color: "var(--ui-brand-text)" }}
+                  >
+                    Rate cards →
+                  </Link>
+                </div>
+
+                {renewals.length === 0 ? (
+                  <p
+                    className="mt-2.5 text-[12.5px]"
+                    style={{ color: "var(--ui-text-muted)" }}
+                  >
+                    No expiring commercial rate cards within the next 30 days.
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-2 text-[12.5px]">
+                    {renewals.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5"
+                        style={{
+                          borderColor: "var(--ui-rule)",
+                          backgroundColor: "var(--ui-surface-2)",
+                        }}
+                      >
+                        <div>
+                          <p
+                            className="font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {r.name}
+                          </p>
+                          <p
+                            className="text-[11.5px]"
+                            style={{ color: "var(--ui-text-muted)" }}
+                          >
+                            {r.recommendedAction}
+                          </p>
+                        </div>
+                        <StatusPill
+                          label={`${r.urgency}${r.daysRemaining !== null ? ` · ${r.daysRemaining}d` : ""}`}
+                          tone={
+                            r.daysRemaining !== null && r.daysRemaining <= 14
+                              ? "coral"
+                              : "amber"
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* =================================================================
+            TAB 4: CONTROLLED AUTOMATION, MAKER-CHECKER & BACKTEST ACCURACY
+            ================================================================= */}
+        {tab === "automation" && (
+          <div className="space-y-4">
+            {/* Historical Backtest & Calibration Scorecard */}
+            {accuracy && (
+              <section className="ui-surface-1 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Gauge
+                      size={17}
+                      style={{ color: "var(--ui-mint-text)" }}
+                    />
+                    <h3
+                      className="text-[14.5px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      Historical Recovery Backtest &amp; Calibration
+                    </h3>
+                  </div>
+                  <span
+                    className="ui-font-mono text-[11px]"
+                    style={{ color: "var(--ui-text-subtle)" }}
+                  >
+                    {accuracy.formula}
+                  </span>
+                </div>
+                <p
+                  className="mt-1.5 text-[12px]"
+                  style={{ color: "var(--ui-text-muted)" }}
+                >
+                  {accuracy.metrics.evaluatedSampleCount} resolved cases scored from{" "}
+                  {accuracy.metrics.trackedClaimCount} tracked claims ·{" "}
+                  {accuracy.metrics.manualCount} manual reports (
+                  {formatInr(accuracy.metrics.manualOutcomeInr)}) excluded from verified bank credits.
+                </p>
+
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div
+                    className="rounded-xl border p-3.5"
+                    style={{
+                      borderColor: "var(--ui-rule)",
+                      backgroundColor: "var(--ui-surface-2)",
+                    }}
+                  >
+                    <p
+                      className="text-[11.5px]"
+                      style={{ color: "var(--ui-text-muted)" }}
+                    >
+                      Approval Acceptance Rate
+                    </p>
+                    <p
+                      className="ui-font-mono mt-1 text-[20px] font-bold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      {accuracy.metrics.acceptanceRatePct !== null
+                        ? `${accuracy.metrics.acceptanceRatePct}%`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div
+                    className="rounded-xl border p-3.5"
+                    style={{
+                      borderColor: "var(--ui-rule)",
+                      backgroundColor: "var(--ui-surface-2)",
+                    }}
+                  >
+                    <p
+                      className="text-[11.5px]"
+                      style={{ color: "var(--ui-text-muted)" }}
+                    >
+                      Brier Score (lower is better)
+                    </p>
+                    <p
+                      className="ui-font-mono mt-1 text-[20px] font-bold"
+                      style={{ color: "var(--ui-mint-text)" }}
+                    >
+                      {accuracy.metrics.brierScore !== null
+                        ? accuracy.metrics.brierScore.toFixed(3)
+                        : "—"}
+                    </p>
+                  </div>
+                  <div
+                    className="rounded-xl border p-3.5"
+                    style={{
+                      borderColor: "var(--ui-rule)",
+                      backgroundColor: "var(--ui-surface-2)",
+                    }}
+                  >
+                    <p
+                      className="text-[11.5px]"
+                      style={{ color: "var(--ui-text-muted)" }}
+                    >
+                      Amount Prediction Accuracy
+                    </p>
+                    <p
+                      className="ui-font-mono mt-1 text-[20px] font-bold"
+                      style={{ color: "var(--ui-mint-text)" }}
+                    >
+                      {accuracy.metrics.avgAmountAccuracyPct !== null
+                        ? `${accuracy.metrics.avgAmountAccuracyPct}%`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div
+                    className="rounded-xl border p-3.5"
+                    style={{
+                      borderColor: "var(--ui-rule)",
+                      backgroundColor: "var(--ui-mint-wash)",
+                    }}
+                  >
+                    <p
+                      className="text-[11.5px]"
+                      style={{ color: "var(--ui-mint-text)" }}
+                    >
+                      Verified Bank Credits Realized
+                    </p>
+                    <p
+                      className="ui-font-mono mt-1 text-[20px] font-bold tabular-nums"
+                      style={{ color: "var(--ui-mint-text)" }}
+                    >
+                      {formatInr(accuracy.metrics.verifiedValueRealizedInr)}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Suggested Recovery Actions */}
+            <section className="ui-surface-1 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles
+                    size={17}
+                    style={{ color: "var(--ui-brand-text)" }}
+                  />
+                  <h3
+                    className="text-[14.5px] font-semibold"
+                    style={{ color: "var(--ui-text-primary)" }}
+                  >
+                    Explainable Suggested Recovery Actions
+                  </h3>
+                </div>
+                <StatusPill
+                  label="Mandatory human sign-off"
+                  tone="amber"
+                />
+              </div>
+
+              {suggestions.length === 0 ? (
+                <p
+                  className="mt-3 text-[12.5px]"
+                  style={{ color: "var(--ui-text-muted)" }}
+                >
+                  No pending AI recovery recommendations right now.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {suggestions.map((s) => (
+                    <div
+                      key={s.suggestionKey}
+                      className="flex flex-col justify-between gap-3 rounded-xl border p-4 lg:flex-row lg:items-center"
+                      style={{
+                        borderColor: "var(--ui-rule)",
+                        backgroundColor: "var(--ui-surface-2)",
+                      }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusPill
+                            label={`P${s.priorityScore}`}
+                            tone={s.priorityScore >= 80 ? "coral" : "brand"}
+                            hideIcon
+                          />
+                          <p
+                            className="text-[13.5px] font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {s.title}
+                          </p>
+                          <span
+                            className="ui-font-mono text-[13px] font-bold tabular-nums"
+                            style={{ color: "var(--ui-mint-text)" }}
+                          >
+                            Est. {formatInr(s.expectedImpactInr)}
+                          </span>
+                        </div>
+                        <p
+                          className="mt-1 text-[12px]"
+                          style={{ color: "var(--ui-text-muted)" }}
+                        >
+                          {s.rationale}
+                        </p>
+                        <p
+                          className="ui-font-mono mt-1 text-[11px]"
+                          style={{ color: "var(--ui-text-subtle)" }}
+                        >
+                          {s.formula}
+                        </p>
+                      </div>
+
+                      {canReadDashboard && (
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          {[
+                            "DISPATCH_CLAIM",
+                            "ESCALATE_DISPUTE",
+                            "PREPARE_EVIDENCE",
+                          ].includes(s.actionType) && (
+                            <button
+                              type="button"
+                              disabled={busyId === `prep:${s.targetId}`}
+                              onClick={() => void handlePrepareEvidence(s.targetId)}
+                              className="ui-btn-secondary px-3 text-[12px]"
+                              style={{ minHeight: "32px" }}
+                            >
+                              <ClipboardCheck size={13} />
+                              <span>Prep Evidence</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busyId === s.suggestionKey}
+                            onClick={() => void handlePropose(s)}
+                            className="ui-btn-primary px-3 text-[12px]"
+                            style={{ minHeight: "32px" }}
+                          >
+                            <ShieldCheck size={13} />
+                            <span>Propose for Approval</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  )}
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Maker-Checker Human Approval Queue */}
+            <section className="ui-surface-1 p-5">
+              <div className="flex items-center gap-2">
+                <ShieldAlert
+                  size={17}
+                  style={{ color: "var(--ui-brand-text)" }}
+                />
+                <h3
+                  className="text-[14.5px] font-semibold"
+                  style={{ color: "var(--ui-text-primary)" }}
+                >
+                  Human Approval &amp; Controlled Execution Queue ({decisions.length})
+                </h3>
+              </div>
+
+              <div className="mt-3.5 space-y-2.5">
+                {decisions.length === 0 ? (
+                  <p
+                    className="text-[12.5px]"
+                    style={{ color: "var(--ui-text-muted)" }}
+                  >
+                    No staged AI actions yet. Click &ldquo;Propose for Approval&rdquo; above to route a recommendation for Founder / CA review.
+                  </p>
+                ) : (
+                  decisions.map((d) => (
+                    <div
+                      key={d.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-[12.5px]"
+                      style={{ borderColor: "var(--ui-rule)" }}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusPill
+                            label={d.status}
+                            tone={decisionTone(d.status)}
+                          />
+                          <span
+                            className="font-semibold"
+                            style={{ color: "var(--ui-text-primary)" }}
+                          >
+                            {d.title}
+                          </span>
+                          <span
+                            className="ui-font-mono font-bold tabular-nums"
+                            style={{ color: "var(--ui-mint-text)" }}
+                          >
+                            Est. {formatPaise(d.expectedImpactPaisa)}
+                          </span>
+                        </div>
+                        <p
+                          className="mt-1 text-[11.5px]"
+                          style={{ color: "var(--ui-text-muted)" }}
+                        >
+                          Proposed by {d.proposedByEmail}
+                          {d.approvedByEmail
+                            ? ` · Decided by ${d.approvedByEmail}`
+                            : ""}
+                          {d.decisionNote ? ` · "${d.decisionNote}"` : ""}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {d.status === "PROPOSED" && isFinanceApprover && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={
+                                busyId === `dec:${d.id}` ||
+                                d.proposedByEmail === user?.email
+                              }
+                              onClick={() => void handleDecide(d.id, "APPROVE")}
+                              className="ui-btn-primary px-3 text-[12px]"
+                              style={{ minHeight: "32px" }}
+                            >
+                              <ThumbsUp size={12.5} />
+                              <span>
+                                {d.proposedByEmail === user?.email
+                                  ? "Second reviewer required"
+                                  : "Approve"}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === `dec:${d.id}`}
+                              onClick={() => void handleDecide(d.id, "REJECT")}
+                              className="ui-btn-secondary px-3 text-[12px]"
+                              style={{
+                                minHeight: "32px",
+                                color: "var(--ui-coral-text)",
+                              }}
+                            >
+                              <ThumbsDown size={12.5} />
+                              <span>Reject</span>
+                            </button>
+                          </>
+                        )}
+                        {d.status === "APPROVED" && isFinanceApprover && (
+                          <button
+                            type="button"
+                            disabled={busyId === `exec:${d.id}`}
+                            onClick={() => void handleExecute(d.id)}
+                            className="ui-btn-primary px-3 text-[12px]"
+                            style={{ minHeight: "32px" }}
+                          >
+                            <Play size={12.5} />
+                            <span>
+                              {d.actionType === "DISPATCH_CLAIM"
+                                ? "Queue in Claims"
+                                : d.actionType === "ESCALATE_DISPUTE"
+                                  ? "Assign follow-up"
+                                  : d.actionType === "PREPARE_EVIDENCE"
+                                    ? "Check evidence"
+                                    : "Acknowledge"}
+                            </span>
+                          </button>
+                        )}
+                        {d.status === "EXECUTED" && (
+                          <span
+                            className="ui-font-mono inline-flex items-center gap-1 text-[11.5px] font-bold"
+                            style={{ color: "var(--ui-mint-text)" }}
+                          >
+                            <Activity size={13} />
+                            <span>EXECUTED</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+
+      {/* Prepared Evidence Pack Slide-Over Drawer */}
+      <DetailDrawer
+        open={Boolean(evidencePrep)}
+        onClose={() => setEvidencePrep(null)}
+        title={
+          evidencePrep
+            ? `Evidence Pack · ${evidencePrep.platform} ${evidencePrep.poNumber}`
+            : "Prepared Evidence Pack"
+        }
+        subtitle={
+          evidencePrep
+            ? `${evidencePrep.readinessPct}% completeness across required portal proof artifacts`
+            : undefined
+        }
+        footer={
+          evidencePrep ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setEvidencePrep(null)}
+                className="ui-btn-secondary px-3 text-[12.5px]"
+              >
+                Close
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={copyEvidenceEmail}
+                  className="ui-btn-secondary px-3 text-[12.5px]"
+                >
+                  {copiedDraft ? <Check size={13} /> : <Copy size={13} />}
+                  <span>{copiedDraft ? "Copied draft" : "Copy email draft"}</span>
+                </button>
+                <Link
+                  href="/claims"
+                  className="ui-btn-primary px-3 text-[12.5px]"
+                >
+                  <FileText size={13} />
+                  <span>Open in Claims Desk</span>
+                </Link>
+              </div>
+            </div>
+          ) : undefined
+        }
+      >
+        {evidencePrep && (
+          <div className="space-y-4 text-[12.5px]">
+            <div className="grid grid-cols-2 gap-2">
+              {evidencePrep.checklist.map((item) => (
+                <div
+                  key={item.item}
+                  className="flex items-center gap-2 rounded-lg border px-3 py-2 font-medium"
+                  style={{
+                    borderColor: "var(--ui-rule)",
+                    backgroundColor: item.present
+                      ? "var(--ui-mint-wash)"
+                      : "var(--ui-coral-wash)",
+                    color: item.present
+                      ? "var(--ui-mint-text)"
+                      : "var(--ui-coral-text)",
+                  }}
+                >
+                  <span>{item.present ? "✓" : "✕"}</span>
+                  <span className="truncate">{item.item}</span>
                 </div>
               ))}
             </div>
-          </div>
 
-          {/* Prepared Evidence Drawer Card */}
-          {evidencePrep && (
-            <div className="card-corp rounded-2xl border-emerald-300 p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileText size={16} className="text-emerald-700" />
-                  <h4 className="font-display text-sm font-bold text-slate-900">
-                    Prepared Evidence Pack · {evidencePrep.platform} {evidencePrep.poNumber} (
-                    {evidencePrep.readinessPct}% Ready)
-                  </h4>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setEvidencePrep(null)}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-900"
-                >
-                  Close
-                </button>
-              </div>
-              <div className="mt-3 grid gap-2 sm:grid-cols-5">
-                {evidencePrep.checklist.map((item) => (
-                  <div
-                    key={item.item}
-                    className={`rounded-lg border px-2.5 py-2 text-[11px] font-semibold ${
-                      item.present
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "border-rose-200 bg-rose-50 text-rose-700"
-                    }`}
-                  >
-                    {item.present ? "✓" : "✕"} {item.item}
-                  </div>
-                ))}
-              </div>
-              <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] whitespace-pre-wrap text-slate-700">
+            <div>
+              <p
+                className="mb-1.5 text-[11.5px] font-semibold"
+                style={{ color: "var(--ui-text-muted)" }}
+              >
+                Auto-drafted portal dispute email
+              </p>
+              <pre
+                className="ui-font-mono overflow-x-auto rounded-xl border p-3.5 text-[11.5px] leading-relaxed whitespace-pre-wrap"
+                style={{
+                  borderColor: "var(--ui-rule)",
+                  backgroundColor: "var(--ui-surface-2)",
+                  color: "var(--ui-text-primary)",
+                }}
+              >
                 {`Subject: ${evidencePrep.draftEmailSubject}\n\n${evidencePrep.draftEmailBody}`}
               </pre>
             </div>
-          )}
-
-          {/* Human Approval Queue */}
-          <div className="card-corp rounded-2xl p-5">
-            <div className="flex items-center gap-2">
-              <ShieldAlert size={17} className="text-emerald-700" />
-              <h3 className="font-display text-sm font-bold text-slate-900">
-                Human Approval &amp; Controlled Execution Queue ({decisions.length})
-              </h3>
-            </div>
-            <div className="mt-4 space-y-2.5">
-              {decisions.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  No proposed AI actions yet. Click &ldquo;Propose for Approval&rdquo; above to
-                  stage a consequential action for Founder/CA sign-off.
-                </p>
-              ) : (
-                decisions.map((d) => (
-                  <div
-                    key={d.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                          {d.status}
-                        </span>
-                        <span className="font-bold text-slate-900">{d.title}</span>
-                        <span className="font-mono font-bold text-emerald-700">
-                          Est. {fmtInr(d.expectedImpactPaisa / 100)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-600">
-                        Proposed by {d.proposedByEmail}
-                        {d.approvedByEmail ? ` · Decided by ${d.approvedByEmail}` : ""}
-                        {d.decisionNote ? ` · "${d.decisionNote}"` : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {d.status === "PROPOSED" && isFinanceApprover && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={busyId === `dec:${d.id}` || d.proposedByEmail === user?.email}
-                            onClick={() => void handleDecide(d.id, "APPROVE")}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
-                          >
-                            <ThumbsUp size={12} />{" "}
-                            {d.proposedByEmail === user?.email
-                              ? "Another reviewer required"
-                              : "Approve"}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === `dec:${d.id}`}
-                            onClick={() => void handleDecide(d.id, "REJECT")}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
-                          >
-                            <ThumbsDown size={12} /> Reject
-                          </button>
-                        </>
-                      )}
-                      {d.status === "APPROVED" && isFinanceApprover && (
-                        <button
-                          type="button"
-                          disabled={busyId === `exec:${d.id}`}
-                          onClick={() => void handleExecute(d.id)}
-                          className="btn-primary inline-flex items-center gap-1 rounded-lg px-3 py-1.5 font-semibold"
-                        >
-                          <Play size={12} />{" "}
-                          {d.actionType === "DISPATCH_CLAIM"
-                            ? "Queue in Claims"
-                            : d.actionType === "ESCALATE_DISPUTE"
-                              ? "Assign follow-up"
-                              : d.actionType === "PREPARE_EVIDENCE"
-                                ? "Check evidence"
-                                : "Acknowledge only"}
-                        </button>
-                      )}
-                      {d.status === "EXECUTED" && (
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-emerald-700">
-                          <Activity size={12} /> EXECUTED
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </DetailDrawer>
     </WorkspacePageFrame>
   );
 }

@@ -203,7 +203,8 @@ for (const item of nav.UI_NAV_REGISTRY) {
   assert.ok(!seenLabels.has(item.label), `Duplicate sidebar label "${item.label}" on ${item.href} & ${seenLabels.get(item.label)}`);
   seenLabels.set(item.label, item.href);
 }
-assert.equal(nav.UI_NAV_REGISTRY.length, 36, "Expected 36 registered workspace routes");
+assert.equal(nav.UI_NAV_REGISTRY.length, 37, "Expected 37 registered workspace routes");
+assert.equal(nav.findNavItemByPath("/growth/weekly").allowedRoles.join(","),"founder,ca,ops");
 
 // Read-only scan of backend primary GET @Roles decorators where available
 const ROUTE_CONTROLLER_MAP = {
@@ -285,4 +286,4 @@ if (fs.existsSync(path.join(BACKEND_ROOT, "src"))) {
     checkedRoutes++;
   }
 }
-console.log(`PASS [5/5] Nav registry (36 unique icons/labels) & backend RBAC parity (${checkedRoutes} controllers checked)`);
+console.log(`PASS [5/5] Nav registry (37 unique icons/labels) & backend RBAC parity (${checkedRoutes} controllers checked)`);

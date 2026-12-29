@@ -1,4 +1,5 @@
 "use client";
+import LookupFilter from "@/components/LookupFilter";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -379,6 +380,7 @@ function Desk() {
       subtitle="Unified PO inbox, 14-stage order lifecycle, split shipments, backorders, substitutions, PODs & marketplace intelligence"
     >
       <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+        <LookupFilter apply={search} />
         {/* Pantone Executive KPI Strip */}
         <section className="ui-surface-1 overflow-hidden">
           <div
@@ -513,8 +515,8 @@ function Desk() {
 
         {/* === TAB 1: UNIFIED ORDER INBOX === */}
         {tab === "inbox" && data && (
-          <div className="grid gap-4 lg:grid-cols-12">
-            <div className="space-y-3 lg:col-span-8">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="min-w-0 space-y-3 lg:col-span-8">
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">
                 <Filter className="h-4 w-4 text-slate-400" />
                 <input
@@ -622,7 +624,7 @@ function Desk() {
             </div>
 
             {/* Create PO + Bulk CSV */}
-            <div className="space-y-4 lg:col-span-4">
+            <div className="min-w-0 space-y-4 lg:col-span-4">
               {data.canConfigure && (
                 <>
                   <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4">

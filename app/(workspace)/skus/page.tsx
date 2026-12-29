@@ -1,4 +1,5 @@
 "use client";
+import LookupFilter from "@/components/LookupFilter";
 
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -466,6 +467,7 @@ export default function SkusPage() {
             size={15}
             className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
           />
+          <LookupFilter apply={setSearch} />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}

@@ -1,5 +1,6 @@
 "use client";
 
+import PriceLab, { type PriceAnalysis, type Market } from "./PriceLab";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -23,7 +24,15 @@ import { triggerCsvDownload } from "@/lib/sample-csv";
 
 interface PricingSignalAlert {
   id: string;
-  signalType: "COMPETITOR_UNDERCUT" | "DEEP_PLATFORM_DISCOUNT" | "CITY_PRICE_DISPERSION";
+  signalType:
+    | "COMPETITOR_UNDERCUT"
+    | "DEEP_PLATFORM_DISCOUNT"
+    | "CITY_PRICE_DISPERSION"
+    | "PLATFORM_SPREAD"
+    | "PIN_SPREAD"
+    | "COMPETITOR_PRICE_CUT";
+  unit: string;
+  equivalentGap?: number;
   severity: "CRITICAL" | "HIGH" | "MEDIUM";
   platform: string;
   city: string;
@@ -47,7 +56,7 @@ interface PricingSignalAlert {
   observedAt: string;
 }
 
-interface PriceParityRow {
+interface PriceParityRow extends Market {
   platform: string;
   city: string;
   pinCode: string;
@@ -72,11 +81,11 @@ interface PriceParityRow {
 
 interface DiscountPoint {
   date: string;
-  ownAvgDiscountPct: number;
-  competitorAvgDiscountPct: number;
+  ownAvgDiscountPct: number | null;
+  competitorAvgDiscountPct: number | null;
 }
 
-interface PricingDashboardResponse {
+interface PricingDashboardResponse extends PriceAnalysis {
   ok: true;
   ownBrandName: string;
   summary: {
@@ -85,8 +94,8 @@ interface PricingDashboardResponse {
     undercutAlertsCount: number;
     deepDiscountAlertsCount: number;
     cityDispersionAlertsCount: number;
-    avgOwnDiscountPct: number;
-    avgCompetitorDiscountPct: number;
+    avgOwnDiscountPct: number | null;
+    avgCompetitorDiscountPct: number | null;
   };
   thresholds: {
     undercutThresholdPct: number;
@@ -100,6 +109,8 @@ interface PricingDashboardResponse {
     platforms: string[];
     cities: string[];
     skus: string[];
+    pins: string[];
+    brands: string[];
   };
 }
 
@@ -129,7 +140,7 @@ function DiscountTimelineChart({ points }: { points: DiscountPoint[] }) {
   const innerH = h - padT - padB;
   const maxPct = Math.max(
     30,
-    ...points.map((p) => Math.max(p.ownAvgDiscountPct, p.competitorAvgDiscountPct) + 5),
+    ...points.map((p) => Math.max(p.ownAvgDiscountPct ?? 0, p.competitorAvgDiscountPct ?? 0) + 5),
   );
 
   const xAt = (i: number) =>
@@ -138,7 +149,11 @@ function DiscountTimelineChart({ points }: { points: DiscountPoint[] }) {
     padT + innerH - (Math.min(maxPct, Math.max(0, pct)) / maxPct) * innerH;
   const pathFor = (key: "ownAvgDiscountPct" | "competitorAvgDiscountPct") =>
     points
-      .map((p, idx) => `${idx === 0 ? "M" : "L"}${xAt(idx).toFixed(1)},${yAt(p[key]).toFixed(1)}`)
+      .map((p, i) =>
+        p[key] === null
+          ? ""
+          : (i === 0 || points[i - 1][key] === null ? "M" : "L") + xAt(i) + "," + yAt(p[key]),
+      )
       .join(" ");
 
   return (
@@ -186,30 +201,36 @@ function DiscountTimelineChart({ points }: { points: DiscountPoint[] }) {
         )}
         {points.map((p, idx) => (
           <g key={p.date}>
-            <circle
-              cx={xAt(idx)}
-              cy={yAt(p.ownAvgDiscountPct)}
-              r={3.5}
-              fill="#059669"
-              stroke="#fff"
-              strokeWidth={1.5}
-            />
-            <circle
-              cx={xAt(idx)}
-              cy={yAt(p.competitorAvgDiscountPct)}
-              r={3.5}
-              fill="#e11d48"
-              stroke="#fff"
-              strokeWidth={1.5}
-            />
-            <text
-              x={xAt(idx)}
-              y={h - 8}
-              textAnchor="middle"
-              className="fill-slate-500 font-mono text-[10px]"
-            >
-              {p.date.slice(5)}
-            </text>
+            {p.ownAvgDiscountPct !== null && (
+              <circle
+                cx={xAt(idx)}
+                cy={yAt(p.ownAvgDiscountPct)}
+                r={3.5}
+                fill="#059669"
+                stroke="#fff"
+                strokeWidth={1.5}
+              />
+            )}
+            {p.competitorAvgDiscountPct !== null && (
+              <circle
+                cx={xAt(idx)}
+                cy={yAt(p.competitorAvgDiscountPct)}
+                r={3.5}
+                fill="#e11d48"
+                stroke="#fff"
+                strokeWidth={1.5}
+              />
+            )}
+            {idx % Math.ceil(points.length / 9) === 0 && (
+              <text
+                x={xAt(idx)}
+                y={h - 8}
+                textAnchor="middle"
+                className="fill-slate-500 font-mono text-[10px]"
+              >
+                {p.date.slice(5)}
+              </text>
+            )}
           </g>
         ))}
       </svg>
@@ -227,6 +248,11 @@ export default function CompetitorPricingPage() {
 
   const [platform, setPlatform] = useState("");
   const [city, setCity] = useState("");
+  const [pin, setPin] = useState("");
+  const [brand, setBrand] = useState("");
+  const [dispersionPct, setDispersionPct] = useState("5");
+  const [alertLimit, expand] = useState(9);
+  const sequence = useRef(0);
   const [sku, setSku] = useState("");
   const [undercutPct, setUndercutPct] = useState("8");
   const [maxDiscountPct, setMaxDiscountPct] = useState("20");
@@ -237,24 +263,31 @@ export default function CompetitorPricingPage() {
     !!role && ["founder", "ca", "ops"].includes(role) && me?.billing?.writable !== false;
   const sandbox = me?.activeOrganization.workspaceMode === "SANDBOX";
 
+  const query = useCallback(() => {
+    const qs = new URLSearchParams({ undercutPct, maxDiscountPct, dispersionPct });
+    if (platform) qs.set("platform", platform);
+    if (city) qs.set("city", city);
+    if (sku) qs.set("sku", sku);
+    if (pin) qs.set("pin", pin);
+    if (brand) qs.set("brand", brand);
+    return qs;
+  }, [platform, city, sku, pin, brand, undercutPct, maxDiscountPct, dispersionPct]);
   const load = useCallback(async () => {
+    const request = ++sequence.current;
     setLoading(true);
     setError("");
     try {
-      const qs = new URLSearchParams();
-      if (platform) qs.set("platform", platform);
-      if (city) qs.set("city", city);
-      if (sku) qs.set("sku", sku);
-      if (undercutPct) qs.set("undercutPct", undercutPct);
-      if (maxDiscountPct) qs.set("maxDiscountPct", maxDiscountPct);
+      const qs = query();
       const res = await apiFetch<PricingDashboardResponse>(`/api/growth/pricing?${qs.toString()}`);
-      setData(res);
+      if (sequence.current === request) setData(res);
     } catch (e) {
+      if (sequence.current !== request) return;
+      setData(null);
       setError(e instanceof Error ? e.message : "Failed to load Competitor Pricing Monitor.");
     } finally {
-      setLoading(false);
+      if (sequence.current === request) setLoading(false);
     }
-  }, [platform, city, sku, undercutPct, maxDiscountPct]);
+  }, [query, me?.activeOrganization.id, sandbox]);
 
   useEffect(() => {
     void load();
@@ -312,10 +345,8 @@ export default function CompetitorPricingPage() {
 
   async function downloadExport() {
     try {
-      const qs = new URLSearchParams({ type: "pricing" });
-      if (platform) qs.set("platform", platform);
-      if (city) qs.set("city", city);
-      if (sku) qs.set("sku", sku);
+      const qs = query();
+      qs.set("type", "pricing");
       const token = getStoredToken();
       const resp = await fetch(`/api/growth/export?${qs.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -428,7 +459,7 @@ export default function CompetitorPricingPage() {
               [
                 "Monitored Cells",
                 String(data?.summary.monitoredCellsCount ?? 0),
-                `${data?.summary.competitorObservationsCount ?? 0} competitor quotes`,
+                `${data?.summary.competitorObservationsCount ?? 0} competitor quote${data?.summary.competitorObservationsCount === 1 ? "" : "s"}`,
               ],
               [
                 "Competitor Undercuts",
@@ -436,9 +467,9 @@ export default function CompetitorPricingPage() {
                 `Threshold ≥ ${undercutPct}% cheaper`,
               ],
               [
-                "Deep Platform Discounts",
+                "Price floor breaches",
                 String(data?.summary.deepDiscountAlertsCount ?? 0),
-                `Above ${maxDiscountPct}% authorized cap`,
+                `Default cap ${maxDiscountPct}%`,
               ],
               [
                 "City Price Dispersion",
@@ -447,19 +478,32 @@ export default function CompetitorPricingPage() {
               ],
               [
                 "Own Avg Discount",
-                `${(data?.summary.avgOwnDiscountPct ?? 0).toFixed(1)}%`,
-                "Off MRP across hubs",
+                data?.summary.avgOwnDiscountPct == null
+                  ? "—"
+                  : data.summary.avgOwnDiscountPct.toFixed(1) + "%",
+                "Current PIN quotes",
               ],
               [
                 "Competitor Avg Discount",
-                `${(data?.summary.avgCompetitorDiscountPct ?? 0).toFixed(1)}%`,
+                data?.summary.avgCompetitorDiscountPct == null
+                  ? "—"
+                  : data.summary.avgCompetitorDiscountPct.toFixed(1) + "%",
                 "Tracked rival markdowns",
               ],
             ].map(([label, val, sub]) => (
               <div key={label} className="px-4 py-3.5" style={{ borderColor: "var(--ui-rule)" }}>
-                <p className="text-[11.5px] font-medium" style={{ color: "var(--ui-text-muted)" }}>{label}</p>
-                <p className="ui-font-mono mt-1 text-[20px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>{val}</p>
-                <p className="mt-0.5 text-[11px]" style={{ color: "var(--ui-text-subtle)" }}>{sub}</p>
+                <p className="text-[11.5px] font-medium" style={{ color: "var(--ui-text-muted)" }}>
+                  {label}
+                </p>
+                <p
+                  className="ui-font-mono mt-1 text-[20px] font-semibold tabular-nums"
+                  style={{ color: "var(--ui-text-primary)" }}
+                >
+                  {val}
+                </p>
+                <p className="mt-0.5 text-[11px]" style={{ color: "var(--ui-text-subtle)" }}>
+                  {sub}
+                </p>
               </div>
             ))}
           </div>
@@ -558,13 +602,58 @@ export default function CompetitorPricingPage() {
             }))}
           />
 
-          {(platform || city || sku) && (
+          <Select
+            ariaLabel="Filter PIN"
+            size="sm"
+            className="w-32"
+            value={pin}
+            onChange={setPin}
+            options={[
+              { value: "", label: "All PINs" },
+              ...(data?.availableFilters.pins ?? []).map((v) => ({ value: v, label: v })),
+            ]}
+          />
+          <Select
+            ariaLabel="Filter rival"
+            size="sm"
+            className="w-40"
+            value={brand}
+            onChange={setBrand}
+            options={[
+              { value: "", label: "All rivals" },
+              ...(data?.availableFilters.brands ?? []).map((v) => ({ value: v, label: v })),
+            ]}
+          />
+          <Select
+            ariaLabel="Spread threshold"
+            size="sm"
+            className="w-36"
+            value={dispersionPct}
+            onChange={setDispersionPct}
+            options={["3", "5", "8", "10", "15", "20"].map((v) => ({
+              value: v,
+              label: "Spread ≥ " + v + "%",
+            }))}
+          />
+          {(platform ||
+            city ||
+            sku ||
+            brand ||
+            pin ||
+            undercutPct !== "8" ||
+            dispersionPct !== "5" ||
+            maxDiscountPct !== "20") && (
             <button
               type="button"
               onClick={() => {
                 setPlatform("");
                 setCity("");
                 setSku("");
+                setBrand("");
+                setPin("");
+                setUndercutPct("8");
+                setDispersionPct("5");
+                setMaxDiscountPct("20");
               }}
               className="rounded-lg px-2.5 py-1.5 text-[12px] font-semibold"
               style={{ color: "var(--ui-brand-text)" }}
@@ -583,6 +672,9 @@ export default function CompetitorPricingPage() {
           </button>
         </section>
 
+        {data && (
+          <PriceLab data={data} canWrite={canMutate} reload={load} loading={loading || busy} />
+        )}
         {/* Actionable Undercut, Deep Discount & Dispersion Alert Cards */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
@@ -591,11 +683,12 @@ export default function CompetitorPricingPage() {
               Anomaly Alerts
             </h3>
             <span className="font-mono text-xs text-slate-500">
-              {data?.signals.length ?? 0} signals detected
+              {data?.signals.length ?? 0} {data?.signals.length === 1 ? "signal" : "signals"}{" "}
+              detected
             </span>
           </div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {(data?.signals ?? []).slice(0, 9).map((sig) => (
+            {(data?.signals ?? []).slice(0, alertLimit).map((sig) => (
               <div
                 key={sig.id}
                 className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-emerald-300"
@@ -611,7 +704,9 @@ export default function CompetitorPricingPage() {
                             : "bg-indigo-50 text-indigo-700"
                       }`}
                     >
-                      {sig.signalType.replace(/_/g, " ")}
+                      {sig.signalType === "DEEP_PLATFORM_DISCOUNT"
+                        ? "BELOW FLOOR"
+                        : sig.signalType.replace(/_/g, " ")}
                     </span>
                     {sig.competitorPromoTag && (
                       <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
@@ -624,7 +719,8 @@ export default function CompetitorPricingPage() {
                     <div className="flex justify-between">
                       <span>Your {sig.ownSkuCode}:</span>
                       <strong>
-                        {inr(sig.ownSellingPricePaisa)} ({inr(sig.ownEffectivePer100Paisa)}/100u)
+                        {inr(sig.ownSellingPricePaisa)} ({inr(sig.ownEffectivePer100Paisa)}/
+                        {sig.unit})
                       </strong>
                     </div>
                     {sig.competitorBrand && (
@@ -632,14 +728,18 @@ export default function CompetitorPricingPage() {
                         <span>{sig.competitorBrand}:</span>
                         <strong>
                           {inr(sig.competitorSellingPricePaisa)} (
-                          {inr(sig.competitorEffectivePer100Paisa)}/100u)
+                          {inr(sig.competitorEffectivePer100Paisa)}/{sig.unit})
                         </strong>
                       </div>
                     )}
                     <div className="mt-1 flex justify-between border-t border-slate-200/80 pt-1 text-slate-600">
-                      <span>Spread / Gap:</span>
+                      <span>
+                        {sig.equivalentGap !== undefined
+                          ? "Equivalent pack gap"
+                          : "Price difference"}
+                      </span>
                       <strong>
-                        {inr(sig.deltaPaisa)} ({sig.deltaPct.toFixed(1)}%)
+                        {inr(sig.equivalentGap ?? sig.deltaPaisa)} ({sig.deltaPct.toFixed(1)}%)
                       </strong>
                     </div>
                   </div>
@@ -650,6 +750,7 @@ export default function CompetitorPricingPage() {
                     onClick={() => {
                       setPlatform(sig.platform);
                       setCity(sig.city);
+                      setPin(sig.pinCode);
                       setSku(sig.ownSkuCode);
                     }}
                     className="font-semibold text-emerald-700 hover:underline"
@@ -666,6 +767,11 @@ export default function CompetitorPricingPage() {
               </div>
             ))}
           </div>
+          {(data?.signals.length ?? 0) > alertLimit && (
+            <button className="ui-btn-secondary" onClick={() => expand(alertLimit + 12)}>
+              Show more alerts
+            </button>
+          )}
           {(data?.signals.length ?? 0) === 0 && (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
               No competitor undercut or unauthorized markdown alerts in this selection. Click{" "}
@@ -682,8 +788,8 @@ export default function CompetitorPricingPage() {
               Tracked Competitors)
             </h3>
             <p className="text-xs text-slate-500">
-              Tracks promotional markdown intensity over time across monitored quick-commerce dark
-              stores
+              Daily average markdown using each listing’s final comparable quote in IST. Missing
+              values are left blank.
             </p>
           </div>
           <DiscountTimelineChart points={data?.discountTimeline ?? []} />
@@ -695,11 +801,11 @@ export default function CompetitorPricingPage() {
             <div>
               <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
                 <TrendingDown size={15} className="text-emerald-700" /> City-by-City Price &amp;
-                Per-100g/ml Unit Parity Matrix
+                Unit Price Matrix
               </h3>
               <p className="text-xs text-slate-500">
-                All amounts computed in integer paise with normalized per-100g/ml unit-parity
-                comparison
+                Prices per 100 g, 100 ml or single item. Only linked products with comparable units
+                qualify.
               </p>
             </div>
           </div>
@@ -713,67 +819,83 @@ export default function CompetitorPricingPage() {
                   <th className="px-3 py-2.5 text-right">MRP</th>
                   <th className="px-3 py-2.5 text-right">Selling Price</th>
                   <th className="px-3 py-2.5 text-right">Disc %</th>
-                  <th className="px-3 py-2.5 text-right">Own / 100u</th>
+                  <th className="px-3 py-2.5 text-right">Own unit price</th>
                   <th className="px-3 py-2.5">Lowest Rival</th>
-                  <th className="px-3 py-2.5 text-right">Rival Price (/100u)</th>
+                  <th className="px-3 py-2.5 text-right">Rival price (unit)</th>
                   <th className="px-3 py-2.5">Promo Tag</th>
                   <th className="py-2.5 pl-3 text-right">Parity Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(data?.parityMatrix ?? []).map((r) => (
-                  <tr key={`${r.platform}-${r.city}-${r.ownSkuCode}`} className="hover:bg-slate-50">
-                    <td className="py-2.5 pr-3">
-                      <span className="font-semibold text-slate-900">{r.platform}</span> · {r.city}{" "}
-                      <span className="font-mono text-[10px] text-slate-400">{r.pinCode}</span>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span className="font-mono font-semibold text-slate-900">{r.ownSkuCode}</span>{" "}
-                      <span className="text-[11px] text-slate-500">({r.packLabel})</span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-500">
-                      {inr(r.ownMrpPaisa)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-slate-900">
-                      {inr(r.ownSellingPricePaisa)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">
-                      {r.ownDiscountPct.toFixed(1)}%
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-800">
-                      {inr(r.ownEffectivePer100Paisa)}
-                    </td>
-                    <td className="px-3 py-2.5 font-medium text-slate-800">
-                      {r.lowestCompetitorBrand ?? "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">
-                      {r.lowestCompetitorPricePaisa !== null
-                        ? `${inr(r.lowestCompetitorPricePaisa)} (${inr(r.lowestCompetitorPer100Paisa)})`
-                        : "—"}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {r.lowestCompetitorPromoTag || r.ownPromoTag ? (
-                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                          {r.lowestCompetitorPromoTag || r.ownPromoTag}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 pl-3 text-right">
-                      {r.undercutFlagged ? (
-                        <span className="rounded-full bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-700">
-                          UNDERCUT{" "}
-                          {r.unitParityGapPct !== null ? `${r.unitParityGapPct.toFixed(1)}%` : ""}
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
-                          COMPETITIVE
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {(data?.parityMatrix ?? []).map((r) =>
+                  r.status === "Conflict" ? (
+                    <tr key={r.scope}>
+                      <td className="py-3" colSpan={10}>
+                        {r.platform} · {r.city} · {r.pinCode} · {r.ownSkuCode} — Conflicting quotes.
+                        Check the source before comparing prices.
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr key={r.scope} className="hover:bg-slate-50">
+                      <td className="py-2.5 pr-3">
+                        <span className="font-semibold text-slate-900">{r.platform}</span> ·{" "}
+                        {r.city}{" "}
+                        <span className="font-mono text-[10px] text-slate-400">{r.pinCode}</span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className="font-mono font-semibold text-slate-900">
+                          {r.ownSkuCode}
+                        </span>{" "}
+                        <span className="text-[11px] text-slate-500">({r.packLabel})</span>
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-500">
+                        {inr(r.ownMrpPaisa)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-slate-900">
+                        {inr(r.ownSellingPricePaisa)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                        {r.ownDiscountPct.toFixed(1)}%
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-800">
+                        {inr(r.ownEffectivePer100Paisa)}/{r.unit}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-slate-800">
+                        {r.lowestCompetitorBrand ?? "—"}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                        {r.lowestCompetitorPricePaisa !== null
+                          ? `${inr(r.lowestCompetitorPricePaisa)} (${inr(r.lowestCompetitorPer100Paisa)})`
+                          : "—"}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {r.lowestCompetitorPromoTag || r.ownPromoTag ? (
+                          <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                            {r.lowestCompetitorPromoTag || r.ownPromoTag}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 pl-3 text-right">
+                        {r.status !== "Current" ? (
+                          r.status
+                        ) : r.unitParityGapPct === null ? (
+                          "No match"
+                        ) : r.undercutFlagged ? (
+                          <span className="rounded-full bg-rose-50 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-700">
+                            UNDERCUT{" "}
+                            {r.unitParityGapPct !== null ? `${r.unitParityGapPct.toFixed(1)}%` : ""}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700">
+                            WITHIN THRESHOLD
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ),
+                )}
                 {(data?.parityMatrix.length ?? 0) === 0 && (
                   <tr>
                     <td colSpan={10} className="py-6 text-center text-slate-500">

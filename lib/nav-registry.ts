@@ -3,6 +3,7 @@ import {
   BellRing,
   Building2,
   CalendarRange,
+  CalendarCheck2,
   ChartSpline,
   ClipboardList,
   Compass,
@@ -70,7 +71,7 @@ const FINANCE_OPS: readonly CanonicalRole[] = ["founder", "ca", "ops"];
 const FINANCE_ONLY: readonly CanonicalRole[] = ["founder", "ca"];
 const FINANCE_AGENCY: readonly CanonicalRole[] = ["founder", "ca", "agency"];
 
-export const UI_NAV_GROUPS: readonly NavGroupConfig[] = [
+const groups: readonly NavGroupConfig[] = [
   {
     id: "overview",
     label: "Overview",
@@ -78,10 +79,9 @@ export const UI_NAV_GROUPS: readonly NavGroupConfig[] = [
     items: [
       {
         href: "/dashboard",
-        label: "Overview",
-        purpose: "Availability, rank changes, pricing alerts, and recovery setup.",
-        guide:
-          "Start with a product and location. Review data freshness and address highest-priority gaps before changing inventory or ad spend.",
+        label: "Growth overview",
+        purpose: "Brand health, stockouts, shelf share, price changes and daily actions.",
+        guide: "Start with brand setup, compare your marketplaces and assign the most urgent actions.",
         icon: LayoutDashboard,
         allowedRoles: ALL_ROLES,
         nextHref: "/growth/search-rank",
@@ -151,7 +151,7 @@ export const UI_NAV_GROUPS: readonly NavGroupConfig[] = [
       },
       {
         href: "/actions",
-        label: "Action centre",
+        label: "Finance automation",
         purpose: "Human-approved recovery drafts, follow-ups, and escalations.",
         guide:
           "Review the source calculation before assigning a task. Outgoing messages and claim drafts require human approval before dispatch.",
@@ -339,7 +339,7 @@ export const UI_NAV_GROUPS: readonly NavGroupConfig[] = [
   {
     id: "grow",
     label: "Grow",
-    defaultOpenForRoles: ["agency"],
+    defaultOpenForRoles: ALL_ROLES,
     items: [
       {
         href: "/growth/search-rank",
@@ -376,6 +376,15 @@ export const UI_NAV_GROUPS: readonly NavGroupConfig[] = [
           { tab: "actions", label: "Recommendations", href: "/growth/ads?tab=actions", allowedRoles: ALL_ROLES },
           { tab: "managed", label: "Managed ads", href: "/growth/ads?tab=managed", allowedRoles: FINANCE_AGENCY },
         ],
+      },
+      {
+        href: "/growth/weekly",
+        label: "Weekly growth report",
+        purpose: "Compare the last two completed weeks and assign follow-ups.",
+        guide: "Review coverage and priorities, save a snapshot, then assign actions. Monday delivery sends the previous completed week.",
+        icon: CalendarCheck2,
+        allowedRoles: FINANCE_OPS,
+        nextHref: "/growth/collection",
       },
       {
         href: "/growth/collection",
@@ -516,6 +525,8 @@ export const UI_NAV_GROUPS: readonly NavGroupConfig[] = [
   },
 ];
 
+const sequence = ["overview","grow","operate","recover","finance","workspace"];
+export const UI_NAV_GROUPS: readonly NavGroupConfig[] = [...groups].sort((a,b)=>sequence.indexOf(a.id)-sequence.indexOf(b.id));
 export const UI_NAV_REGISTRY: readonly NavItemConfig[] = UI_NAV_GROUPS.flatMap((g) => g.items);
 
 export function findNavItemByPath(pathname: string): NavItemConfig | undefined {

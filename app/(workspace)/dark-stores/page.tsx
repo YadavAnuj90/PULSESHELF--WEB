@@ -1,4 +1,5 @@
 "use client";
+import LookupFilter from "@/components/LookupFilter";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -530,6 +531,7 @@ function Desk() {
 
   return (
     <div className="min-w-0 space-y-5 pb-10 text-sm text-slate-900">
+        <LookupFilter apply={search} />
       {/* Executive Summary Strip */}
       <div className="ui-surface-1 overflow-hidden">
         <div

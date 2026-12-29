@@ -1,13 +1,26 @@
 "use client";
+import { Efficiency, BudgetPlanner, type Analysis, type Planner } from "./AdInsights";
 import { useState, useEffect, useRef } from "react";
 import { Upload, RefreshCw, Download, Megaphone } from "lucide-react";
 import { WorkspacePageFrame, useWorkspace } from "@/components/WorkspaceProvider";
-import { DateRangePicker, EmptyState, FilterBar, KpiStrip, Select, StatusPill } from "@/components/ui-v2";
+import {
+  DateRangePicker,
+  EmptyState,
+  FilterBar,
+  KpiStrip,
+  Select,
+  StatusPill,
+} from "@/components/ui-v2";
 import { apiFetch, getStoredToken } from "@/lib/api";
 import { formatPaise } from "@/lib/money";
 import { normalizeRole } from "@/lib/rbac";
 
-type Performance = { spendPaise: number; totalSalesPaise: number; orders: number; roas: number };
+type Performance = {
+  spendPaise: number;
+  totalSalesPaise: number;
+  orders: number;
+  roas: number | null;
+};
 type Config = {
   enabled: boolean;
   feePercentage: number;
@@ -37,13 +50,19 @@ type Recommendation = {
   estimatedMonthlyImpactPaise: number;
   decisionNote?: string;
   dataConfidence: string;
+  updatedAt: string;
+  reportFrom?: string;
+  reportTo?: string;
+  history?: { status: string; by: string; at: string; note?: string }[];
 };
 type Result = {
+  analysis: Analysis;
+  planner: Planner;
   kpis: {
     totalSpendPaise: number;
     totalSalesPaise: number;
     totalOrders: number;
-    blendedRoas: number;
+    blendedRoas: number | null;
     targetRoas: number;
     estimatedMarginAfterAdsPaise: number | null;
   };
@@ -57,13 +76,21 @@ type Result = {
     skuCode: string;
     city: string;
     oosSharePct: number | null;
-    clicks: number;
+    clicks: number | null;
     breakevenAcosPct: number | null;
   })[];
   actions: Recommendation[];
   managedConfig: Config | null;
   managedSummary: Summary | null;
-  availableFilters: { platforms: string[]; cities: string[]; skus: string[]; months: string[] };
+  availableFilters: {
+    platforms: string[];
+    cities: string[];
+    skus: string[];
+    campaigns: string[];
+    groups: string[];
+    keywords: string[];
+    months: string[];
+  };
   recentUploads: { id: string; fileName: string; insertedCount: number; updatedCount: number }[];
 };
 const root = "/api/growth/ads";
@@ -119,7 +146,7 @@ function Table({ headers, rows }: { headers: string[]; rows: (string | number)[]
 export default function AdConsole() {
   const { me } = useWorkspace();
   const role = normalizeRole(me?.rbac?.effectiveRole ?? me?.user.role);
-  const write = me?.billing?.writable !== false && role !== "agency";
+  const write = me?.billing?.writable !== false && ["founder", "ca", "ops"].includes(role);
   const manage = write && ["ca", "founder"].includes(role);
   const [data, setData] = useState<Result>();
   const [tab, setTab] = useState("performance");
@@ -135,13 +162,15 @@ export default function AdConsole() {
   const [hint, setHint] = useState("");
   const tabs = [
     ["performance", "Performance"],
+    ["efficiency", "Efficiency"],
+    ["planner", "Budget planner"],
     ["targets", "Keywords & SKUs"],
     ["actions", "Recommendations"],
     ...(role === "ops" ? [] : [["managed", "Managed ads"]]),
   ];
   useEffect(() => {
     const q = new URLSearchParams(location.search).get("tab");
-    if (q === "actions") setTab(q);
+    if (q && ["actions", "efficiency", "planner", "targets"].includes(q)) setTab(q);
   }, []);
   useEffect(() => {
     let active = true;
@@ -164,7 +193,7 @@ export default function AdConsole() {
     return () => {
       active = false;
     };
-  }, [filters, cycle, month]);
+  }, [filters, cycle, month, me?.activeOrganization.id, me?.activeOrganization.workspaceMode]);
   async function submit(path: string, body: object, success: string, method = "POST") {
     setBusy(true);
     setError("");
@@ -219,7 +248,8 @@ export default function AdConsole() {
   }
   const k = data?.kpis;
   const roleConfig = data?.managedConfig;
-  const platform = new URLSearchParams(filters).get("platform") || "";
+  const exportFilters = new URLSearchParams(filters);
+  if (state) exportFilters.set("status", state);
   const actions = data?.actions.filter((a) => !state || a.status === state) ?? [];
   return (
     <WorkspacePageFrame
@@ -243,7 +273,12 @@ export default function AdConsole() {
                 e.target.value = "";
               }}
             />
-            <a className="ui-btn-secondary px-2.5 text-[12px]" style={{ minHeight: "34px" }} href="/ad-report-template.csv" download>
+            <a
+              className="ui-btn-secondary px-2.5 text-[12px]"
+              style={{ minHeight: "34px" }}
+              href="/ad-report-template.csv"
+              download
+            >
               <Download size={13} />
               Template
             </a>
@@ -274,7 +309,11 @@ export default function AdConsole() {
     >
       <div className="space-y-4 text-sm">
         {error && (
-          <div role="alert" className="ui-surface-1 flex flex-wrap items-center justify-between gap-2 p-4" style={{ color: "var(--ui-coral-text)" }}>
+          <div
+            role="alert"
+            className="ui-surface-1 flex flex-wrap items-center justify-between gap-2 p-4"
+            style={{ color: "var(--ui-coral-text)" }}
+          >
             <span>{error}</span>
             <button
               type="button"
@@ -289,11 +328,19 @@ export default function AdConsole() {
           </div>
         )}
         {message && (
-          <p role="status" className="ui-surface-2 px-3.5 py-2 text-[12.5px] font-medium" style={{ color: "var(--ui-mint-text)" }}>
+          <p
+            role="status"
+            className="ui-surface-2 px-3.5 py-2 text-[12.5px] font-medium"
+            style={{ color: "var(--ui-mint-text)" }}
+          >
             {message}
           </p>
         )}
-        {busy && <p role="status" className="text-[12.5px]" style={{ color: "var(--ui-text-muted)" }}>Processing request…</p>}
+        {busy && (
+          <p role="status" className="text-[12.5px]" style={{ color: "var(--ui-text-muted)" }}>
+            Processing request…
+          </p>
+        )}
 
         {/* Clean underline tab rail */}
         <div className="viewRail" role="tablist" aria-label="Advertising views">
@@ -319,42 +366,51 @@ export default function AdConsole() {
         </div>
 
         {!data && !error && (
-          <div className="ui-surface-1 p-6 text-[13px]" style={{ color: "var(--ui-text-muted)" }} role="status">
+          <div
+            className="ui-surface-1 p-6 text-[13px]"
+            style={{ color: "var(--ui-text-muted)" }}
+            role="status"
+          >
             Loading ad reports…
           </div>
         )}
         {data && k && (
           <>
-            {tab !== "managed" && (
+            {tab !== "managed" && tab !== "planner" && (
               <FilterBar
                 activeCount={[...new URLSearchParams(filters).keys()].length}
                 onClear={() => setFilters("")}
               >
-                {(["platform", "city", "sku"] as const).map((key, i) => {
-                  const qs = new URLSearchParams(filters);
-                  const currentVal = qs.get(key) || "";
-                  const opts = [
-                    data.availableFilters.platforms,
-                    data.availableFilters.cities,
-                    data.availableFilters.skus,
-                  ][i].map((x) => ({ value: x, label: x }));
-                  return (
-                    <Select
-                      key={key}
-                      label={["Platform", "City", "SKU"][i]}
-                      value={currentVal}
-                      placeholder="All"
-                      options={[{ value: "", label: "All" }, ...opts]}
-                      className="w-full sm:w-40"
-                      onChange={(nextVal) => {
-                        const nextQ = new URLSearchParams(filters);
-                        if (nextVal) nextQ.set(key, nextVal);
-                        else nextQ.delete(key);
-                        setFilters(nextQ.toString());
-                      }}
-                    />
-                  );
-                })}
+                {(["platform", "city", "sku", "campaign", "group", "keyword"] as const).map(
+                  (key, i) => {
+                    const qs = new URLSearchParams(filters);
+                    const currentVal = qs.get(key) || "";
+                    const opts = [
+                      data.availableFilters.platforms,
+                      data.availableFilters.cities,
+                      data.availableFilters.skus,
+                      data.availableFilters.campaigns,
+                      data.availableFilters.groups,
+                      data.availableFilters.keywords,
+                    ][i].map((x) => ({ value: x, label: x }));
+                    return (
+                      <Select
+                        key={key}
+                        label={["Platform", "City", "SKU", "Campaign", "Ad group", "Keyword"][i]}
+                        value={currentVal}
+                        placeholder="All"
+                        options={[{ value: "", label: "All" }, ...opts]}
+                        className="w-full sm:w-40"
+                        onChange={(nextVal) => {
+                          const nextQ = new URLSearchParams(filters);
+                          if (nextVal) nextQ.set(key, nextVal);
+                          else nextQ.delete(key);
+                          setFilters(nextQ.toString());
+                        }}
+                      />
+                    );
+                  },
+                )}
                 {tab !== "actions" && (
                   <DateRangePicker
                     label="Report dates (IST)"
@@ -389,15 +445,37 @@ export default function AdConsole() {
                 )}
               </FilterBar>
             )}
-            {tab === "performance" && (
-              k.totalSpendPaise === 0 && data.dailyTrend.length === 0 ? (
+            {tab === "efficiency" && (
+              <Efficiency
+                data={data.analysis}
+                target={k.targetRoas}
+                busy={busy}
+                download={() =>
+                  void download("/performance.csv?" + filters, "PulseShelf-ad-targets.csv")
+                }
+              />
+            )}
+            {tab === "planner" && (
+              <BudgetPlanner
+                data={data.planner}
+                write={write}
+                busy={busy}
+                send={(payload) => void submit("/budget", payload, "Budget plan updated.")}
+              />
+            )}
+            {tab === "performance" &&
+              (k.totalSpendPaise === 0 && data.dailyTrend.length === 0 ? (
                 <EmptyState
                   icon={Megaphone}
                   title="Track quick-commerce ad spend against payouts and stockouts"
                   description="Upload a Blinkit, Zepto, Instamart, or BigBasket campaign report CSV/XLSX to see blended ROAS, wasted OOS spend, and explainable bid recommendations."
                   primaryAction={
                     write ? (
-                      <button type="button" className="ui-btn-primary" onClick={() => upload.current?.click()}>
+                      <button
+                        type="button"
+                        className="ui-btn-primary"
+                        onClick={() => upload.current?.click()}
+                      >
                         <Upload size={14} />
                         Import ad report
                       </button>
@@ -425,70 +503,87 @@ export default function AdConsole() {
                   }
                 />
               ) : (
-              <>
-                <KpiStrip
-                  items={[
-                    { label: "Spend", value: money(k.totalSpendPaise) },
-                    { label: "Attributed sales", value: money(k.totalSalesPaise) },
-                    { label: "Blended ROAS", value: k.totalSpendPaise ? `${k.blendedRoas}×` : "—" },
-                    { label: "Orders", value: String(k.totalOrders) },
-                  ]}
-                />
-                <section className="ui-surface-1 p-5 space-y-3">
-                  <h2 className="text-[14px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
-                    Spend by marketplace
-                  </h2>
-                  {data.channelMix.map((c) => (
-                    <div
-                      key={c.platform}
-                      className="grid grid-cols-[6rem_1fr] items-center gap-3 sm:grid-cols-[7rem_1fr_10rem_5rem]"
-                    >
-                      <strong className="text-[13px]">{c.platform}</strong>
-                      <div className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: "var(--ui-surface-3)" }}>
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${c.spendSharePct}%`, backgroundColor: "var(--ui-brand-bg)" }}
-                        />
-                      </div>
-                      <span className="ui-font-mono text-[12.5px] sm:text-right">{money(c.spendPaise)}</span>
-                      <span className="ui-font-mono text-right text-[12.5px]" style={{ color: "var(--ui-text-muted)" }}>
-                        {c.spendPaise ? `${c.roas}×` : "—"}
-                      </span>
-                    </div>
-                  ))}
-                  <p className="text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
-                    Target ROAS {k.targetRoas}× · Sales include direct and indirect attribution.{" "}
-                    {k.estimatedMarginAfterAdsPaise != null &&
-                      `Estimated contribution after ads ${money(k.estimatedMarginAfterAdsPaise)}`}
-                  </p>
-                </section>
-                <section className={card}>
-                  <h2 className="font-semibold">Daily performance</h2>
-                  <Table
-                    headers={["Date", "Spend", "Sales", "ROAS", "Orders"]}
-                    rows={data.dailyTrend
-                      .slice()
-                      .reverse()
-                      .map((r) => [
-                        r.date,
-                        money(r.spendPaise),
-                        money(r.totalSalesPaise),
-                        r.spendPaise ? r.roas + "×" : "—",
-                        r.orders,
-                      ])}
+                <>
+                  <KpiStrip
+                    items={[
+                      { label: "Spend", value: money(k.totalSpendPaise) },
+                      { label: "Attributed sales", value: money(k.totalSalesPaise) },
+                      {
+                        label: "Blended ROAS",
+                        value: k.totalSpendPaise ? `${k.blendedRoas}×` : "—",
+                      },
+                      { label: "Orders", value: String(k.totalOrders) },
+                    ]}
                   />
-                </section>
-                <details className={card}>
-                  <summary>Recent uploads</summary>
-                  {data.recentUploads.map((r) => (
-                    <p key={r.id} className="break-all">
-                      {r.fileName} · {r.insertedCount} added · {r.updatedCount} updated
+                  <section className="ui-surface-1 p-5 space-y-3">
+                    <h2
+                      className="text-[14px] font-semibold"
+                      style={{ color: "var(--ui-text-primary)" }}
+                    >
+                      Spend by marketplace
+                    </h2>
+                    {data.channelMix.map((c) => (
+                      <div
+                        key={c.platform}
+                        className="grid grid-cols-[6rem_1fr] items-center gap-3 sm:grid-cols-[7rem_1fr_10rem_5rem]"
+                      >
+                        <strong className="text-[13px]">{c.platform}</strong>
+                        <div
+                          className="h-2 overflow-hidden rounded-full"
+                          style={{ backgroundColor: "var(--ui-surface-3)" }}
+                        >
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${c.spendSharePct}%`,
+                              backgroundColor: "var(--ui-brand-bg)",
+                            }}
+                          />
+                        </div>
+                        <span className="ui-font-mono text-[12.5px] sm:text-right">
+                          {money(c.spendPaise)}
+                        </span>
+                        <span
+                          className="ui-font-mono text-right text-[12.5px]"
+                          style={{ color: "var(--ui-text-muted)" }}
+                        >
+                          {c.spendPaise ? `${c.roas}×` : "—"}
+                        </span>
+                      </div>
+                    ))}
+                    <p className="text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
+                      Target ROAS {k.targetRoas}× · Sales include reports without an attribution
+                      split.{" "}
+                      {k.estimatedMarginAfterAdsPaise != null &&
+                        `Estimated contribution after ads and fees ${money(k.estimatedMarginAfterAdsPaise)}`}
                     </p>
-                  ))}
-                </details>
-              </>
-              )
-            )}
+                  </section>
+                  <section className={card}>
+                    <h2 className="font-semibold">Daily performance</h2>
+                    <Table
+                      headers={["Date", "Spend", "Sales", "ROAS", "Orders"]}
+                      rows={data.dailyTrend
+                        .slice()
+                        .reverse()
+                        .map((r) => [
+                          r.date,
+                          money(r.spendPaise),
+                          money(r.totalSalesPaise),
+                          r.spendPaise ? r.roas + "×" : "—",
+                          r.orders,
+                        ])}
+                    />
+                  </section>
+                  <details className={card}>
+                    <summary>Recent uploads</summary>
+                    {data.recentUploads.map((r) => (
+                      <p key={r.id} className="break-all">
+                        {r.fileName} · {r.insertedCount} added · {r.updatedCount} updated
+                      </p>
+                    ))}
+                  </details>
+                </>
+              ))}
             {tab === "targets" && (
               <section className={card}>
                 <h2 className="font-semibold">Ad group and keyword performance</h2>
@@ -517,7 +612,7 @@ export default function AdConsole() {
                     money(r.spendPaise),
                     money(r.totalSalesPaise),
                     r.spendPaise ? r.roas + "×" : "—",
-                    r.clicks,
+                    r.clicks ?? "—",
                     r.orders,
                     r.oosSharePct == null ? "Unknown" : r.oosSharePct + "%",
                   ])}
@@ -527,6 +622,10 @@ export default function AdConsole() {
             {tab === "actions" && (
               <>
                 <section className={card}>
+                  <p className="workspace-note">
+                    Recommendations use up to 30 days ending on each target’s last report date.
+                    Check the dates and refresh before recording a console change.
+                  </p>
                   <div className="flex flex-wrap items-center gap-3">
                     <select
                       className={button}
@@ -553,10 +652,7 @@ export default function AdConsole() {
                       disabled={busy}
                       className={button}
                       onClick={() =>
-                        download(
-                          "/actions/export?" + new URLSearchParams({ platform, status: state }),
-                          "PulseShelf-ad-actions.csv",
-                        )
+                        download("/actions/export?" + exportFilters, "PulseShelf-ad-actions.csv")
                       }
                     >
                       Export action sheet
@@ -580,7 +676,11 @@ export default function AdConsole() {
                       if (!status) return;
                       void submit(
                         "/actions/" + r.id + "/decision",
-                        { status, note: String(new FormData(e.currentTarget).get("note") || "") },
+                        {
+                          status,
+                          updatedAt: r.updatedAt,
+                          note: String(new FormData(e.currentTarget).get("note") || ""),
+                        },
                         status === "APPLIED"
                           ? "Recorded your manual console change."
                           : "Recommendation updated",
@@ -597,6 +697,25 @@ export default function AdConsole() {
                         .join(" · ")}
                     </p>
                     <p>{r.recommendedConsoleStep}</p>
+                    {r.reportFrom && (
+                      <p className="workspace-note">
+                        Report dates {r.reportFrom} to {r.reportTo}
+                      </p>
+                    )}
+                    {!!r.history?.length && (
+                      <details>
+                        <summary className="workspace-action cursor-pointer">
+                          Decision history
+                        </summary>
+                        {r.history.map((h) => (
+                          <p key={h.at + h.status}>
+                            {h.status} ·{" "}
+                            {new Date(h.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}{" "}
+                            IST · {h.by} {h.note}
+                          </p>
+                        ))}
+                      </details>
+                    )}
                     <details>
                       <summary>
                         Estimated monthly impact {money(r.estimatedMonthlyImpactPaise)}

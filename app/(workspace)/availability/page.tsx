@@ -1,4 +1,5 @@
 "use client";
+import LookupFilter from "@/components/LookupFilter";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
@@ -484,6 +485,7 @@ function Desk() {
   ];
   return (
     <div className="min-w-0 space-y-4 pb-8 text-slate-900">
+        <LookupFilter apply={search} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap rounded-lg border border-slate-200 bg-white p-1">
           {["Map", "Compare", "Forecast", "Tasks", "Directory"].map((t) => (

@@ -219,6 +219,7 @@ export default function Page() {
       title="Action centre"
       subtitle="Review risks, check forecasts and assign follow-ups."
     >
+      <Link className="ui-btn-secondary mb-4" href="/dashboard?tab=actions">Open daily growth actions</Link>
       {me && <Desk key={me.activeOrganization.id} me={me.user.id} />}
     </WorkspacePageFrame>
   );

@@ -17,7 +17,29 @@ type Row = {
   observed: number | null;
   status: string;
 };
+type QualityEvent = {
+  key: string;
+  stream: string;
+  title: string;
+  severity: string;
+  detail: string;
+  advice: string;
+  opened: number;
+  acknowledged?: { actor: string; at: number; note: string };
+  closed?: number;
+  outcome?: string;
+};
 type Market = {
+  quality: {
+    state: string;
+    signature: string;
+    pending: number;
+    issues: QualityEvent[];
+    archive: QualityEvent[];
+    measured: number;
+    passing: number;
+    forecast: { kind: string; count: number; at: number }[];
+  };
   platform: string;
   policy: Policy;
   revision: number;
@@ -141,6 +163,8 @@ function Collection({ writable }: { writable: boolean }) {
     }
   }, []);
   useEffect(() => {
+    const requested = new URLSearchParams(location.search).get("market");
+    if (requested) select(requested);
     void load();
     const timer = setInterval(() => {
       if (!document.hidden) void load();
@@ -206,7 +230,10 @@ function Collection({ writable }: { writable: boolean }) {
       {!data && !error && <p role="status">Checking marketplace data…</p>}
       {data && market && (
         <>
-          <section className="ui-surface-1 grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x md:grid-cols-4" style={{ borderColor: "var(--ui-rule)" }}>
+          <section
+            className="ui-surface-1 grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x md:grid-cols-4"
+            style={{ borderColor: "var(--ui-rule)" }}
+          >
             {[
               [expected ? String(expected - gaps) + " / " + expected : "—", "Fresh targets"],
               [gaps, "Coverage gaps"],
@@ -216,9 +243,20 @@ function Collection({ writable }: { writable: boolean }) {
               ],
               [sources.filter((s) => s.outcome === "Failed").length, "Failed feeds"],
             ].map(([val, label]) => (
-              <div key={String(label)} className="px-5 py-4" style={{ borderColor: "var(--ui-rule)" }}>
-                <p className="text-[12px] font-medium" style={{ color: "var(--ui-text-muted)" }}>{label}</p>
-                <p className="ui-font-mono mt-1.5 text-[22px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>{val}</p>
+              <div
+                key={String(label)}
+                className="px-5 py-4"
+                style={{ borderColor: "var(--ui-rule)" }}
+              >
+                <p className="text-[12px] font-medium" style={{ color: "var(--ui-text-muted)" }}>
+                  {label}
+                </p>
+                <p
+                  className="ui-font-mono mt-1.5 text-[22px] font-semibold tabular-nums"
+                  style={{ color: "var(--ui-text-primary)" }}
+                >
+                  {val}
+                </p>
               </div>
             ))}
           </section>
@@ -252,7 +290,7 @@ function Collection({ writable }: { writable: boolean }) {
               >
                 <strong>{m.platform === "Minutes" ? "Flipkart Minutes" : m.platform}</strong>
                 <span className="mt-1 block text-xs">
-                  {m.sources.some((s) => s.outcome === "Failed") ? "Sync failed · " : ""}
+                  {m.quality.state} ·{" "}
                   {m.rows.length ? m.gaps + (m.gaps === 1 ? " gap" : " gaps") : "No targets"}
                 </span>
               </button>
@@ -263,6 +301,14 @@ function Collection({ writable }: { writable: boolean }) {
               {busy ? "Updating collection…" : notice}
             </p>
           )}
+          <Reliability
+            key={market.platform}
+            market={market}
+            edit={edit}
+            busy={busy}
+            post={post}
+            now={data.now}
+          />
           <section className={card}>
             <h2 className="flex items-center gap-2 text-lg font-semibold">
               <Activity size={18} />
@@ -621,5 +667,180 @@ function Targets({ market }: { market: Market }) {
         </div>
       )}
     </div>
+  );
+}
+
+function Reliability({
+  market,
+  edit,
+  busy,
+  post,
+  now,
+}: {
+  market: Market;
+  edit: boolean;
+  busy: boolean;
+  post: (cmd: object) => Promise<void>;
+  now: number;
+}) {
+  const q = market.quality;
+  const [filter, setFilter] = useState(false);
+  const rows = q.issues.filter((i) => !filter || !i.acknowledged);
+  return (
+    <section className={card + " grid gap-4"} aria-label="Data reliability">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Data reliability · {market.platform}</h2>
+          <p className="mt-1 text-xs opacity-80">
+            {q.state} ·{" "}
+            {q.measured
+              ? q.passing + " of " + q.measured + " monitored checks met the target"
+              : "No scheduled checks with targets yet"}
+          </p>
+        </div>
+        {edit && (
+          <button
+            className={button}
+            disabled={busy}
+            onClick={() => void post({ action: "verify", signature: q.signature })}
+          >
+            Verify coverage
+          </button>
+        )}
+      </header>
+      <p className="text-xs opacity-80">
+        Verification checks existing records without starting a feed pull. Acknowledged issues stay
+        open until verified.
+      </p>
+      {q.pending > 0 && (
+        <p className="workspace-note">
+          {q.pending} previous issues await verification. Removed targets count as scope changes.
+        </p>
+      )}
+      {q.forecast.map((f) => (
+        <p key={f.kind} className="workspace-note">
+          {names[f.kind]} · {f.count} targets expire soon. First expiry at {time(f.at)} IST.
+        </p>
+      ))}
+      {q.issues.length > 0 ? (
+        <div className="grid gap-3">
+          <div className="flex flex-wrap gap-3 items-center justify-between">
+            <strong>{q.issues.length} active issues</strong>
+            <button className={button} aria-pressed={filter} onClick={() => setFilter(!filter)}>
+              {filter ? "Show all" : "Unacknowledged only"}
+            </button>
+          </div>
+          {!rows.length && <p>All active issues have been acknowledged.</p>}
+          {rows.map((i) => {
+            const src = market.sources.find((s) => s.stream === i.stream);
+            const retry = !!src?.retryAt && src.retryAt > now;
+            return (
+              <article
+                key={i.key}
+                className="grid gap-2 rounded-xl border p-4 min-w-0"
+                style={{ borderColor: "var(--ui-rule)" }}
+              >
+                <div className="flex flex-wrap gap-2 items-center justify-between">
+                  <h3 className="font-semibold capitalize">{i.title}</h3>
+                  <span
+                    className="rounded-full px-2.5 py-1 text-xs font-medium"
+                    style={{ background: "var(--ui-amber-wash)", color: "var(--ui-amber-text)" }}
+                  >
+                    {i.severity}
+                  </span>
+                </div>
+                <p>{i.detail}</p>
+                <p className="text-xs opacity-80">
+                  {i.advice} {retry ? "Retry after " + time(src?.retryAt) + " IST." : ""}
+                </p>
+                {i.acknowledged ? (
+                  <p className="workspace-note break-words">
+                    Acknowledged · {time(i.acknowledged.at)} · {i.acknowledged.note}
+                  </p>
+                ) : (
+                  edit && (
+                    <form
+                      className="flex flex-wrap items-center gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const note = new FormData(e.currentTarget).get("note");
+                        void post({
+                          action: "acknowledge",
+                          signature: q.signature,
+                          key: i.key,
+                          note,
+                        });
+                      }}
+                    >
+                      <input
+                        className={input + " flex-1 w-full"}
+                        aria-label={"Note for " + i.title}
+                        name="note"
+                        minLength={3}
+                        maxLength={300}
+                        required
+                        placeholder="What is being checked?"
+                      />
+                      <button disabled={busy} className={button}>
+                        Acknowledge
+                      </button>
+                    </form>
+                  )
+                )}
+                <div className="flex flex-wrap gap-4 items-center">
+                  {src?.connected && edit && (
+                    <button
+                      className={button}
+                      disabled={busy || src.running || retry}
+                      onClick={() => void post({ action: "sync", stream: i.stream })}
+                    >
+                      Retry {names[i.stream]}
+                    </button>
+                  )}
+                  <Link
+                    className="text-xs underline"
+                    href={
+                      i.stream === "ads"
+                        ? "/growth/ads"
+                        : i.stream === "stock"
+                          ? "/availability"
+                          : i.key === "coverage-price"
+                            ? "/growth/pricing"
+                            : "/growth/search-rank"
+                    }
+                  >
+                    Review records ↗
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <p>
+          {market.rows.length
+            ? "No current coverage or source issues."
+            : "Set coverage targets to measure reliability."}
+        </p>
+      )}
+      <details>
+        <summary className="cursor-pointer font-medium">
+          Recovery history ({q.archive.length})
+        </summary>
+        {!q.archive.length && <p className="mt-2 text-xs">No verified changes recorded yet.</p>}
+        {q.archive.map((e, i) => (
+          <div className="grid gap-1 border-t py-3 text-xs" key={i}>
+            <strong>
+              {e.title} · {e.outcome}
+            </strong>
+            <span>
+              {time(e.opened)} → {time(e.closed)} IST
+            </span>
+            <p>{e.detail}</p>
+            {e.acknowledged && <p className="break-words">{e.acknowledged.note}</p>}
+          </div>
+        ))}
+      </details>
+    </section>
   );
 }

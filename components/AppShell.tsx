@@ -1326,7 +1326,7 @@ export default function AppShell({
         </div>
       )}
 
-      <CommandPalette role={user.role}
+      <CommandPalette key={activeOrganization.id + user.id + user.role} scope={activeOrganization.id + ":" + user.id + ":" + user.role} role={user.role}
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
         darkMode={darkMode}

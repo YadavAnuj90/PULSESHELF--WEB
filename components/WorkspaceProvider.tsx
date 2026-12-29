@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { Loader2 } from "lucide-react";
 import AppShell, { type ShellOrganization, type ShellUser } from "@/components/AppShell";
 import { AppShellV2, DateRangePicker, PageHeader } from "@/components/ui-v2";
-import { findGroupByPath, findNavItemByPath } from "@/lib/nav-registry";
+import { UI_NAV_REGISTRY, findGroupByPath, findNavItemByPath } from "@/lib/nav-registry";
 import { normalizeRole } from "@/lib/rbac";
 import { applyUiTheme, isUiV2Enabled, readStoredThemePref } from "@/lib/ui-v2";
 import {
@@ -51,36 +51,7 @@ interface WorkspaceContextValue {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-const WORKSPACE_ROUTES = [
-  "/dashboard",
-  "/growth/collection",
-  "/growth/search-rank",
-  "/growth/pricing",
-  "/growth/ads",
-  "/financial-overview",
-  "/intelligence",
-  "/portfolio",
-  "/claims",
-  "/actions",
-  "/enterprise",
-  "/market",
-  "/imports",
-  "/reconciliation",
-  "/profitability",
-  "/margins",
-  "/finance",
-  "/skus",
-  "/alerts",
-  "/oms",
-  "/wms",
-  "/replenishment",
-  "/dark-stores",
-  "/availability",
-  "/stockouts",
-  "/supply",
-  "/tax",
-  "/settings",
-];
+const WORKSPACE_ROUTES = UI_NAV_REGISTRY.map((item) => item.href);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -241,9 +212,9 @@ export function useWorkspace(): WorkspaceContextValue {
   return ctx;
 }
 
-const DATE_FILTER_PATHS = ["/portfolio", "/financial-overview", "/enterprise"];
+const DATE_FILTER_PATHS = ["/dashboard", "/portfolio", "/financial-overview", "/enterprise"];
 
-function InlineReportDateFilter() {
+export function InlineReportDateFilter() {
   const router = useRouter();
   const pathname = usePathname();
   const [range, setRange] = useState({ from: "", to: "" });
@@ -288,7 +259,7 @@ function InlineReportDateFilter() {
       to={range.to}
       onChange={apply}
       placeholder="All dates (IST)"
-      className="w-52"
+      className="w-40 sm:w-44"
     />
   );
 }
@@ -297,11 +268,13 @@ export function WorkspacePageFrame({
   title,
   subtitle,
   actions,
+  hidePageHeader = false,
   children,
 }: {
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  hidePageHeader?: boolean;
   children: React.ReactNode;
 }) {
   const { setHeaderMeta } = useWorkspace();
@@ -320,6 +293,9 @@ export function WorkspacePageFrame({
   }, [v2]);
 
   if (v2) {
+    if (hidePageHeader) {
+      return <>{children}</>;
+    }
     const navItem = findNavItemByPath(pathname);
     const navGroup = findGroupByPath(pathname);
     const nextItem = navItem?.nextHref ? findNavItemByPath(navItem.nextHref) : undefined;

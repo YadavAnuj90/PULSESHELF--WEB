@@ -15,6 +15,10 @@ const SCAN_TARGETS = [
   "lib/billing-ui.ts",
   "lib/nav-registry.ts",
   "app/dev/design-system",
+  "app/(workspace)/dashboard/page.tsx",
+  "app/(workspace)/dashboard/CommandHome.tsx",
+  "app/(workspace)/dashboard/dashboard-sample.ts",
+  "app/(workspace)/intelligence/page.tsx",
 ];
 
 const RULES = [

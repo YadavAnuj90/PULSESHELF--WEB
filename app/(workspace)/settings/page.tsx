@@ -612,7 +612,7 @@ export default function SettingsPage() {
         method: "POST",
         body: JSON.stringify({ recipient: whatsappNumber || undefined }),
       });
-      setBanner(`Test Monday Brief dispatched (${res.log.status}) to ${res.log.recipient}.`);
+      setBanner(res.log.status==="FAILED"?"Test delivery failed. Check the provider settings.":res.log.status==="SENT_SIMULATED"?"Simulation recorded. No test message was sent.":"Test message accepted by the provider.");
       await loadAll();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
@@ -1646,23 +1646,25 @@ export default function SettingsPage() {
               <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#047857]">
                 {whatsappCloudConfigured
                   ? "WhatsApp Cloud API Live"
-                  : "Simulated Dev / Email Fallback"}
+                  : "WhatsApp not configured"}
               </span>
             </div>
             <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#0B0F14]">
               <input
                 type="checkbox"
+                disabled={!finance || me?.activeOrganization.workspaceMode==="SANDBOX"}
                 checked={mondayBriefEnabled}
                 onChange={(e) => setMondayBriefEnabled(e.target.checked)}
                 className="h-4 w-4 accent-[#059669]"
               />
-              Enable weekly Monday 9:00 AM automated brief
+              Send the completed week’s report on Mondays at 9 AM IST
             </label>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">
-                WhatsApp Number
+                WhatsApp number · leave blank for owner email
               </label>
               <input
+                disabled={!finance || me?.activeOrganization.workspaceMode==="SANDBOX"}
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
                 placeholder="+91 98XXXXXXXX"
@@ -1670,7 +1672,7 @@ export default function SettingsPage() {
               />
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <button disabled={!finance}
+              <button disabled={!finance || me?.activeOrganization.workspaceMode==="SANDBOX"}
                 type="button"
                 onClick={() => saveGovernance()}
                 className="btn-ghost rounded-xl px-4 py-2.5 text-xs"
@@ -1679,38 +1681,19 @@ export default function SettingsPage() {
               </button>
               <button
                 type="button"
-                disabled={!canConnect || sendingTest}
+                disabled={!finance || sendingTest || me?.activeOrganization.workspaceMode==="SANDBOX"}
                 onClick={sendTestBrief}
                 className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs"
               >
-                <Send size={13} /> {sendingTest ? "Sending..." : "Send Test Brief Now"}
+                <Send size={13} /> {sendingTest ? "Sending..." : "Send live overview test"}
               </button>
-              <button disabled={!finance}
-                type="button"
-                onClick={async () => {
-                  try {
-                    const res = await apiFetch<{ ok: true; dispatchedCount: number }>(
-                      "/api/notifications/run-scheduled",
-                      { method: "POST" },
-                    );
-                    setBanner(
-                      `Dispatched ${res.dispatchedCount} scheduled SLA & executive brief alert(s).`,
-                    );
-                    await loadAll();
-                  } catch (err) {
-                    setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
-                  }
-                }}
-                className="btn-ghost rounded-xl px-3.5 py-2.5 text-xs text-[#047857]"
-              >
-                Run SLA Sweep Now
-              </button>
+              <a className="ui-btn-secondary px-3 text-xs" href="/growth/weekly">Open weekly report</a>
             </div>
           </div>
 
           <div className="card-corp space-y-4 rounded-2xl p-6">
             <h2 className="font-display text-base font-bold text-[#0B0F14]">
-              Live Brief Payload Preview
+              Live overview · test message
             </h2>
             <pre
               className="ui-surface-2 ui-font-mono whitespace-pre-wrap p-4 text-xs leading-relaxed"

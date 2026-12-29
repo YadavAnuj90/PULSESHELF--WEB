@@ -1,0 +1,151 @@
+.home {
+  --ink: var(--ui-text-primary, currentColor);
+  --soft: var(--ui-text-subtle, currentColor);
+  --accent: var(--ui-brand-text, currentColor);
+  --rule: var(--ui-rule, currentColor);
+  --paper: var(--ui-surface-1, Canvas);
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.home :is(input, select, textarea, button):where(:not(.calendar *)) {
+  max-width: 100%;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  border-radius: 0.6rem;
+  padding: 0.48rem 0.72rem;
+}
+.home label {
+  display: grid;
+  gap: 0.28rem;
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.home :is(button, a, summary) {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+.home button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.home :is(a, summary):hover {
+  text-decoration: underline;
+}
+.home button:hover {
+  border-color: var(--accent);
+}
+.home :focus-visible {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 3px;
+}
+.home :is(button[aria-pressed="true"], button[type="submit"]) {
+  color: var(--ui-on-brand, Canvas);
+  background: var(--ui-brand-bg, CanvasText);
+  border-color: transparent;
+}
+.home h1 {
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+.home h2 {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.home small,
+.muted {
+  display: block;
+  color: var(--soft);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+.panel {
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  background: var(--paper);
+  padding: clamp(0.9rem, 2vw, 1.25rem);
+  min-width: 0;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.bar > * {
+  min-width: 0;
+}
+.row {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--rule);
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.6rem;
+  border-radius: 1rem;
+  background: var(--ui-brand-wash);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.warn {
+  color: var(--ui-amber-text);
+  background: var(--ui-amber-wash);
+}
+.notice {
+  padding: 0.9rem;
+  border-radius: 0.8rem;
+  background: var(--ui-brand-wash);
+  color: var(--accent);
+}
+@media (max-width: 600px) {
+  .home :is(input, select, button):where(:not(.calendar *)) {
+    min-height: 44px;
+  }
+  .home label:has(input[type="date"]) {
+    width: 100%;
+  }
+  .home input[type="checkbox"] {
+    min-height: 1rem;
+  }
+}
+
+/* Keep date popovers inside the form when the trigger wraps on small screens. */
+.bar:has(.calendar) {
+  position: relative;
+}
+.home .calendar {
+  position: static;
+}
+.home .calendar > div {
+  left: 0;
+  right: auto;
+  max-width: 100%;
+  max-height: 65dvh;
+  overflow-y: auto;
+}
+@media (max-width: 639px) {
+  .home nav {
+    gap: 0.4rem;
+  }
+  .home nav button {
+    font-size: 0.8rem;
+    padding-inline: 0.5rem;
+  }
+}

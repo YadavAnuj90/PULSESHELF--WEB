@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowRight,
   Bell,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronsUpDown,
   Copy,
   FileSpreadsheet,
+  Home,
   LogOut,
   Menu,
   Monitor,
@@ -21,6 +24,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Sparkles,
   StretchVertical,
   Sun,
   X,
@@ -286,10 +290,11 @@ export function AppShellV2({
             href={item.href}
             aria-label={item.label}
             aria-current={isActive ? "page" : undefined}
-            className="flex h-9 w-9 mx-auto items-center justify-center rounded-lg transition-colors"
+            className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl transition-all"
             style={{
-              backgroundColor: isActive ? "var(--ui-brand-wash)" : "transparent",
-              color: isActive ? "var(--ui-brand-text)" : "var(--ui-text-muted)",
+              background: isActive ? "var(--ui-rail-active-bg)" : "transparent",
+              boxShadow: isActive ? "var(--ui-rail-active-shadow)" : "none",
+              color: isActive ? "var(--ui-on-brand)" : "var(--ui-rail-muted)",
             }}
           >
             <Icon size={16} />
@@ -340,12 +345,13 @@ export function AppShellV2({
             href={item.href}
             aria-current={isActive ? "page" : undefined}
             onClick={() => setMobileOpen(false)}
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-1.5 text-[13px] transition-all"
             style={{
-              backgroundColor: isActive ? "var(--ui-brand-wash)" : "transparent",
-              color: isActive ? "var(--ui-brand-text)" : "var(--ui-text-muted)",
+              background: isActive ? "var(--ui-rail-active-bg)" : "transparent",
+              boxShadow: isActive ? "var(--ui-rail-active-shadow)" : "none",
+              color: isActive ? "var(--ui-on-brand)" : "var(--ui-rail-muted)",
               fontWeight: isActive ? 600 : 500,
-              minHeight: "34px",
+              minHeight: "36px",
             }}
           >
             <Icon size={15} className="shrink-0" />
@@ -358,7 +364,7 @@ export function AppShellV2({
               aria-expanded={isExpanded}
               onClick={() => setExpandedItem((prev) => (prev === item.href ? null : item.href))}
               className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
-              style={{ color: "var(--ui-text-subtle)" }}
+              style={{ color: "var(--ui-rail-subtle)" }}
             >
               <ChevronDown
                 size={13}
@@ -371,7 +377,7 @@ export function AppShellV2({
         {hasChildren && isExpanded && (
           <ul
             className="mt-0.5 ml-4 space-y-0.5 border-l pl-2.5"
-            style={{ borderColor: "var(--ui-rule)" }}
+            style={{ borderColor: "var(--ui-rail-border)" }}
           >
             {visibleChildren.map((child, idx) => {
               const subActive =
@@ -388,7 +394,7 @@ export function AppShellV2({
                     }}
                     className="block rounded-md px-2 py-1 text-[12px] transition-colors"
                     style={{
-                      color: subActive ? "var(--ui-brand-text)" : "var(--ui-text-subtle)",
+                      color: subActive ? "var(--ui-rail-text)" : "var(--ui-rail-subtle)",
                       fontWeight: subActive ? 600 : 400,
                     }}
                   >
@@ -404,22 +410,20 @@ export function AppShellV2({
   }
 
   const sidebarContent = (
-    <div
-      className="flex h-full flex-col border-r"
-      style={{
-        backgroundColor: "var(--ui-sidebar)",
-        borderColor: "var(--ui-rule)",
-      }}
-    >
+    <div className="ui-exec-rail flex h-full flex-col">
       {/* Brand + Collapse */}
       <div
-        className={`flex h-[54px] shrink-0 items-center border-b px-3 ${
+        className={`flex h-[58px] shrink-0 items-center border-b px-3.5 ${
           collapsed ? "justify-center" : "justify-between"
         }`}
-        style={{ borderColor: "var(--ui-rule)" }}
+        style={{ borderColor: "var(--ui-rail-border)" }}
       >
         <Link href="/dashboard" aria-label="PulseShelf overview">
-          <BrandMarkV2 compact={collapsed} />
+          <BrandMarkV2
+            compact={collapsed}
+            inverted
+            subtitle="Growth Intelligence"
+          />
         </Link>
         {!collapsed && (
           <button
@@ -427,7 +431,7 @@ export function AppShellV2({
             onClick={toggleCollapse}
             aria-label="Collapse sidebar"
             className="hidden h-7 w-7 items-center justify-center rounded-md lg:inline-flex"
-            style={{ color: "var(--ui-text-subtle)" }}
+            style={{ color: "var(--ui-rail-subtle)" }}
           >
             <PanelLeftClose size={15} />
           </button>
@@ -438,7 +442,7 @@ export function AppShellV2({
             onClick={() => setMobileOpen(false)}
             aria-label="Close menu"
             className="inline-flex h-8 w-8 items-center justify-center rounded-md lg:hidden"
-            style={{ color: "var(--ui-text-muted)" }}
+            style={{ color: "var(--ui-rail-muted)" }}
           >
             <X size={16} />
           </button>
@@ -453,26 +457,34 @@ export function AppShellV2({
             aria-haspopup="listbox"
             aria-expanded={switcherOpen}
             onClick={() => setSwitcherOpen((v) => !v)}
-            className="ui-control flex w-full items-center justify-between gap-2 px-2.5 text-left"
+            className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl border px-2.5 text-left transition-colors"
+            style={{
+              borderColor: "var(--ui-rail-border)",
+              backgroundColor: "var(--ui-rail-surface)",
+            }}
           >
             <span className="flex min-w-0 items-center gap-2">
               <span
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-semibold"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold"
                 style={{
-                  backgroundColor: "var(--ui-brand-wash)",
-                  color: "var(--ui-brand-text)",
+                  background: "var(--ui-rail-active-bg)",
+                  color: "var(--ui-on-brand)",
                 }}
               >
                 {initials(activeOrganization.name)}
               </span>
               <span
                 className="truncate text-[12.5px] font-semibold"
-                style={{ color: "var(--ui-text-primary)" }}
+                style={{ color: "var(--ui-rail-text)" }}
               >
                 {activeOrganization.name}
               </span>
             </span>
-            <ChevronsUpDown size={13} className="shrink-0" style={{ color: "var(--ui-text-subtle)" }} />
+            <ChevronsUpDown
+              size={13}
+              className="shrink-0"
+              style={{ color: "var(--ui-rail-subtle)" }}
+            />
           </button>
 
           {switcherOpen && (
@@ -534,7 +546,7 @@ export function AppShellV2({
             onClick={toggleCollapse}
             aria-label="Expand sidebar"
             className="mx-auto mb-2 hidden h-9 w-9 items-center justify-center rounded-lg lg:flex"
-            style={{ color: "var(--ui-text-subtle)" }}
+            style={{ color: "var(--ui-rail-subtle)" }}
           >
             <PanelLeftOpen size={16} />
           </button>
@@ -553,8 +565,8 @@ export function AppShellV2({
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => toggleGroup(group.id)}
-                  className="flex w-full items-center justify-between px-2 py-1 text-[11.5px] font-semibold"
-                  style={{ color: "var(--ui-text-subtle)" }}
+                  className="flex w-full items-center justify-between px-2.5 py-1 text-[11px] font-semibold tracking-wide"
+                  style={{ color: "var(--ui-rail-subtle)" }}
                 >
                   <span>{group.label}</span>
                   <ChevronDown
@@ -576,22 +588,23 @@ export function AppShellV2({
       {/* Bottom user & ingest footer */}
       <div
         className="shrink-0 border-t p-2.5"
-        style={{ borderColor: "var(--ui-rule)" }}
+        style={{ borderColor: "var(--ui-rail-border)" }}
       >
         {!collapsed && activeOrganization.ingestEmail && (
           <button
             type="button"
             onClick={copyIngestEmail}
             title="Copy inbound email address"
-            className="mb-2 flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px]"
+            className="mb-2 flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px]"
             style={{
-              backgroundColor: "var(--ui-surface-2)",
-              color: "var(--ui-text-muted)",
+              borderColor: "var(--ui-rail-border)",
+              backgroundColor: "var(--ui-rail-surface)",
+              color: "var(--ui-rail-muted)",
             }}
           >
             <span className="ui-font-mono truncate">{activeOrganization.ingestEmail}</span>
             {copiedEmail ? (
-              <Check size={12} className="shrink-0" style={{ color: "var(--ui-mint-text)" }} />
+              <Check size={12} className="shrink-0" style={{ color: "var(--ui-donut-bigbasket)" }} />
             ) : (
               <Copy size={12} className="shrink-0" />
             )}
@@ -603,8 +616,8 @@ export function AppShellV2({
             <span
               className="ui-font-mono flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
               style={{
-                backgroundColor: "var(--ui-brand-wash)",
-                color: "var(--ui-brand-text)",
+                background: "var(--ui-rail-active-bg)",
+                color: "var(--ui-on-brand)",
               }}
             >
               {initials(user.name)}
@@ -613,13 +626,13 @@ export function AppShellV2({
               <div className="min-w-0">
                 <p
                   className="truncate text-[12px] font-semibold leading-4"
-                  style={{ color: "var(--ui-text-primary)" }}
+                  style={{ color: "var(--ui-rail-text)" }}
                 >
                   {user.name}
                 </p>
                 <p
                   className="truncate text-[11px] leading-4"
-                  style={{ color: "var(--ui-text-subtle)" }}
+                  style={{ color: "var(--ui-rail-subtle)" }}
                 >
                   {roleDisplayLabel(role)}
                 </p>
@@ -632,7 +645,7 @@ export function AppShellV2({
               onClick={() => setShowLogoutConfirm(true)}
               aria-label="Sign out"
               className="rounded-md p-1.5"
-              style={{ color: "var(--ui-text-subtle)" }}
+              style={{ color: "var(--ui-rail-subtle)" }}
             >
               <LogOut size={14} />
             </button>
@@ -693,38 +706,35 @@ export function AppShellV2({
             <Link href="/dashboard" className="lg:hidden" aria-label="PulseShelf">
               <BrandMarkV2 compact />
             </Link>
-            {/* Workspace Breadcrumb Pill */}
-            <div
-              className="hidden min-w-0 items-center gap-2 rounded-full border px-3 py-1 text-[12px] lg:flex"
-              style={{
-                borderColor: "var(--ui-rule)",
-                backgroundColor: "color-mix(in srgb, var(--ui-surface-2) 68%, var(--ui-surface-1))",
-              }}
-            >
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                title={activeOrganization.workspaceMode === "SANDBOX" ? "Sandbox mode" : "Live workspace"}
+            {/* Workspace Breadcrumb Trail */}
+            <div className="hidden min-w-0 items-center gap-1.5 text-[12.5px] lg:flex">
+              <Link
+                href="/dashboard"
+                aria-label="Home overview"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border transition-colors"
                 style={{
-                  backgroundColor:
-                    activeOrganization.workspaceMode === "SANDBOX"
-                      ? "var(--ui-amber-text)"
-                      : "var(--ui-mint-text)",
+                  borderColor: "var(--ui-rule)",
+                  backgroundColor: "var(--ui-surface-2)",
+                  color: "var(--ui-brand-text)",
                 }}
-              />
+              >
+                <Home size={13.5} />
+              </Link>
+              <ChevronRight size={13} style={{ color: "var(--ui-text-subtle)" }} />
               <span className="truncate font-semibold" style={{ color: "var(--ui-text-primary)" }}>
                 {activeOrganization.name}
               </span>
-              {activeGroup && (
+              {(activeItem || activeGroup) && (
                 <>
                   <span style={{ color: "var(--ui-text-subtle)" }}>/</span>
                   <span
-                    className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+                    className="shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold"
                     style={{
                       backgroundColor: "var(--ui-brand-wash)",
                       color: "var(--ui-brand-text)",
                     }}
                   >
-                    {activeGroup.label}
+                    {activeItem?.label ?? activeGroup?.label}
                   </span>
                 </>
               )}
@@ -740,22 +750,22 @@ export function AppShellV2({
               type="button"
               onClick={() => setCmdOpen(true)}
               aria-label="Search workspace"
-              className="ui-btn-secondary px-2.5 text-[12px] xl:w-52 xl:justify-between"
+              className="ui-btn-secondary px-3 text-[12px] xl:w-64 xl:justify-between"
               style={{
                 minHeight: "34px",
                 color: "var(--ui-text-muted)",
                 backgroundColor: "color-mix(in srgb, var(--ui-surface-2) 55%, var(--ui-surface-1))",
               }}
             >
-              <span className="flex items-center gap-2">
-                <Search size={13.5} />
+              <span className="flex items-center gap-2 truncate">
+                <Search size={13.5} className="shrink-0" />
                 <span className="hidden md:inline xl:hidden">Search</span>
-                <span className="hidden xl:inline" style={{ color: "var(--ui-text-subtle)" }}>
-                  Search pages, SKUs…
+                <span className="hidden truncate xl:inline" style={{ color: "var(--ui-text-subtle)" }}>
+                  Search SKUs, orders, PINs…
                 </span>
               </span>
               <kbd
-                className="ui-font-mono hidden rounded border px-1.5 py-0.5 text-[10px] font-medium md:inline"
+                className="ui-font-mono hidden shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium md:inline"
                 style={{
                   borderColor: "var(--ui-rule)",
                   backgroundColor: "var(--ui-surface-1)",
@@ -786,8 +796,20 @@ export function AppShellV2({
               </Link>
             )}
 
-            {/* Grouped Utility Capsule (Density + Theme + Truthful Alerts) */}
+            {/* Grouped Utility Capsule (Density + Theme + Truthful Alerts + AI Sparkle) */}
             <div className="ui-utility-capsule">
+              {canRoleAccess(role, ["founder", "ca"]) && (
+                <Link
+                  href="/intelligence"
+                  aria-label="Open AI Finance Copilot"
+                  title="AI Finance Copilot"
+                  className="ui-capsule-btn hidden sm:inline-flex"
+                  style={{ color: "var(--ui-brand-text)" }}
+                >
+                  <Sparkles size={14} />
+                </Link>
+              )}
+
               <button
                 type="button"
                 onClick={toggleDensity}
@@ -1088,7 +1110,7 @@ export function AppShellV2({
         </main>
       </div>
 
-      <CommandPalette
+      <CommandPalette key={activeOrganization.id + user.id + user.role} scope={activeOrganization.id + ":" + user.id + ":" + user.role}
         role={role}
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
@@ -1099,6 +1121,97 @@ export function AppShellV2({
           setResolvedTheme(persistThemePref(next));
         }}
       />
+
+      {/* Floating Round AI Finance Copilot Bubble with Smooth Hover Reveal */}
+      {canRoleAccess(role, ["founder", "ca"]) && pathname !== "/intelligence" && (
+        <div
+          data-testid="ai-copilot-floating-orb"
+          className="group fixed right-5 bottom-5 z-40 flex flex-col items-end"
+        >
+          {/* Hover / Focus Popover Card (pb-3 keeps seamless pointer bridge to the round orb) */}
+          <div className="pointer-events-none invisible absolute right-0 bottom-full pb-3 opacity-0 transition-all duration-200 ease-out group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100">
+            <div className="ui-ai-hover-card w-72 translate-y-2 scale-95 rounded-2xl p-4 backdrop-blur-xl transition-transform duration-200 ease-out group-hover:translate-y-0 group-hover:scale-100 group-focus-within:translate-y-0 group-focus-within:scale-100">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="flex h-7 w-7 items-center justify-center rounded-lg"
+                    style={{
+                      background: "var(--ui-rail-active-bg)",
+                      color: "var(--ui-on-brand)",
+                    }}
+                  >
+                    <Sparkles size={14} />
+                  </span>
+                  <span
+                    className="text-[12px] font-semibold"
+                    style={{ color: "var(--ui-rail-muted)" }}
+                  >
+                    AI Finance Copilot
+                  </span>
+                </div>
+                <span
+                  className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--ui-rail-surface)",
+                    color: "var(--ui-donut-bigbasket)",
+                  }}
+                >
+                  Cited AI
+                </span>
+              </div>
+
+              <p
+                className="mt-2 text-[13px] font-semibold leading-snug"
+                style={{ color: "var(--ui-rail-text)" }}
+              >
+                Get deeper insights with cited ledger answers
+              </p>
+              <p
+                className="mt-1 text-[11.5px] leading-4"
+                style={{ color: "var(--ui-rail-subtle)" }}
+              >
+                Ask about margin shifts, expiring SLA disputes, or rate-card overcharges.
+              </p>
+
+              <Link
+                href="/intelligence"
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-[12.5px] font-semibold transition-opacity hover:opacity-95"
+                style={{
+                  background: "var(--ui-rail-active-bg)",
+                  boxShadow: "var(--ui-rail-active-shadow)",
+                  color: "var(--ui-on-brand)",
+                }}
+              >
+                <span>Ask AI</span>
+                <ArrowRight size={13.5} />
+              </Link>
+            </div>
+          </div>
+
+          {/* Round Floating Orb Trigger */}
+          <Link
+            href="/intelligence"
+            aria-label="Ask AI Finance Copilot"
+            className="relative flex h-13 w-13 items-center justify-center rounded-full transition-transform duration-200 ease-out group-hover:-translate-y-0.5 group-hover:scale-105"
+          >
+            <span
+              aria-hidden="true"
+              className="ui-ai-orb-ring pointer-events-none absolute inset-0 rounded-full"
+            />
+            <span className="ui-ai-orb relative flex h-13 w-13 items-center justify-center rounded-full">
+              <Sparkles size={21} />
+              <span
+                aria-hidden="true"
+                className="absolute top-0.5 right-0.5 h-3 w-3 rounded-full border-2"
+                style={{
+                  backgroundColor: "var(--ui-donut-bigbasket)",
+                  borderColor: "var(--ui-rail-text)",
+                }}
+              />
+            </span>
+          </Link>
+        </div>
+      )}
 
       <ConfirmDialog
         open={showLogoutConfirm}

@@ -18,6 +18,18 @@
   }
 }
 
+@keyframes ui-ai-orb-halo {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.14;
+  }
+}
+
 [data-ui-v2="true"],
 [data-ui-v2="true"][data-ui-theme="light"] {
   color-scheme: light;
@@ -755,6 +767,163 @@ html.dense [data-ui-v2="true"] {
 }
 [data-admin-portal="true"] :is(.bg-emerald-600:hover, .bg-emerald-500:hover) {
   background-color: var(--ui-brand-hover);
+}
+
+/* Executive Midnight-Indigo Rail & Tinted KPI / Chart Surfaces */
+[data-ui-v2="true"] {
+  --ui-rail-bg: radial-gradient(120% 55% at 15% 100%, rgba(108, 82, 255, 0.28) 0%, transparent 65%),
+    linear-gradient(180deg, #0d0b21 0%, #120f2d 56%, #17133a 100%);
+  --ui-rail-border: rgba(168, 155, 255, 0.14);
+  --ui-rail-surface: rgba(255, 255, 255, 0.06);
+  --ui-rail-surface-hover: rgba(255, 255, 255, 0.1);
+  --ui-rail-text: #f6f5ff;
+  --ui-rail-muted: #c2bee3;
+  --ui-rail-subtle: #928dba;
+  --ui-rail-active-bg: linear-gradient(90deg, #6e4dff 0%, #5236eb 100%);
+  --ui-rail-active-shadow: 0 8px 20px -4px rgba(110, 77, 255, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --ui-rail-copilot-bg: linear-gradient(
+    150deg,
+    rgba(23, 18, 58, 0.96) 0%,
+    rgba(14, 11, 36, 0.98) 100%
+  );
+  --ui-rail-copilot-border: rgba(154, 134, 255, 0.34);
+  --ui-ai-orb-bg: radial-gradient(
+    115% 115% at 28% 22%,
+    #9f88ff 0%,
+    #6d4aff 48%,
+    #4326cf 100%
+  );
+  --ui-ai-orb-halo: rgba(109, 74, 255, 0.42);
+  --ui-ai-orb-shadow: 0 14px 32px -6px rgba(79, 53, 224, 0.58),
+    0 4px 10px -2px rgba(17, 16, 29, 0.24),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.38);
+  --ui-ai-card-shadow: 0 24px 52px -12px rgba(13, 11, 33, 0.55),
+    0 0 0 1px rgba(154, 134, 255, 0.3);
+
+  --ui-kpi-coral-bg: linear-gradient(135deg, #fff5f8 0%, #fdf2f7 55%, #ffffff 100%);
+  --ui-kpi-coral-border: rgba(217, 30, 72, 0.15);
+  --ui-kpi-coral-icon-bg: rgba(217, 30, 72, 0.11);
+
+  --ui-kpi-sky-bg: linear-gradient(135deg, #f0f7ff 0%, #f3f8ff 55%, #ffffff 100%);
+  --ui-kpi-sky-border: rgba(14, 132, 212, 0.16);
+  --ui-kpi-sky-icon-bg: rgba(14, 132, 212, 0.12);
+
+  --ui-kpi-mint-bg: linear-gradient(135deg, #ecfdf6 0%, #f1fdf8 55%, #ffffff 100%);
+  --ui-kpi-mint-border: rgba(4, 138, 99, 0.17);
+  --ui-kpi-mint-icon-bg: rgba(4, 138, 99, 0.12);
+
+  --ui-kpi-brand-bg: linear-gradient(135deg, #f4f1ff 0%, #f7f5ff 55%, #ffffff 100%);
+  --ui-kpi-brand-border: rgba(79, 53, 224, 0.16);
+  --ui-kpi-brand-icon-bg: rgba(79, 53, 224, 0.12);
+
+  --ui-chart-gmv: #6d4aff;
+  --ui-chart-gmv-fill-top: rgba(109, 74, 255, 0.25);
+  --ui-chart-gmv-fill-bot: rgba(109, 74, 255, 0.01);
+  --ui-chart-net: #0ea5e9;
+  --ui-chart-net-fill-top: rgba(14, 165, 233, 0.22);
+  --ui-chart-net-fill-bot: rgba(14, 165, 233, 0.01);
+  --ui-chart-grid: rgba(109, 106, 138, 0.16);
+
+  --ui-donut-blinkit: #6d4aff;
+  --ui-donut-zepto: #0ea5e9;
+  --ui-donut-instamart: #f59e0b;
+  --ui-donut-bigbasket: #10b981;
+  --ui-donut-minutes: #ec4899;
+
+  --ui-plat-blinkit-bg: #facc15;
+  --ui-plat-blinkit-fg: #18181b;
+  --ui-plat-zepto-bg: #6d28d9;
+  --ui-plat-zepto-fg: #ffffff;
+  --ui-plat-instamart-bg: #f97316;
+  --ui-plat-instamart-fg: #ffffff;
+  --ui-plat-bigbasket-bg: #15803d;
+  --ui-plat-bigbasket-fg: #ffffff;
+  --ui-plat-minutes-bg: #0284c7;
+  --ui-plat-minutes-fg: #ffffff;
+}
+
+[data-ui-v2="true"][data-ui-theme="dark"],
+html.dark [data-ui-v2="true"] {
+  --ui-rail-bg: radial-gradient(120% 55% at 15% 100%, rgba(108, 82, 255, 0.22) 0%, transparent 65%),
+    linear-gradient(180deg, #090814 0%, #0d0c1d 60%, #121029 100%);
+  --ui-kpi-coral-bg: linear-gradient(135deg, rgba(255, 96, 126, 0.13) 0%, rgba(18, 17, 31, 0.96) 72%);
+  --ui-kpi-coral-border: rgba(255, 123, 147, 0.24);
+  --ui-kpi-coral-icon-bg: rgba(255, 96, 126, 0.18);
+
+  --ui-kpi-sky-bg: linear-gradient(135deg, rgba(64, 192, 255, 0.13) 0%, rgba(18, 17, 31, 0.96) 72%);
+  --ui-kpi-sky-border: rgba(106, 208, 255, 0.24);
+  --ui-kpi-sky-icon-bg: rgba(64, 192, 255, 0.18);
+
+  --ui-kpi-mint-bg: linear-gradient(135deg, rgba(54, 244, 176, 0.12) 0%, rgba(18, 17, 31, 0.96) 72%);
+  --ui-kpi-mint-border: rgba(54, 244, 176, 0.24);
+  --ui-kpi-mint-icon-bg: rgba(54, 244, 176, 0.16);
+
+  --ui-kpi-brand-bg: linear-gradient(135deg, rgba(108, 82, 255, 0.18) 0%, rgba(18, 17, 31, 0.96) 72%);
+  --ui-kpi-brand-border: rgba(184, 168, 255, 0.25);
+  --ui-kpi-brand-icon-bg: rgba(108, 82, 255, 0.22);
+
+  --ui-chart-gmv: #8b72ff;
+  --ui-chart-gmv-fill-top: rgba(139, 114, 255, 0.3);
+  --ui-chart-gmv-fill-bot: rgba(139, 114, 255, 0.01);
+  --ui-chart-net: #38bdf8;
+  --ui-chart-net-fill-top: rgba(56, 189, 248, 0.24);
+  --ui-chart-net-fill-bot: rgba(56, 189, 248, 0.01);
+  --ui-chart-grid: rgba(151, 147, 182, 0.16);
+}
+
+@layer components {
+  [data-ui-v2="true"] .ui-exec-rail {
+    background: var(--ui-rail-bg);
+    border-right: 1px solid var(--ui-rail-border);
+    color: var(--ui-rail-text);
+  }
+
+  [data-ui-v2="true"] .ui-kpi-tint-coral {
+    background: var(--ui-kpi-coral-bg);
+    border: 1px solid var(--ui-kpi-coral-border);
+    border-radius: 14px;
+    box-shadow: var(--ui-shadow-sm);
+  }
+
+  [data-ui-v2="true"] .ui-kpi-tint-sky {
+    background: var(--ui-kpi-sky-bg);
+    border: 1px solid var(--ui-kpi-sky-border);
+    border-radius: 14px;
+    box-shadow: var(--ui-shadow-sm);
+  }
+
+  [data-ui-v2="true"] .ui-kpi-tint-mint {
+    background: var(--ui-kpi-mint-bg);
+    border: 1px solid var(--ui-kpi-mint-border);
+    border-radius: 14px;
+    box-shadow: var(--ui-shadow-sm);
+  }
+
+  [data-ui-v2="true"] .ui-kpi-tint-brand {
+    background: var(--ui-kpi-brand-bg);
+    border: 1px solid var(--ui-kpi-brand-border);
+    border-radius: 14px;
+    box-shadow: var(--ui-shadow-sm);
+  }
+
+  [data-ui-v2="true"] .ui-ai-orb {
+    background: var(--ui-ai-orb-bg);
+    box-shadow: var(--ui-ai-orb-shadow);
+    color: var(--ui-on-brand);
+  }
+
+  [data-ui-v2="true"] .ui-ai-orb-ring {
+    background: var(--ui-ai-orb-halo);
+    animation: ui-ai-orb-halo 3.2s ease-in-out infinite;
+  }
+
+  [data-ui-v2="true"] .ui-ai-hover-card {
+    background: var(--ui-rail-copilot-bg);
+    border: 1px solid var(--ui-rail-copilot-border);
+    box-shadow: var(--ui-ai-card-shadow);
+    color: var(--ui-rail-text);
+  }
 }
 
 /* Clean scrollbars inside V2 */
