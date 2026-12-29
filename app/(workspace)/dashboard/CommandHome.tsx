@@ -96,6 +96,7 @@ export type Desk = {
     ads: boolean;
     saveViews: boolean;
     importSku: boolean;
+    setup: boolean;
     coverage: boolean;
   };
   today: string;
@@ -108,6 +109,100 @@ export type Desk = {
   total: Channel;
   channels: Channel[];
   health: { score: number | null; factors: { name: string; value: number | null }[] };
+  review: null | {
+    decisions: number;
+    accepted: number;
+    measured: number;
+    improved: number;
+    history: {
+      key: string;
+      at: string;
+      platform: string;
+      area: string;
+      basis: string;
+      baseline: number;
+      after: number;
+      probability: number | null;
+      prior: number;
+      improved: boolean;
+    }[];
+    recommendations: {
+      key: string;
+      area: string;
+      platform: string;
+      title: string;
+      detail: string;
+      guidance: string;
+      href: string;
+      asOf: string;
+      basis: string;
+      impact: number | null;
+      measured: number;
+      improved: number;
+      probability: number | null;
+      tested: number;
+      brier: number | null;
+    }[];
+  };
+  opportunity: {
+    asOf: number;
+    cities: {
+      platform: string;
+      city: string;
+      matched: number;
+      cheaper: number;
+      promos: number;
+      openings: number;
+      firstSeen: number;
+    }[];
+    openings: {
+      platform: string;
+      city: string;
+      pin: string;
+      sku: string;
+      brand: string;
+      competitor: string;
+      at: string;
+      source: string;
+    }[];
+    gaps: { platform: string; city: string; pin: string; sku: string; brand: string }[];
+    search: {
+      platform: string;
+      city: string;
+      pin: string;
+      sku: string;
+      keyword: string;
+      organic: number;
+      sponsored: number | null;
+      score: number;
+      at: string;
+    }[];
+    spend: {
+      platform: string;
+      city: string;
+      sku: string;
+      campaign: string;
+      exposed: number;
+      latest: string;
+    }[];
+  };
+  pinLoss: { platform: string; pin: string; value: number }[];
+  lossRows: {
+    basis: string;
+    samples: number;
+    factor: number;
+    radiusPaisa: number | null;
+    allocation: Record<string, number>;
+    platform: string;
+    sku: string;
+    store: string;
+    city: string;
+    pins: string[];
+    date: string;
+    durationMs: number;
+    value: number;
+    restoredDaily: number | null;
+  }[];
   loss: { value: number | null; priced: number; missing: number } | null;
   changes: {
     brand: string;
@@ -121,6 +216,7 @@ export type Desk = {
   }[];
   tasks: Task[];
   members: { id: string; name: string; role: string }[];
+  profileSaved: boolean;
   setup: Setup | null;
   dataHealth: {
     expected: number;
@@ -183,11 +279,12 @@ export default function CommandHome({
     return () => window.clearTimeout(timer);
   }, [message]);
   const applied = tab === "overview" ? filter : "";
+  const requestParams = tab === "setup" ? "" : "view=overview" + (applied ? "&" + applied : "");
   useEffect(() => {
     let valid = true;
     load(true);
     fail("");
-    apiFetch<Desk>(endpoint + (applied ? "?" + applied : ""))
+    apiFetch<Desk>(endpoint + (requestParams ? "?" + requestParams : ""))
       .then((d) => {
         if (valid) set(d);
       })
@@ -203,7 +300,7 @@ export default function CommandHome({
     return () => {
       valid = false;
     };
-  }, [cycle, applied]);
+  }, [cycle, requestParams]);
   function select(key: Tab) {
     history.pushState(null, "", "/dashboard?tab=" + key);
     setTab(key);
@@ -318,7 +415,7 @@ export default function CommandHome({
           </div>
           <nav aria-label="Growth workspace" className={s.bar}>
             {tabs.map((key, i) =>
-              key === "setup" && !d?.setup ? null : (
+              key === "setup" && !d?.access.setup ? null : (
                 <button
                   key={key}
                   aria-pressed={tab === key}
@@ -383,7 +480,7 @@ export default function CommandHome({
                   save={save}
                   brand={me.activeOrganization.name}
                 />
-              ) : (
+              ) : d.access.setup ? null : (
                 <p>Brand setup requires a live workspace and catalogue and monitor access.</p>
               )
             ) : tab === "actions" ? (

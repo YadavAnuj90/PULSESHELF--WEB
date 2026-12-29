@@ -16,6 +16,28 @@ type Projection = Site & {
   observedDays: number;
   normal: number | null;
   week: number | null;
+  month: number | null;
+  checkpoints: { hours: number; out: boolean | null }[];
+  backtest: {
+    days: number;
+    dailyRange: number[] | null;
+    scored: number;
+    coverage: number | null;
+    trials: {
+      date: string;
+      expected: number;
+      actual: number;
+      weekday: boolean;
+      samples: number;
+      spread: number | null;
+      hit: boolean | null;
+      error: number;
+    }[];
+    mae: number | null;
+    wape: number | null;
+    last: { date: string; expected: number; actual: number } | null;
+  };
+  uncertainty: { week: number[]; month: number[]; safetyUnits: number } | null;
   empty: number | null;
   cover: number | null;
   orderBy: number | null;
@@ -167,20 +189,21 @@ export default function ForecastDesk({
     0,
   );
   const active = tasks.filter((t) => !t.closed);
-  const risks = all.filter((r) => r.cover !== null && r.cover <= 72);
+  const risks = all.filter((r) => r.checkpoints.some((c) => c.hours === 72 && c.out === true));
   const taskList = tasks.filter(
     (t) =>
       filter === "All" ||
       (filter === "Open" ? !t.closed : filter === "Overdue" ? t.overdue : !!t.verified),
   );
-  const rows =
-    filter === "Within 72h"
-      ? risks
-      : filter === "Missing inputs"
-        ? all.filter((r) => r.qty === null || r.normal === null)
-        : filter === "High demand, low cover"
-          ? risks.filter((r) => r.week !== null && r.week > 0).sort((a, b) => b.week! - a.week!)
-          : all;
+  const rows = filter.startsWith("Within ")
+    ? all.filter((r) =>
+        r.checkpoints.some((c) => "Within " + c.hours + "h" === filter && c.out === true),
+      )
+    : filter === "Missing inputs"
+      ? all.filter((r) => r.qty === null || r.normal === null)
+      : filter === "High demand, low cover"
+        ? risks.filter((r) => r.week !== null && r.week > 0).sort((a, b) => b.week! - a.week!)
+        : all;
   const summary = actions
     ? [
         [active.length, "Open tasks"],
@@ -213,9 +236,19 @@ export default function ForecastDesk({
       {data && (
         <>
           <section className="ui-surface-1 overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5" style={{ borderColor: "var(--ui-rule)" }}>
-              <h2 className="flex items-center gap-2 text-[14px] font-semibold" style={{ color: "var(--ui-text-primary)" }}>
-                {actions ? <ClipboardList size={16} style={{ color: "var(--ui-brand-text)" }} /> : <CalendarDays size={16} style={{ color: "var(--ui-brand-text)" }} />}
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5"
+              style={{ borderColor: "var(--ui-rule)" }}
+            >
+              <h2
+                className="flex items-center gap-2 text-[14px] font-semibold"
+                style={{ color: "var(--ui-text-primary)" }}
+              >
+                {actions ? (
+                  <ClipboardList size={16} style={{ color: "var(--ui-brand-text)" }} />
+                ) : (
+                  <CalendarDays size={16} style={{ color: "var(--ui-brand-text)" }} />
+                )}
                 {actions ? "Replenishment tasks" : "Stockout forecast"}
               </h2>
               <button
@@ -231,11 +264,25 @@ export default function ForecastDesk({
                 {data.interval ? "Checks every " + data.interval + " min" : "Manual checks"}
               </button>
             </div>
-            <div className="grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x md:grid-cols-4" style={{ borderColor: "var(--ui-rule)" }}>
+            <div
+              className="grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x md:grid-cols-4"
+              style={{ borderColor: "var(--ui-rule)" }}
+            >
               {summary.map(([v, l]) => (
-                <div key={String(l)} className="px-5 py-4" style={{ borderColor: "var(--ui-rule)" }}>
-                  <p className="text-[12px] font-medium" style={{ color: "var(--ui-text-muted)" }}>{l}</p>
-                  <p className="ui-font-mono mt-1.5 text-[22px] font-semibold tabular-nums" style={{ color: "var(--ui-text-primary)" }}>{v}</p>
+                <div
+                  key={String(l)}
+                  className="px-5 py-4"
+                  style={{ borderColor: "var(--ui-rule)" }}
+                >
+                  <p className="text-[12px] font-medium" style={{ color: "var(--ui-text-muted)" }}>
+                    {l}
+                  </p>
+                  <p
+                    className="ui-font-mono mt-1.5 text-[22px] font-semibold tabular-nums"
+                    style={{ color: "var(--ui-text-primary)" }}
+                  >
+                    {v}
+                  </p>
                 </div>
               ))}
             </div>
@@ -269,7 +316,16 @@ export default function ForecastDesk({
             >
               {(actions
                 ? ["All", "Open", "Overdue", "Verified"]
-                : ["All", "Within 72h", "High demand, low cover", "Missing inputs"]
+                : [
+                    "All",
+                    "Within 6h",
+                    "Within 12h",
+                    "Within 24h",
+                    "Within 48h",
+                    "Within 72h",
+                    "High demand, low cover",
+                    "Missing inputs",
+                  ]
               ).map((x) => (
                 <option key={x}>{x}</option>
               ))}
@@ -295,6 +351,55 @@ export default function ForecastDesk({
               </button>
             )}
           </div>
+          {!actions && (
+            <section className={card}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">Projected stockouts</h3>
+                <button
+                  className={btn}
+                  onClick={() => triggerCsvDownload("demand-validation.csv", validationCsv(rows))}
+                >
+                  Export evaluation CSV
+                </button>
+                <button
+                  className={btn}
+                  disabled={!rows.some((r) => r.backtest.trials.length)}
+                  onClick={() =>
+                    triggerCsvDownload("forecast-history.csv", validationCsv(rows, true))
+                  }
+                >
+                  Export daily predictions
+                </button>
+              </div>
+              <div className="my-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {[6, 12, 24, 48, 72].map((h) => {
+                  const evidence = all.flatMap((r) =>
+                    r.checkpoints.filter((c) => c.hours === h && c.out !== null),
+                  );
+                  return (
+                    <button
+                      key={h}
+                      aria-pressed={filter === "Within " + h + "h"}
+                      onClick={() =>
+                        show(filter === "Within " + h + "h" ? "All" : "Within " + h + "h")
+                      }
+                      className="rounded-xl border p-3 text-left aria-pressed:border-violet-600"
+                    >
+                      <span className="text-xs opacity-70">By {h} hours</span>
+                      <strong className="block text-lg">
+                        {evidence.length ? evidence.filter((c) => c.out).length : "—"}
+                      </strong>
+                      <span className="text-xs">{all.length - evidence.length} uncertain</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs opacity-75">
+                Cumulative PIN and SKU counts include confirmed outages. Projections assume no
+                replenishment. Unknown quantity or low confidence stays unclassified.
+              </p>
+            </section>
+          )}
           {busy || notice ? (
             <p role="status" className="workspace-note break-words">
               {busy ? "Updating…" : notice}
@@ -393,7 +498,9 @@ function ForecastCard({ r }: { r: Projection }) {
             </p>
           </div>
           <div>
-            <span className="text-xs text-slate-500">Next 7 days · {r.week ?? "—"} units</span>
+            <span className="text-xs text-slate-500">
+              7 days · {r.week ?? "—"} units　30 days · {r.month ?? "—"} units
+            </span>
             <p className="font-semibold text-emerald-800">
               {r.alert ? label(r.alert) : "No active alert"} · {r.taskUnits} task units
             </p>
@@ -408,6 +515,49 @@ function ForecastCard({ r }: { r: Projection }) {
       </summary>
       <div className="mt-4 space-y-3 text-xs leading-5">
         {r.reason && <p className="rounded-lg bg-amber-50 p-3 text-amber-950">{r.reason}</p>}
+        <div className="rounded-lg border p-3">
+          <strong>Historical forecast check</strong>
+          <p>
+            {r.backtest.days} held-out days · Mean absolute error {r.backtest.mae ?? "—"} units ·
+            Weighted absolute percentage error{" "}
+            {r.backtest.wape == null ? "—" : r.backtest.wape + "%"}
+          </p>
+          {r.backtest.dailyRange && (
+            <p>
+              Today’s full-day demand range · {r.backtest.dailyRange.join("–")} units. Target
+              coverage 90%.{" "}
+              {r.backtest.scored
+                ? "Observed coverage " +
+                  r.backtest.coverage +
+                  "% across " +
+                  r.backtest.scored +
+                  " later days."
+                : "Waiting for later observations to check coverage."}{" "}
+              Changes in demand can reduce coverage.
+            </p>
+          )}
+          {r.backtest.last && (
+            <p>
+              {r.backtest.last.date} · Expected {r.backtest.last.expected}, observed{" "}
+              {r.backtest.last.actual} normalized units
+            </p>
+          )}
+          {r.uncertainty ? (
+            <>
+              <p>
+                7-day range {r.uncertainty.week.join("–")} · 30-day range{" "}
+                {r.uncertainty.month.join("–")} units
+              </p>
+              <p>
+                Planning range uses the 90th percentile of past daily errors and scheduled lifts. It
+                is a sensitivity estimate. Review a lead-time buffer of {r.uncertainty.safetyUnits}{" "}
+                units against existing safety stock before ordering.
+              </p>
+            </>
+          ) : (
+            <p>Ranges need at least 10 completed validation days.</p>
+          )}
+        </div>
         {r.risk !== null && (
           <p>
             Estimated daily sales at risk at MRP · {amount(r.risk)}. The Compare view uses observed
@@ -653,4 +803,62 @@ function TaskCard({
       )}
     </article>
   );
+}
+
+function validationCsv(rows: Projection[], daily = false) {
+  const quote = (value: string | number | null) => {
+    const v = String(value ?? "");
+    return '"' + (/^[\s]*[=+@-]/.test(v) ? "'" : "") + v.replaceAll('"', '""') + '"';
+  };
+  if (daily)
+    return [
+      "platform,store,pin,sku,day_ist,training_days,model,expected_normalized,actual_normalized,absolute_error,prior_error_radius,within_range",
+      ...rows.flatMap((r) =>
+        r.backtest.trials.map((t) =>
+          [
+            r.platform,
+            r.store,
+            r.pin,
+            r.sku,
+            t.date,
+            t.samples,
+            t.weekday ? "weekday" : "mean",
+            t.expected,
+            t.actual,
+            t.error,
+            t.spread,
+            t.hit === null ? null : Number(t.hit),
+          ]
+            .map(quote)
+            .join(","),
+        ),
+      ),
+    ].join("\r\n");
+  return [
+    "platform,store,pin,sku,stock_observed_at,quantity,model,confidence,history_days,baseline_units,forecast_7d,forecast_30d,validation_days,mae,wape_percent,last_test_day,expected_normalized,actual_normalized",
+    ...rows.map((r) =>
+      [
+        r.platform,
+        r.store,
+        r.pin,
+        r.sku,
+        r.observed,
+        r.qty,
+        r.model,
+        r.confidence,
+        r.observedDays,
+        r.normal,
+        r.week,
+        r.month,
+        r.backtest.days,
+        r.backtest.mae,
+        r.backtest.wape,
+        r.backtest.last?.date ?? null,
+        r.backtest.last?.expected ?? null,
+        r.backtest.last?.actual ?? null,
+      ]
+        .map(quote)
+        .join(","),
+    ),
+  ].join("\r\n");
 }

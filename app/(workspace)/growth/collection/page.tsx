@@ -58,6 +58,15 @@ type Market = {
   sources: {
     stream: string;
     connected: boolean;
+    credential: string;
+    provider: string;
+    expiresAt?: number;
+    performance: {
+      attempts: number;
+      successful: number;
+      score: number | null;
+      p95Ms: number | null;
+    };
     enabled: boolean;
     minutes: number;
     running: boolean;
@@ -316,7 +325,8 @@ function Collection({ writable }: { writable: boolean }) {
             </h2>
             <p className="mt-1 text-xs opacity-75">
               An administrator connects authorized feeds on the server. Manual imports also count
-              toward coverage.
+              toward coverage. Success rates use completed runs in the latest 50 activity entries.
+              Reviews count as unsuccessful.
             </p>
             {!!market.review && (
               <Link
@@ -335,7 +345,11 @@ function Collection({ writable }: { writable: boolean }) {
                     className="min-w-0 rounded-xl border border-slate-200 p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="font-semibold">{names[s.stream]}</h3>
+                      <h3 className="font-semibold">
+                        {s.stream === "shelf" && market.platform === "Minutes"
+                          ? "Pricing"
+                          : names[s.stream]}
+                      </h3>
                       <span
                         className={
                           "text-xs font-semibold " +
@@ -351,6 +365,24 @@ function Collection({ writable }: { writable: boolean }) {
                     </div>
                     <dl className="my-3 space-y-2 text-xs">
                       {[
+                        ["Provider", s.provider],
+                        ["Access", s.credential + (s.expiresAt ? " · " + time(s.expiresAt) : "")],
+                        [
+                          "Recent sync success",
+                          s.performance.score === null
+                            ? "No runs"
+                            : s.performance.score +
+                              "% · " +
+                              s.performance.successful +
+                              "/" +
+                              s.performance.attempts,
+                        ],
+                        [
+                          "p95 sync duration",
+                          s.performance.p95Ms === null
+                            ? "—"
+                            : (s.performance.p95Ms / 1000).toFixed(2) + " s",
+                        ],
                         ["Last attempt", time(s.lastAttempt)],
                         ["Last success", time(s.lastSuccess)],
                         [
@@ -378,6 +410,12 @@ function Collection({ writable }: { writable: boolean }) {
                         </div>
                       ))}
                     </dl>
+                    {["Expired", "Renew soon"].includes(s.credential) && (
+                      <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                        Ask your administrator to rotate the server grant and update its expiry.
+                        Refresh this page and run Sync now to verify access.
+                      </p>
+                    )}
                     {s.message && <p className="mb-3 break-words text-xs">{s.message}</p>}
                     {s.connected && edit && (
                       <form
@@ -428,6 +466,7 @@ function Collection({ writable }: { writable: boolean }) {
               })}
             </div>
           </section>
+          {edit && <CompareExport key={market.platform + "compare"} platform={market.platform} />}
           <section className={card}>
             <h2 className="text-lg font-semibold">Coverage by dataset</h2>
             <p className="mt-1 text-xs opacity-75">
@@ -842,5 +881,215 @@ function Reliability({
         ))}
       </details>
     </section>
+  );
+}
+
+type Comparison = {
+  checked: number;
+  matched: number;
+  rows: {
+    listing: string;
+    pin: string;
+    store: string;
+    observed: string;
+    outcome: string;
+    different: string[];
+    version: string;
+    correctable: boolean;
+    changes: { field: string; before?: number | string; after?: number | string }[];
+    run?: string;
+  }[];
+};
+function CompareExport({ platform }: { platform: string }) {
+  const [result, set] = useState<Comparison>(),
+    [error, fail] = useState(""),
+    [busy, block] = useState(false);
+  const [csv, keep] = useState("");
+  const [selected, review] = useState<number>();
+  const [notice, announce] = useState("");
+  const candidate = selected === undefined ? undefined : result?.rows[selected];
+  async function compare(text: string) {
+    set(
+      await apiFetch<Comparison>(endpoint + "/compare", {
+        method: "POST",
+        body: JSON.stringify({ platform, csv: text }),
+      }),
+    );
+  }
+  return (
+    <details className={card}>
+      <summary className="cursor-pointer font-semibold">Compare {platform} seller export</summary>
+      <p className="my-3 text-sm">
+        Use the marketplace feed CSV template with up to 500 inventory and price rows. Checks the
+        same listing, PIN, store and timestamp. This check leaves your records unchanged.
+      </p>
+      <form
+        className="flex flex-wrap items-center gap-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          const file = new FormData(e.currentTarget).get("file");
+          set(undefined);
+          fail("");
+          if (!(file instanceof File) || !file.size || file.size > 1500000)
+            return fail("Choose a CSV up to 1.5 MB.");
+          block(true);
+          try {
+            const text = await file.text();
+            keep(text);
+            review(undefined);
+            announce("");
+            await compare(text);
+          } catch (e) {
+            fail(e instanceof Error ? e.message : "Comparison failed.");
+          } finally {
+            block(false);
+          }
+        }}
+      >
+        <input
+          aria-label="Seller export"
+          name="file"
+          required
+          type="file"
+          accept=".csv"
+          className="max-w-full text-sm"
+          disabled={busy}
+          onChange={() => {
+            review(undefined);
+            announce("");
+            set(undefined);
+            fail("");
+          }}
+        />
+        <button className={button} disabled={busy}>
+          {busy ? "Checking…" : "Compare export"}
+        </button>
+      </form>
+      {notice && (
+        <p role="status" className="my-2">
+          {notice}
+        </p>
+      )}
+      {candidate && (
+        <form
+          key={selected}
+          className="my-4 grid gap-3 rounded-xl border p-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (busy) return;
+            const reason = String(new FormData(e.currentTarget).get("reason") ?? "");
+            block(true);
+            fail("");
+            announce("");
+            try {
+              const response = await apiFetch<{ id: string }>(endpoint + "/correct", {
+                method: "POST",
+                body: JSON.stringify({
+                  platform,
+                  csv,
+                  row: selected,
+                  version: candidate.version,
+                  reason,
+                }),
+              });
+              announce("Historical correction recorded · " + response.id);
+              review(undefined);
+              set(undefined);
+              await compare(csv);
+            } catch (e) {
+              fail(e instanceof Error ? e.message : "Check the comparison and try again.");
+            } finally {
+              block(false);
+            }
+          }}
+        >
+          <strong>
+            {candidate.listing} · {candidate.pin} / {candidate.store} ·{" "}
+            {time(Date.parse(candidate.observed))}
+          </strong>
+          <p>
+            Only this historical observation will change. The original import, orders and current
+            inventory stay intact. Prices are in paise.
+          </p>
+          {candidate.changes.map((c) => (
+            <p key={c.field}>
+              {c.field} · {c.before ?? "Unknown"} → {c.after ?? "Unknown"}
+            </p>
+          ))}
+          <label>
+            Evidence and reason
+            <input
+              className="block w-full rounded-lg border p-2"
+              required
+              minLength={8}
+              maxLength={240}
+              disabled={busy}
+              name="reason"
+            />
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <button className={button} disabled={busy}>
+              Confirm historical correction
+            </button>
+            <button type="button" disabled={busy} onClick={() => review(undefined)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {result && (
+        <>
+          <p role="status" className="my-3 font-semibold">
+            {result.matched} of {result.checked} matched · {result.checked - result.matched} need
+            review
+          </p>
+          <div className="max-h-72 overflow-auto">
+            <table className="w-full whitespace-nowrap text-left text-xs">
+              <thead>
+                <tr>
+                  {["Listing", "PIN / store", "Observation (IST)", "Result", "Import ID"].map(
+                    (h) => (
+                      <th key={h} className="p-2">
+                        {h}
+                      </th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {result.rows.map((r, i) => (
+                  <tr key={i} className="border-t">
+                    <td className="p-2">{r.listing}</td>
+                    <td className="p-2">
+                      {r.pin} / {r.store}
+                    </td>
+                    <td className="p-2">{time(Date.parse(r.observed))}</td>
+                    <td className="p-2">
+                      {r.outcome} {r.different.join(", ")}
+                      {r.correctable && (
+                        <button
+                          className={button + " ml-2"}
+                          disabled={busy}
+                          onClick={() => {
+                            review(i);
+                            announce("");
+                            fail("");
+                          }}
+                        >
+                          Review correction
+                        </button>
+                      )}
+                    </td>
+                    <td className="p-2">{r.run ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </details>
   );
 }

@@ -26,6 +26,7 @@ import {
 import { DateRangePicker, Select, PlatformBadge } from "@/components/ui-v2";
 import { apiFetch } from "@/lib/api";
 import { formatPaise, formatInr } from "@/lib/money";
+import { GrowthReview } from "./GrowthReview";
 import type { Desk } from "./CommandHome";
 import type { WorkspaceOverview, ChannelStat } from "./types";
 import { Plot, hasActivity, financePoints, type Point } from "./PerformancePlot";
@@ -258,7 +259,7 @@ function Toolbar({
               }
             </em>
           </button>
-          {d.setup && (
+          {d.access.setup && (
             <button onClick={() => select("setup")} disabled={busy}>
               Brand setup
             </button>
@@ -266,7 +267,7 @@ function Toolbar({
           {d.access.finance && <button onClick={() => finance()}>Finance overview</button>}
         </nav>
         <div className={x.tools}>
-          {d.setup && !d.setup.config && (
+          {d.access.setup && !d.profileSaved && (
             <button className={x.textButton} onClick={() => select("setup")} disabled={busy}>
               Start brand setup <ArrowRight size={13} />
             </button>
@@ -1181,6 +1182,13 @@ export default function ExecutiveDashboard(props: Props) {
           ))}
           <Link href="/growth/collection">Check sources ↗</Link>
         </div>
+      )}
+      {d.opportunity && (
+        <GrowthReview
+          key={d.from + d.to + d.platform}
+          d={d}
+          actions={() => props.select("actions")}
+        />
       )}
       <div className={x.more} id="health">
         <Health d={d} />
