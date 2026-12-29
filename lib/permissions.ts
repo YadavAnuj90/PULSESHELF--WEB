@@ -118,20 +118,24 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 export type PlatformAction =
   | "org:edit_plan_paid_until"
   | "org:suspend_or_mode"
+  | "org:revoke_sessions"
   | "user:revoke_sessions"
   | "staff:manage"
   | "billing:refund"
   | "audit:export"
-  | "audit:verify";
+  | "audit:verify"
+  | "platform:emergency_switches";
 
 const ACTION_ROLES: Record<PlatformAction, PlatformRole[]> = {
   "org:edit_plan_paid_until": ["super_admin", "billing"],
   "org:suspend_or_mode": ["super_admin"],
+  "org:revoke_sessions": ["super_admin", "support"],
   "user:revoke_sessions": ["super_admin", "support"],
   "staff:manage": ["super_admin"],
   "billing:refund": ["super_admin", "billing"],
   "audit:export": ["super_admin"],
   "audit:verify": ["super_admin"],
+  "platform:emergency_switches": ["super_admin"],
 };
 
 export function canAccessAdminRoute(role: PlatformRole, pathname: string): boolean {

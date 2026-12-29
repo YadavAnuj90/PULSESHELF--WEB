@@ -43,22 +43,32 @@
   --ui-border-control: #6d6a8a;
 
   --ui-text-primary: #11101d;
+  --ui-text-secondary: #34314a;
   --ui-text-muted: #4e4b66;
   --ui-text-subtle: #575370;
+  --ui-rule-strong: #c2c5dc;
 
   --ui-brand-bg: #4f35e0;
   --ui-brand-hover: #3f26c9;
   --ui-brand-text: #4529d4;
   --ui-on-brand: #ffffff;
   --ui-brand-wash: rgba(79, 53, 224, 0.085);
+  --ui-brand-border: color-mix(in srgb, var(--ui-brand-bg) 32%, var(--ui-rule));
   --ui-focus-ring: #4f35e0;
 
+  --ui-mint-solid: #048a63;
   --ui-mint-text: #046b4d;
   --ui-mint-wash: rgba(4, 138, 99, 0.1);
+  --ui-mint-border: color-mix(in srgb, var(--ui-mint-solid) 32%, var(--ui-rule));
+  --ui-amber-solid: #d97706;
   --ui-amber-text: #8f4200;
   --ui-amber-wash: rgba(217, 119, 6, 0.11);
+  --ui-amber-border: color-mix(in srgb, var(--ui-amber-solid) 35%, var(--ui-rule));
+  --ui-coral-solid: #d91e48;
   --ui-coral-text: #b3193a;
   --ui-coral-wash: rgba(217, 30, 72, 0.09);
+  --ui-coral-border: color-mix(in srgb, var(--ui-coral-solid) 32%, var(--ui-rule));
+  --ui-sky-solid: #0e84d4;
   --ui-sky-text: #0a5aa3;
   --ui-sky-wash: rgba(14, 132, 212, 0.1);
 
@@ -112,22 +122,32 @@ html.dark [data-ui-v2="true"] {
   --ui-border-control: #7d78aa;
 
   --ui-text-primary: #f5f4fc;
+  --ui-text-secondary: #d4d1e8;
   --ui-text-muted: #aaa7c5;
   --ui-text-subtle: #9793b6;
+  --ui-rule-strong: #3d395e;
 
   --ui-brand-bg: #6c52ff;
   --ui-brand-hover: #5b40f2;
   --ui-brand-text: #b8a8ff;
   --ui-on-brand: #ffffff;
   --ui-brand-wash: rgba(108, 82, 255, 0.16);
+  --ui-brand-border: color-mix(in srgb, var(--ui-brand-bg) 45%, var(--ui-rule));
   --ui-focus-ring: #b8a8ff;
 
+  --ui-mint-solid: #20d897;
   --ui-mint-text: #36f4b0;
   --ui-mint-wash: rgba(54, 244, 176, 0.12);
+  --ui-mint-border: color-mix(in srgb, var(--ui-mint-solid) 40%, var(--ui-rule));
+  --ui-amber-solid: #f5aa22;
   --ui-amber-text: #ffbc3e;
   --ui-amber-wash: rgba(255, 188, 62, 0.13);
+  --ui-amber-border: color-mix(in srgb, var(--ui-amber-solid) 40%, var(--ui-rule));
+  --ui-coral-solid: #ff5678;
   --ui-coral-text: #ff7b93;
   --ui-coral-wash: rgba(255, 96, 126, 0.14);
+  --ui-coral-border: color-mix(in srgb, var(--ui-coral-solid) 42%, var(--ui-rule));
+  --ui-sky-solid: #3cb8ff;
   --ui-sky-text: #6ad0ff;
   --ui-sky-wash: rgba(64, 192, 255, 0.13);
 

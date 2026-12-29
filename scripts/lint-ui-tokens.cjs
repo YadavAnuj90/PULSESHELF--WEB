@@ -19,6 +19,14 @@ const SCAN_TARGETS = [
   "app/(workspace)/dashboard/CommandHome.tsx",
   "app/(workspace)/dashboard/dashboard-sample.ts",
   "app/(workspace)/intelligence/page.tsx",
+  "app/(workspace)/reconciliation/page.tsx",
+  "app/(workspace)/revenue/page.tsx",
+  "app/(workspace)/claims/page.tsx",
+  "app/(workspace)/actions/page.tsx",
+  "app/(workspace)/finance/page.tsx",
+  "app/(workspace)/tax/page.tsx",
+  "app/(workspace)/margins/page.tsx",
+  "app/(workspace)/profitability/page.tsx",
 ];
 
 const RULES = [

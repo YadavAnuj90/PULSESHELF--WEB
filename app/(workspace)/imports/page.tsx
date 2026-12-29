@@ -559,7 +559,14 @@ export default function ImportsPage() {
         </div>
       </div>
 
-      {me.rbac?.effectiveRole !== "agency" && <DataCentre key={workspaceEpoch} manage={Boolean(me.rbac?.canExportTally)} reload={loadAll} />}
+      {me.rbac?.effectiveRole !== "agency" && (
+        <DataCentre
+          key={workspaceEpoch}
+          manage={Boolean(me.rbac?.canExportTally)}
+          canConnect={me.rbac?.effectiveRole === "founder"}
+          reload={loadAll}
+        />
+      )}
       {/* Import history Table */}
       <div className="card-corp overflow-hidden rounded-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-6 py-4">

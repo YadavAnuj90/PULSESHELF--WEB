@@ -192,6 +192,7 @@ type Snapshot = {
   ok: true;
   version: number;
   canConfigure: boolean;
+  canManagePermissions?: boolean;
   summary: {
     warehouses: number;
     bins: number;
@@ -825,26 +826,28 @@ function Desk({orgId,userId,email}:{orgId:string;userId:string;email:string}) {
                   <button disabled={busy || !bWh.trim()} onClick={() => void act("/api/operations/wms/bins", { warehouseCode: bWh, zone: bZone, zoneType: bZoneType, rack: bRack, shelf: bShelf, bin: bBin, pickSequence: Number(bSeq), capacityUnits: Number(bCap) }, "Bin created with barcode & QR.")} className={btnCls + " w-full"}>Create Bin</button>
                 </div>
 
-                <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">
-                  <div className="text-xs font-bold">Set Operator Permission</div>
-                  <input value={bWh} onChange={(e) => setBWh(e.target.value)} placeholder="Warehouse code" className={inputCls} />
-                  <input value={permEmail} onChange={(e) => setPermEmail(e.target.value)} placeholder="ops@company.in" className={inputCls} />
-                  <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-700">
-                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={permReceive} onChange={(e) => setPermReceive(e.target.checked)} /> Receive</label>
-                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={permPick} onChange={(e) => setPermPick(e.target.checked)} /> Pick</label>
-                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={permPack} onChange={(e) => setPermPack(e.target.checked)} /> Pack</label>
-                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={permDispatch} onChange={(e) => setPermDispatch(e.target.checked)} /> Dispatch</label>
-                    <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={permApprove} onChange={e=>setPermApprove(e.target.checked)}/> Approve adjustments (founder or CA)</label>
-                    <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={permAdjust} onChange={(e) => setPermAdjust(e.target.checked)} /> Cycle Count / Request Adjustments</label>
+                {data.canManagePermissions && (
+                  <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">
+                    <div className="text-xs font-bold">Set Operator Permission</div>
+                    <input value={bWh} onChange={(e) => setBWh(e.target.value)} placeholder="Warehouse code" className={inputCls} />
+                    <input value={permEmail} onChange={(e) => setPermEmail(e.target.value)} placeholder="ops@company.in" className={inputCls} />
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-700">
+                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={permReceive} onChange={(e) => setPermReceive(e.target.checked)} /> Receive</label>
+                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={permPick} onChange={(e) => setPermPick(e.target.checked)} /> Pick</label>
+                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={permPack} onChange={(e) => setPermPack(e.target.checked)} /> Pack</label>
+                      <label className="flex items-center gap-1.5"><input type="checkbox" checked={permDispatch} onChange={(e) => setPermDispatch(e.target.checked)} /> Dispatch</label>
+                      <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={permApprove} onChange={e=>setPermApprove(e.target.checked)}/> Approve adjustments (founder or CA)</label>
+                      <label className="col-span-2 flex items-center gap-1.5"><input type="checkbox" checked={permAdjust} onChange={(e) => setPermAdjust(e.target.checked)} /> Cycle Count / Request Adjustments</label>
+                    </div>
+                    <button
+                      disabled={busy || !bWh.trim() || !permEmail.trim()}
+                      onClick={() => void act("/api/operations/wms/permissions", { warehouseCode: bWh, userEmail: permEmail.trim(), canReceive: permReceive, canPick: permPick, canPack: permPack, canDispatch: permDispatch, canAdjust: permAdjust, canApproveAdjustment:permApprove }, "Warehouse permissions saved.").then(saved => {if(saved)setPermEmail("");})}
+                      className={btnCls + " w-full"}
+                    >
+                      Save Permission
+                    </button>
                   </div>
-                  <button
-                    disabled={busy || !bWh.trim() || !permEmail.trim()}
-                    onClick={() => void act("/api/operations/wms/permissions", { warehouseCode: bWh, userEmail: permEmail.trim(), canReceive: permReceive, canPick: permPick, canPack: permPack, canDispatch: permDispatch, canAdjust: permAdjust, canApproveAdjustment:permApprove }, "Warehouse permissions saved.").then(saved => {if(saved)setPermEmail("");})}
-                    className={btnCls + " w-full"}
-                  >
-                    Save Permission
-                  </button>
-                </div>
+                )}
               </div>
             )}
           </div>

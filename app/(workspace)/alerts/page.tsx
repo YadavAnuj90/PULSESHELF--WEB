@@ -209,6 +209,7 @@ type Snapshot = {
   ok: true;
   now: number;
   canConfigure: boolean;
+  canManageChannels?: boolean;
   schedulerEnabled: boolean;
   pushPublicKey: string;
   summary: {
@@ -1430,7 +1431,7 @@ function AlertDesk() {
                           </span>
                         )}
                       </div>
-                      {data.canConfigure && (
+                      {data.canManageChannels && (
                         <div className="mt-3 flex gap-2">
                           <button
                             disabled={busy}
@@ -1528,9 +1529,9 @@ function AlertDesk() {
                   )}
                   <h3 className="text-sm font-semibold text-slate-900">Add notification channel</h3>
                 </div>
-                {!data.canConfigure ? (
+                {!data.canManageChannels ? (
                   <p className="text-xs text-amber-700">
-                    Founder or CA role required to configure notification channels.
+                    Founder role required to configure notification channels.
                   </p>
                 ) : (
                   <>

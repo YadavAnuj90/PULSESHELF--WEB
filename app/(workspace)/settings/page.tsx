@@ -234,6 +234,7 @@ export default function SettingsPage() {
   const { me, workspaceEpoch, reloadMe } = useWorkspace();
   const [actionError, setActionError] = useState("");
   const role = me?.rbac?.effectiveRole;
+  const isFounder = role === "founder";
   const finance = Boolean(me?.rbac?.canExportTally);
   const canConnect = finance || role === "ops";
   const [tab, setTab] = useState<
@@ -1025,7 +1026,7 @@ export default function SettingsPage() {
                 Workspace Members ({members.length})
               </h2>
               <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                <input disabled={!finance}
+                <input disabled={!isFounder}
                   type="checkbox"
                   checked={cogsHidden}
                   onChange={(e) => {
@@ -1048,7 +1049,7 @@ export default function SettingsPage() {
                     <p className="font-semibold text-[#0B0F14]">{m.name}</p>
                     <p className="text-slate-500">{m.email}</p>
                   </div>
-                  <select disabled={!finance}
+                  <select disabled={!isFounder}
                     aria-label={"Workspace role for " + m.name}
                     value={m.role}
                     onChange={async (e) => {
@@ -1099,7 +1100,7 @@ export default function SettingsPage() {
           </div>
 
           <form onSubmit={sendInvite} className="card-corp space-y-4 rounded-2xl p-6 lg:col-span-5">
-            <fieldset className="contents" disabled={!finance}>
+            <fieldset className="contents" disabled={!isFounder}>
             <div className="flex items-center gap-2 text-[#059669]">
               <UserPlus size={18} />
               <h2 className="font-display text-base font-bold text-[#0B0F14]">
@@ -1194,7 +1195,7 @@ export default function SettingsPage() {
                     Export complete tenant archive or wipe workspace permanently
                   </p>
                 </div>
-                <button disabled={!finance}
+                <button disabled={!isFounder}
                   type="button"
                   onClick={async () => {
                     try {
@@ -1571,7 +1572,7 @@ export default function SettingsPage() {
                   ticket noise
                 </p>
               </div>
-              <button disabled={!finance}
+              <button disabled={!isFounder}
                 type="button"
                 onClick={async () => {
                   try {
@@ -1592,7 +1593,7 @@ export default function SettingsPage() {
                     setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                   }
                 }}
-                className="btn-primary rounded-xl px-4 py-2 text-xs"
+                className="btn-primary rounded-xl px-4 py-2 text-xs disabled:opacity-40"
               >
                 Save Tolerance Rules
               </button>
@@ -1604,9 +1605,10 @@ export default function SettingsPage() {
                 </label>
                 <input
                   type="number"
+                  disabled={!isFounder}
                   value={tolMinInr}
                   onChange={(e) => setTolMinInr(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white disabled:opacity-50"
                 />
               </div>
               <div>
@@ -1616,14 +1618,16 @@ export default function SettingsPage() {
                 <input
                   type="number"
                   step="0.1"
+                  disabled={!isFounder}
                   value={tolPct}
                   onChange={(e) => setTolPct(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white disabled:opacity-50"
                 />
               </div>
               <label className="flex cursor-pointer items-center gap-2 pt-5 font-medium text-[#0B0F14]">
                 <input
                   type="checkbox"
+                  disabled={!isFounder}
                   checked={tolAutoWriteOff}
                   onChange={(e) => setTolAutoWriteOff(e.target.checked)}
                   className="h-4 w-4 accent-[#059669]"
@@ -1652,7 +1656,7 @@ export default function SettingsPage() {
             <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-[#0B0F14]">
               <input
                 type="checkbox"
-                disabled={!finance || me?.activeOrganization.workspaceMode==="SANDBOX"}
+                disabled={!isFounder || me?.activeOrganization.workspaceMode==="SANDBOX"}
                 checked={mondayBriefEnabled}
                 onChange={(e) => setMondayBriefEnabled(e.target.checked)}
                 className="h-4 w-4 accent-[#059669]"
@@ -1664,18 +1668,18 @@ export default function SettingsPage() {
                 WhatsApp number · leave blank for owner email
               </label>
               <input
-                disabled={!finance || me?.activeOrganization.workspaceMode==="SANDBOX"}
+                disabled={!isFounder || me?.activeOrganization.workspaceMode==="SANDBOX"}
                 value={whatsappNumber}
                 onChange={(e) => setWhatsappNumber(e.target.value)}
                 placeholder="+91 98XXXXXXXX"
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white"
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs text-[#0B0F14] outline-none focus:border-[#059669] focus:bg-white disabled:opacity-50"
               />
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <button disabled={!finance || me?.activeOrganization.workspaceMode==="SANDBOX"}
+              <button disabled={!isFounder || me?.activeOrganization.workspaceMode==="SANDBOX"}
                 type="button"
                 onClick={() => saveGovernance()}
-                className="btn-ghost rounded-xl px-4 py-2.5 text-xs"
+                className="btn-ghost rounded-xl px-4 py-2.5 text-xs disabled:opacity-40"
               >
                 Save Settings
               </button>
@@ -2779,15 +2783,14 @@ export default function SettingsPage() {
               }}
               className="card-corp relative space-y-4 overflow-hidden rounded-2xl p-6 lg:col-span-5"
             >
-            <fieldset className="contents" disabled={!finance}>
+            <fieldset className="contents" disabled={!isFounder}>
               <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
               <div>
                 <h2 className="font-display text-base font-bold text-[#0B0F14]">
                   Connect ERP / OMS (AES-256-GCM Vault)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Push Zoho Books / TallyPrime journals or pull master SKUs from Unicommerce /
-                  Shopify
+                  Push Zoho Books journals, export TallyPrime XML, or pull master SKUs from Unicommerce / Shopify
                 </p>
               </div>
               <div className="space-y-3 text-xs">
@@ -2805,8 +2808,8 @@ export default function SettingsPage() {
                         setErpLabel("Zoho Books India");
                         setErpEndpoint("https://www.zohoapis.in/books/v3/journals");
                       } else if (p === "TALLY_PRIME") {
-                        setErpLabel("TallyPrime XML Server");
-                        setErpEndpoint("http://localhost:9000");
+                        setErpLabel("TallyPrime Desktop XML Export");
+                        setErpEndpoint("");
                       } else if (["BUSY", "ERP_NEXT_JOURNAL", "SAP_JOURNAL"].includes(p)) {
                         setErpLabel(p + " journal bridge");
                         setErpEndpoint("");
@@ -2824,11 +2827,81 @@ export default function SettingsPage() {
                     <option value="BUSY">BUSY · partner journal bridge</option>
                     <option value="ERP_NEXT_JOURNAL">ERPNext · partner journal bridge</option>
                     <option value="SAP_JOURNAL">SAP · partner journal bridge</option>
-                    <option value="TALLY_PRIME">TallyPrime (HTTP XML Bridge)</option>
+                    <option value="TALLY_PRIME">TallyPrime (XML File Export — Desktop)</option>
                     <option value="UNICOMMERCE">Unicommerce (OMS Catalog Sync)</option>
                     <option value="SHOPIFY">Shopify (D2C SKU &amp; COGS Pull)</option>
                   </select>
                 </div>
+                {erpProvider === "TALLY_PRIME" ? (
+                  <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-xs text-slate-700">
+                    <p className="font-semibold text-[#0B0F14]">
+                      TallyPrime runs locally — use XML Export instead of cloud push
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-slate-600">
+                      Desktop/LAN TallyPrime cannot receive direct HTTP pushes from our hosted
+                      server (and localhost bridges are blocked for security). Download a balanced
+                      XML file and import it in TallyPrime via <strong>Alt+O → Import → Vouchers</strong>.
+                      Customize ledger heads under Rate Cards &amp; GSTIN.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={!finance}
+                        onClick={async () => {
+                          try {
+                            const token = getStoredToken();
+                            const res = await fetch("/api/reconciliation/export/tally-xml", {
+                              credentials: "include",
+                              headers: token ? { Authorization: `Bearer ${token}` } : {},
+                            });
+                            if (!res.ok) throw new Error(`Export failed (${res.status}).`);
+                            const blob = await res.blob();
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `PulseShelf_TallyPrime_${me.activeOrganization.slug}.xml`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                            setBanner("Downloaded TallyPrime Settlement XML.");
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : "Export failed.");
+                          }
+                        }}
+                        className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] disabled:opacity-40"
+                      >
+                        <Download size={12} /> Download Tally XML
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!finance}
+                        onClick={async () => {
+                          try {
+                            const token = getStoredToken();
+                            const res = await fetch("/api/reconciliation/export/recovery-xml", {
+                              credentials: "include",
+                              headers: token ? { Authorization: `Bearer ${token}` } : {},
+                            });
+                            if (!res.ok) throw new Error(`Export failed (${res.status}).`);
+                            const blob = await res.blob();
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `PulseShelf_Recovery_Reversal_${me.activeOrganization.slug}.xml`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                            setBanner("Downloaded TallyPrime Recovery Reversal XML.");
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : "Export failed.");
+                          }
+                        }}
+                        className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] text-[#047857] disabled:opacity-40"
+                      >
+                        <Download size={12} /> Recovery XML
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
                 <div>
                   <label className="mb-1 block font-semibold text-slate-700">Display Label</label>
                   <input
@@ -2851,24 +2924,19 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <label className="mb-1 block font-semibold text-slate-700">
-                      {erpProvider === "TALLY_PRIME"
-                        ? "Exact Tally company name"
-                        : "Org / Company ID"}
+                      Org / Company ID
                     </label>
                     <input
                       aria-label="Accounting company"
                       required={[
                         "ZOHO_BOOKS",
                         "BUSY",
-                        "TALLY_PRIME",
                         "ERP_NEXT_JOURNAL",
                         "SAP_JOURNAL",
                       ].includes(erpProvider)}
                       value={erpOrgId}
                       onChange={(e) => setErpOrgId(e.target.value)}
-                      placeholder={
-                        erpProvider === "TALLY_PRIME" ? "As opened in TallyPrime" : "60012345"
-                      }
+                      placeholder="60012345"
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-[11px] text-[#0B0F14]"
                     />
                   </div>
@@ -2899,11 +2967,6 @@ export default function SettingsPage() {
                         className="w-full rounded-xl border border-slate-200 px-3 py-2"
                       />
                     </label>
-                  ) : erpProvider === "TALLY_PRIME" ? (
-                    <p className="mt-2">
-                      Use a private XML bridge. Localhost refers to the API server. Verify postings
-                      under Imports → Data Centre.
-                    </p>
                   ) : ["BUSY", "ERP_NEXT_JOURNAL", "SAP_JOURNAL"].includes(erpProvider) ? (
                     <p className="mt-2">
                       Requires an approved partner endpoint implementing the PulseShelf journal
@@ -2911,13 +2974,17 @@ export default function SettingsPage() {
                     </p>
                   ) : null}
                 </div>
+                  </>
+                )}
               </div>
-              <button
-                disabled={savingErp}
-                className="btn-primary w-full rounded-xl py-2.5 text-xs disabled:opacity-50"
-              >
-                {savingErp ? "Encrypting & Saving..." : "Save Encrypted Connector"}
-              </button>
+              {erpProvider !== "TALLY_PRIME" && (
+                <button
+                  disabled={savingErp}
+                  className="btn-primary w-full rounded-xl py-2.5 text-xs disabled:opacity-50"
+                >
+                  {savingErp ? "Encrypting & Saving..." : "Save Encrypted Connector"}
+                </button>
+              )}
             </fieldset>
           </form>
 
@@ -2970,83 +3037,144 @@ export default function SettingsPage() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={testingErpId === c.id}
-                            onClick={async () => {
-                              setTestingErpId(c.id);
-                              try {
-                                const res = await apiFetch<{
-                                  ok: true;
-                                  reachable: boolean;
-                                  latencyMs: number;
-                                  message: string;
-                                }>(`/api/connectors/${c.id}/test`, { method: "POST" });
-                                setBanner(`${c.label} Test (${res.latencyMs}ms): ${res.message}`);
-                              } catch (err) {
-                                setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
-                              } finally {
-                                setTestingErpId(null);
-                              }
-                            }}
-                            className="btn-ghost inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] text-[#047857] disabled:opacity-50"
-                          >
-                            {testingErpId === c.id ? "Testing..." : "Test"}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!finance || syncingErpId === c.id}
-                            onClick={async () => {
-                              setSyncingErpId(c.id);
-                              try {
-                                if (isAccounting) {
-                                  if (
-                                    !confirm(
-                                      "Send the full settlement journal to " +
-                                        c.label +
-                                        " now? Check previous postings first. Repeating a posting may duplicate entries.",
-                                    )
-                                  )
-                                    return;
-                                  const res = await apiFetch<{
-                                    ok: true;
-                                    syncLog: ErpSyncLogRecord;
-                                  }>(`/api/connectors/${c.id}/push-vouchers`, {
-                                    method: "POST",
-                                    body: JSON.stringify({
-                                      voucherMode: "SETTLEMENT_JOURNAL",
-                                      livePush: true,
-                                    }),
-                                  });
-                                  setBanner(
-                                    `${c.provider}: Pushed ${res.syncLog.recordsAffected} journal line(s) (${res.syncLog.status} · Ref ${res.syncLog.externalRef}).`,
-                                  );
-                                } else {
-                                  const res = await apiFetch<{
-                                    ok: true;
-                                    ingestedCount: number;
-                                  }>(`/api/connectors/${c.id}/run`, { method: "POST", body: "{}" });
-                                  setBanner(
-                                    `${c.provider}: Sync complete. ${res.ingestedCount} new batches or catalog updates.`,
-                                  );
-                                }
-                                await loadAll();
-                              } catch (e) {
-                                setBanner(e instanceof Error ? e.message : "Sync failed");
-                              } finally {
-                                setSyncingErpId(null);
-                              }
-                            }}
-                            className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[11px] disabled:opacity-50"
-                          >
-                            {isAccounting ? <Database size={12} /> : <RefreshCw size={12} />}
-                            {syncingErpId === c.id
-                              ? "Syncing..."
-                              : isAccounting
-                                ? "Push Vouchers"
-                                : "Sync now"}
-                          </button>
-                          <button disabled={!finance}
+                          {c.provider === "TALLY_PRIME" ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={!finance}
+                                onClick={async () => {
+                                  try {
+                                    const token = getStoredToken();
+                                    const res = await fetch("/api/reconciliation/export/tally-xml", {
+                                      credentials: "include",
+                                      headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                    });
+                                    if (!res.ok) throw new Error(`Export failed (${res.status}).`);
+                                    const blob = await res.blob();
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement("a");
+                                    a.href = url;
+                                    a.download = `PulseShelf_TallyPrime_${me.activeOrganization.slug}.xml`;
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                    setBanner("Downloaded TallyPrime Settlement XML.");
+                                  } catch (err) {
+                                    setActionError(err instanceof Error ? err.message : "Export failed.");
+                                  }
+                                }}
+                                className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[11px] disabled:opacity-40"
+                              >
+                                <Download size={12} /> Download Tally XML
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!finance}
+                                onClick={async () => {
+                                  try {
+                                    const token = getStoredToken();
+                                    const res = await fetch("/api/reconciliation/export/recovery-xml", {
+                                      credentials: "include",
+                                      headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                    });
+                                    if (!res.ok) throw new Error(`Export failed (${res.status}).`);
+                                    const blob = await res.blob();
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement("a");
+                                    a.href = url;
+                                    a.download = `PulseShelf_Recovery_Reversal_${me.activeOrganization.slug}.xml`;
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                    setBanner("Downloaded TallyPrime Recovery Reversal XML.");
+                                  } catch (err) {
+                                    setActionError(err instanceof Error ? err.message : "Export failed.");
+                                  }
+                                }}
+                                className="btn-ghost inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] text-[#047857] disabled:opacity-40"
+                              >
+                                <Download size={12} /> Recovery XML
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={testingErpId === c.id}
+                                onClick={async () => {
+                                  setTestingErpId(c.id);
+                                  try {
+                                    const res = await apiFetch<{
+                                      ok: true;
+                                      reachable: boolean;
+                                      latencyMs: number;
+                                      message: string;
+                                    }>(`/api/connectors/${c.id}/test`, { method: "POST" });
+                                    setBanner(`${c.label} Test (${res.latencyMs}ms): ${res.message}`);
+                                  } catch (err) {
+                                    setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
+                                  } finally {
+                                    setTestingErpId(null);
+                                  }
+                                }}
+                                className="btn-ghost inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] text-[#047857] disabled:opacity-50"
+                              >
+                                {testingErpId === c.id ? "Testing..." : "Test"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!finance || syncingErpId === c.id}
+                                onClick={async () => {
+                                  setSyncingErpId(c.id);
+                                  try {
+                                    if (isAccounting) {
+                                      if (
+                                        !confirm(
+                                          "Send the full settlement journal to " +
+                                            c.label +
+                                            " now? Check previous postings first. Repeating a posting may duplicate entries.",
+                                        )
+                                      )
+                                        return;
+                                      const res = await apiFetch<{
+                                        ok: true;
+                                        syncLog: ErpSyncLogRecord;
+                                      }>(`/api/connectors/${c.id}/push-vouchers`, {
+                                        method: "POST",
+                                        body: JSON.stringify({
+                                          voucherMode: "SETTLEMENT_JOURNAL",
+                                          livePush: true,
+                                        }),
+                                      });
+                                      setBanner(
+                                        `${c.provider}: Pushed ${res.syncLog.recordsAffected} journal line(s) (${res.syncLog.status} · Ref ${res.syncLog.externalRef}).`,
+                                      );
+                                    } else {
+                                      const res = await apiFetch<{
+                                        ok: true;
+                                        ingestedCount: number;
+                                      }>(`/api/connectors/${c.id}/run`, { method: "POST", body: "{}" });
+                                      setBanner(
+                                        `${c.provider}: Sync complete. ${res.ingestedCount} new batches or catalog updates.`,
+                                      );
+                                    }
+                                    await loadAll();
+                                  } catch (e) {
+                                    setBanner(e instanceof Error ? e.message : "Sync failed");
+                                  } finally {
+                                    setSyncingErpId(null);
+                                  }
+                                }}
+                                className="btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[11px] disabled:opacity-50"
+                              >
+                                {isAccounting ? <Database size={12} /> : <RefreshCw size={12} />}
+                                {syncingErpId === c.id
+                                  ? "Syncing..."
+                                  : isAccounting
+                                    ? "Push Vouchers"
+                                    : "Sync now"}
+                              </button>
+                            </>
+                          )}
+                          <button disabled={!isFounder}
                             type="button"
                             onClick={async () => {
                               try {
@@ -3056,7 +3184,7 @@ export default function SettingsPage() {
                                 setActionError(err instanceof Error ? err.message : "Action failed. Please try again.");
                               }
                             }}
-                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:text-[#E11D48]"
+                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:border-rose-300 hover:text-[#E11D48] disabled:opacity-40"
                           >
                             <Trash2 size={13} />
                           </button>

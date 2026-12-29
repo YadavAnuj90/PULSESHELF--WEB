@@ -13,18 +13,22 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
-  X,
 } from "lucide-react";
-import {
-  SAMPLE_TAX_FILINGS_CSV,
-  triggerCsvDownload,
-} from "@/lib/sample-csv";
+import { SAMPLE_TAX_FILINGS_CSV, triggerCsvDownload } from "@/lib/sample-csv";
 import {
   WorkspacePageFrame,
   WorkspaceSectionLoader,
   useWorkspace,
 } from "@/components/WorkspaceProvider";
-import { Select } from "@/components/ui-v2";
+import {
+  DetailDrawer,
+  EmptyState,
+  MonthPicker,
+  PlatformBadge,
+  Select,
+  StatusPill,
+  type StatusTone,
+} from "@/components/ui-v2";
 import {
   ApiClientError,
   apiFetch,
@@ -32,6 +36,7 @@ import {
   getCachedApi,
   getStoredToken,
 } from "@/lib/api";
+import { formatInr, formatInrDetailed } from "@/lib/money";
 
 type FilingType = "GSTR_2B" | "GSTR_8" | "FORM_26AS";
 type PlatformName = "Blinkit" | "Zepto" | "Instamart" | "Minutes" | "BigBasket";
@@ -88,11 +93,7 @@ interface TaxReconcileResponse {
   filings: StatutoryFilingRecord[];
 }
 
-function formatInr(value: number) {
-  const abs = Math.abs(Math.round(value));
-  const f = abs.toLocaleString("en-IN");
-  return value < 0 ? `-₹${f}` : `₹${f}`;
-}
+const fmt = (value: number) => formatInr(Math.round(value), { decimals: 0 });
 
 function filingTypeLabel(type: FilingType) {
   if (type === "GSTR_2B") return "GSTR-2B (18% ITC)";
@@ -100,51 +101,18 @@ function filingTypeLabel(type: FilingType) {
   return "Form 26AS (0.1% 194-O)";
 }
 
-function platformAccent(platform: PlatformName) {
-  switch (platform) {
-    case "Blinkit":
-      return "bg-amber-400";
-    case "Zepto":
-      return "bg-[#059669]";
-    case "Instamart":
-      return "bg-orange-500";
-    default:
-      return "bg-[#047857]";
-  }
-}
-
-function statusMeta(status: StatutoryComparisonRow["status"]) {
+function statusMeta(status: StatutoryComparisonRow["status"]): { text: string; tone: StatusTone } {
   switch (status) {
     case "MATCHED":
-      return {
-        text: "Matched",
-        cls: "border-emerald-200 bg-emerald-50 text-[#047857]",
-        dot: "bg-[#047857]",
-      };
+      return { text: "Matched", tone: "mint" };
     case "ITC_SHORTFALL_CLAIMABLE":
-      return {
-        text: "ITC Shortfall",
-        cls: "border-amber-200 bg-amber-50 text-amber-700",
-        dot: "bg-amber-500",
-      };
+      return { text: "ITC shortfall", tone: "amber" };
     case "TCS_MISSING_IN_GSTR8":
-      return {
-        text: "TCS Missing",
-        cls: "border-rose-200 bg-rose-50 text-[#E11D48]",
-        dot: "bg-[#E11D48]",
-      };
+      return { text: "TCS missing", tone: "coral" };
     case "TDS_MISSING_IN_26AS":
-      return {
-        text: "26AS TDS Missing",
-        cls: "border-rose-200 bg-rose-50 text-[#E11D48]",
-        dot: "bg-[#E11D48]",
-      };
+      return { text: "26AS TDS missing", tone: "coral" };
     case "PORTAL_HIGHER_THAN_BOOKS":
-      return {
-        text: "Portal > Books",
-        cls: "border-emerald-200 bg-emerald-50 text-[#047857]",
-        dot: "bg-[#047857]",
-      };
+      return { text: "Portal > Books", tone: "sky" };
   }
 }
 
@@ -153,8 +121,8 @@ export default function TaxMatcherPage() {
   const user = me?.user ?? null;
   const activeOrganization = me?.activeOrganization ?? null;
 
-  const [data, setData] = useState<TaxReconcileResponse | null>(
-    () => getCachedApi<TaxReconcileResponse>("/api/tax/reconcile")
+  const [data, setData] = useState<TaxReconcileResponse | null>(() =>
+    getCachedApi<TaxReconcileResponse>("/api/tax/reconcile"),
   );
   const [loading, setLoading] = useState(() => !getCachedApi("/api/tax/reconcile"));
   const [refreshing, setRefreshing] = useState(false);
@@ -165,7 +133,7 @@ export default function TaxMatcherPage() {
   const [exportingXlsx, setExportingXlsx] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // Upload modal state
+  // Upload drawer state
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadTab, setUploadTab] = useState<"MANUAL" | "CSV">("MANUAL");
   const [submitting, setSubmitting] = useState(false);
@@ -177,7 +145,7 @@ export default function TaxMatcherPage() {
   const [counterpartyGstin, setCounterpartyGstin] = useState("");
   const [documentRef, setDocumentRef] = useState("");
   const [csvText, setCsvText] = useState(
-    "filingType,platform,period,taxableBaseInr,totalTaxCreditInr,counterpartyGstin,documentRef\nGSTR_2B,Blinkit,2026-12,480000,86400,06AABCB1234F1Z2,GSTR2B-DEC26\nGSTR_8,Zepto,2026-12,1850000,9250,27AABCZ9876M1Z9,GSTR8-DEC26"
+    "filingType,platform,period,taxableBaseInr,totalTaxCreditInr,counterpartyGstin,documentRef\nGSTR_2B,Blinkit,2026-12,480000,86400,06AABCB1234F1Z2,GSTR2B-DEC26\nGSTR_8,Zepto,2026-12,1850000,9250,27AABCZ9876M1Z9,GSTR8-DEC26",
   );
 
   async function loadData(force = false) {
@@ -201,9 +169,7 @@ export default function TaxMatcherPage() {
         }
       }
       setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to load statutory reconciliation"
+        err instanceof Error ? err.message : "Failed to load statutory reconciliation",
       );
     } finally {
       setLoading(false);
@@ -285,9 +251,7 @@ export default function TaxMatcherPage() {
                   ...(counterpartyGstin.trim()
                     ? { counterpartyGstin: counterpartyGstin.trim() }
                     : {}),
-                  ...(documentRef.trim()
-                    ? { documentRef: documentRef.trim() }
-                    : {}),
+                  ...(documentRef.trim() ? { documentRef: documentRef.trim() } : {}),
                 },
               ],
             }
@@ -301,7 +265,7 @@ export default function TaxMatcherPage() {
         {
           method: "POST",
           body: JSON.stringify(payload),
-        }
+        },
       );
       setData({
         ok: true,
@@ -343,333 +307,415 @@ export default function TaxMatcherPage() {
   }
 
   const filteredMatrix =
-    data?.platformMatrix.filter(
-      (r) => typeFilter === "ALL" || r.filingType === typeFilter
-    ) ?? [];
+    data?.platformMatrix.filter((r) => typeFilter === "ALL" || r.filingType === typeFilter) ?? [];
+
+  const itcDet = data ? formatInrDetailed(Math.round(data.summary.totalFiledItcInr), { decimals: 0 }) : null;
+  const tcsDet = data ? formatInrDetailed(Math.round(data.summary.totalFiledTcsInr), { decimals: 0 }) : null;
+  const tdsDet = data ? formatInrDetailed(Math.round(data.summary.totalFiledTdsInr), { decimals: 0 }) : null;
+  const unclaimedDet = data
+    ? formatInrDetailed(Math.round(data.summary.totalUnclaimedStatutoryCashInr), { decimals: 0 })
+    : null;
 
   return (
     <WorkspacePageFrame
-      title="GST & Form 26AS"
-      subtitle="Match GST and income tax records"
+      title="GST & 26AS tax"
+      subtitle="GSTR-2B input ITC, GSTR-8 Sec 52 TCS, Form 26AS 194-O TDS, and audit exports."
       actions={
         !forbidden && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
             <button
+              type="button"
               onClick={() => loadData(true)}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#0B0F14] shadow-xs transition hover:bg-slate-50 disabled:opacity-50"
+              className="ui-btn-secondary whitespace-nowrap text-[12.5px]"
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-[#047857] ${refreshing ? "animate-spin" : ""}`} />
+              <RefreshCw size={13.5} className={refreshing ? "animate-spin" : ""} />
               Re-match
             </button>
             <button
+              type="button"
               onClick={handleExportAuditWorkbookXlsx}
               disabled={exportingXlsx || !data}
-              className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-[#047857] shadow-xs transition hover:bg-emerald-100 disabled:opacity-50"
+              className="ui-btn-secondary whitespace-nowrap text-[12.5px]"
             >
-              <Download className="h-3.5 w-3.5 text-[#047857]" />
-              {exportingXlsx ? "Building .xlsx..." : "CA Audit Workbook (.xlsx)"}
+              <Download size={13.5} />
+              {exportingXlsx ? "Building .xlsx…" : "Audit Workbook (.xlsx)"}
             </button>
             <button
+              type="button"
               onClick={handleExportWorkingPaper}
               disabled={exportingCsv || !data}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0B0F14] shadow-xs transition hover:bg-slate-50 disabled:opacity-50"
+              className="ui-btn-secondary whitespace-nowrap text-[12.5px]"
             >
-              <Download className="h-3.5 w-3.5 text-[#047857]" />
-              {exportingCsv ? "Exporting..." : "Working Paper CSV"}
+              <Download size={13.5} />
+              {exportingCsv ? "Exporting…" : "Working Paper CSV"}
             </button>
             <button
+              type="button"
               onClick={() => setUploadOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0B0F14] via-[#047857] to-[#059669] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
+              className="ui-btn-primary whitespace-nowrap text-[12.5px]"
             >
-              <Upload className="h-3.5 w-3.5" />
-              Upload Portal Return
+              <Upload size={14} />
+              Upload Return
             </button>
           </div>
         )
       }
     >
       {forbidden ? (
-        <div className="card-corp p-10">
+        <section className="ui-surface-1 rounded-xl p-10">
           <div className="mx-auto max-w-lg text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 ring-1 ring-amber-200">
-              <Lock className="h-6 w-6" />
+            <div
+              className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border"
+              style={{
+                backgroundColor: "var(--ui-amber-wash)",
+                borderColor: "var(--ui-amber-border)",
+                color: "var(--ui-amber-text)",
+              }}
+            >
+              <Lock size={22} />
             </div>
-            <h2 className="text-lg font-bold text-[#0B0F14]">
-              Statutory Tax Vault Locked for {(user?.role ?? "member").toUpperCase()}
+            <h2
+              className="ui-font-display text-[18px] font-bold"
+              style={{ color: "var(--ui-text-primary)" }}
+            >
+              Statutory Tax Vault locked for {(user?.role ?? "member").toUpperCase()}
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-[13px] leading-relaxed" style={{ color: "var(--ui-text-secondary)" }}>
               GSTR-2B ITC claims, Section 52 TCS cash-ledger balances, and Form 26AS 194-O TDS statements are restricted to{" "}
-              <span className="font-semibold text-[#0B0F14]">Founder / Workspace Owner</span> and{" "}
-              <span className="font-semibold text-[#0B0F14]">Chartered Accountant (CA)</span> seats.
+              <strong style={{ color: "var(--ui-text-primary)" }}>Founder / Workspace Owner</strong> and{" "}
+              <strong style={{ color: "var(--ui-text-primary)" }}>Chartered Accountant (CA)</strong> seats.
             </p>
           </div>
-        </div>
+        </section>
       ) : loading ? (
-        <WorkspaceSectionLoader label="Reconciling book payouts with GSTR-2B, GSTR-8 & Form 26AS..." />
+        <WorkspaceSectionLoader label="Reconciling book payouts with GSTR-2B, GSTR-8 & Form 26AS…" />
       ) : error ? (
-        <div className="card-corp border-rose-200 bg-rose-50/60 p-5 text-sm text-[#E11D48]">
+        <div
+          role="alert"
+          className="rounded-xl border p-5 text-[13px] font-medium"
+          style={{
+            backgroundColor: "var(--ui-coral-wash)",
+            borderColor: "var(--ui-coral-border)",
+            color: "var(--ui-coral-text)",
+          }}
+        >
           {error}
         </div>
       ) : data ? (
-        <div className="space-y-6">
-          {/* KPI Ribbon */}
-          <div className="grid items-stretch grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-              <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        <div className="space-y-5">
+          {/* 4 Tinted Executive KPI Cards */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="ui-kpi-tint-brand flex flex-col justify-between rounded-xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium" style={{ color: "var(--ui-text-secondary)" }}>
                   GSTR-2B Input ITC
                 </span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#047857]">
-                  <Scale className="h-4 w-4" />
-                </span>
-              </div>
-              <div className="font-display mt-3 text-2xl font-bold tracking-tight text-[#0B0F14] tabular-nums sm:text-[26px]">
-                {formatInr(data.summary.totalFiledItcInr)}
-              </div>
-              <div className="mt-3 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500">
-                  Book 18%: {formatInr(data.summary.totalExpectedItcInr)}
-                </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-semibold ${
-                    data.summary.itcGapInr > 10
-                      ? "bg-amber-50 text-amber-700"
-                      : "bg-emerald-50 text-[#047857]"
-                  }`}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg"
+                  style={{ backgroundColor: "var(--ui-kpi-brand-icon-bg)", color: "var(--ui-brand-text)" }}
                 >
-                  {data.summary.itcGapInr > 10
-                    ? `${formatInr(data.summary.itcGapInr)} unclaimed`
-                    : "Matched"}
+                  <Scale size={15} />
                 </span>
+              </div>
+              <div
+                title={itcDet?.fullText}
+                className="ui-font-mono mt-3 text-[24px] font-bold leading-none tabular-nums"
+                style={{ color: "var(--ui-text-primary)" }}
+              >
+                {itcDet?.text}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                <span style={{ color: "var(--ui-text-muted)" }}>
+                  Book 18%: {fmt(data.summary.totalExpectedItcInr)}
+                </span>
+                <StatusPill
+                  tone={data.summary.itcGapInr > 10 ? "amber" : "mint"}
+                  label={
+                    data.summary.itcGapInr > 10
+                      ? `${fmt(data.summary.itcGapInr)} unclaimed`
+                      : "Matched"
+                  }
+                  size="sm"
+                />
               </div>
             </div>
 
-            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-              <div className="absolute inset-x-0 top-0 h-1 bg-[#059669]" />
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="ui-kpi-tint-sky flex flex-col justify-between rounded-xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium" style={{ color: "var(--ui-text-secondary)" }}>
                   GSTR-8 Sec 52 TCS
                 </span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-[#059669]">
-                  <FileSpreadsheet className="h-4 w-4" />
-                </span>
-              </div>
-              <div className="font-display mt-3 text-2xl font-bold tracking-tight text-[#0B0F14] tabular-nums sm:text-[26px]">
-                {formatInr(data.summary.totalFiledTcsInr)}
-              </div>
-              <div className="mt-3 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500">
-                  Expected 0.5%: {formatInr(data.summary.totalExpectedTcsInr)}
-                </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-semibold ${
-                    data.summary.tcsGapInr > 10
-                      ? "bg-rose-50 text-[#E11D48]"
-                      : "bg-emerald-50 text-[#047857]"
-                  }`}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg"
+                  style={{ backgroundColor: "var(--ui-kpi-sky-icon-bg)", color: "var(--ui-sky-text)" }}
                 >
-                  {data.summary.tcsGapInr > 10
-                    ? `${formatInr(data.summary.tcsGapInr)} missing`
-                    : "Matched"}
+                  <FileSpreadsheet size={15} />
                 </span>
+              </div>
+              <div
+                title={tcsDet?.fullText}
+                className="ui-font-mono mt-3 text-[24px] font-bold leading-none tabular-nums"
+                style={{ color: "var(--ui-text-primary)" }}
+              >
+                {tcsDet?.text}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                <span style={{ color: "var(--ui-text-muted)" }}>
+                  Expected 0.5%: {fmt(data.summary.totalExpectedTcsInr)}
+                </span>
+                <StatusPill
+                  tone={data.summary.tcsGapInr > 10 ? "coral" : "mint"}
+                  label={
+                    data.summary.tcsGapInr > 10
+                      ? `${fmt(data.summary.tcsGapInr)} missing`
+                      : "Matched"
+                  }
+                  size="sm"
+                />
               </div>
             </div>
 
-            <div className="card-corp relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-              <div className="absolute inset-x-0 top-0 h-1 bg-[#047857]" />
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="ui-kpi-tint-mint flex flex-col justify-between rounded-xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium" style={{ color: "var(--ui-text-secondary)" }}>
                   Form 26AS 194-O TDS
                 </span>
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 text-[#047857]">
-                  <ShieldCheck className="h-4 w-4" />
-                </span>
-              </div>
-              <div className="font-display mt-3 text-2xl font-bold tracking-tight text-[#0B0F14] tabular-nums sm:text-[26px]">
-                {formatInr(data.summary.totalFiledTdsInr)}
-              </div>
-              <div className="mt-3 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500">
-                  Expected 0.1%: {formatInr(data.summary.totalExpectedTdsInr)}
-                </span>
                 <span
-                  className={`rounded-full px-2 py-0.5 font-semibold ${
-                    data.summary.tdsGapInr > 10
-                      ? "bg-rose-50 text-[#E11D48]"
-                      : "bg-emerald-50 text-[#047857]"
-                  }`}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg"
+                  style={{ backgroundColor: "var(--ui-kpi-mint-icon-bg)", color: "var(--ui-mint-text)" }}
                 >
-                  {data.summary.tdsGapInr > 10
-                    ? `${formatInr(data.summary.tdsGapInr)} missing`
-                    : "Matched"}
+                  <ShieldCheck size={15} />
                 </span>
+              </div>
+              <div
+                title={tdsDet?.fullText}
+                className="ui-font-mono mt-3 text-[24px] font-bold leading-none tabular-nums"
+                style={{ color: "var(--ui-text-primary)" }}
+              >
+                {tdsDet?.text}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                <span style={{ color: "var(--ui-text-muted)" }}>
+                  Expected 0.1%: {fmt(data.summary.totalExpectedTdsInr)}
+                </span>
+                <StatusPill
+                  tone={data.summary.tdsGapInr > 10 ? "coral" : "mint"}
+                  label={
+                    data.summary.tdsGapInr > 10
+                      ? `${fmt(data.summary.tdsGapInr)} missing`
+                      : "Matched"
+                  }
+                  size="sm"
+                />
               </div>
             </div>
 
-            <div className="card-gradient-border relative flex flex-col justify-between overflow-hidden rounded-2xl p-5">
-              <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#E11D48] to-[#059669]" />
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Unclaimed Tax Cash
+            <div className="ui-kpi-tint-coral flex flex-col justify-between rounded-xl p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-medium" style={{ color: "var(--ui-text-secondary)" }}>
+                  Unclaimed statutory cash
                 </span>
                 <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-xl ${
-                    data.summary.totalUnclaimedStatutoryCashInr > 0
-                      ? "bg-rose-50 text-[#E11D48]"
-                      : "bg-emerald-50 text-[#047857]"
-                  }`}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg"
+                  style={{
+                    backgroundColor:
+                      data.summary.totalUnclaimedStatutoryCashInr > 0
+                        ? "var(--ui-kpi-coral-icon-bg)"
+                        : "var(--ui-kpi-mint-icon-bg)",
+                    color:
+                      data.summary.totalUnclaimedStatutoryCashInr > 0
+                        ? "var(--ui-coral-text)"
+                        : "var(--ui-mint-text)",
+                  }}
                 >
                   {data.summary.totalUnclaimedStatutoryCashInr > 0 ? (
-                    <AlertTriangle className="h-4 w-4" />
+                    <AlertTriangle size={15} />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4" />
+                    <CheckCircle2 size={15} />
                   )}
                 </span>
               </div>
               <div
-                className={`font-display mt-3 text-2xl font-bold tracking-tight tabular-nums sm:text-[26px] ${
-                  data.summary.totalUnclaimedStatutoryCashInr > 0
-                    ? "text-[#E11D48]"
-                    : "text-[#047857]"
-                }`}
+                title={unclaimedDet?.fullText}
+                className="ui-font-mono mt-3 text-[24px] font-bold leading-none tabular-nums"
+                style={{
+                  color:
+                    data.summary.totalUnclaimedStatutoryCashInr > 0
+                      ? "var(--ui-coral-text)"
+                      : "var(--ui-mint-text)",
+                }}
               >
-                {formatInr(data.summary.totalUnclaimedStatutoryCashInr)}
+                {unclaimedDet?.text}
               </div>
-              <div className="mt-3 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500">Statutory Match Score</span>
-                <span className="rounded-full bg-[#0B0F14] px-2 py-0.5 font-bold text-white">
-                  {data.summary.complianceScorePct}% Ready
-                </span>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                <span style={{ color: "var(--ui-text-muted)" }}>Statutory match score</span>
+                <StatusPill
+                  tone={data.summary.complianceScorePct >= 80 ? "mint" : "brand"}
+                  label={`${data.summary.complianceScorePct}% ready`}
+                  size="sm"
+                />
               </div>
             </div>
           </div>
 
-          {/* CA Filing Readiness Meter Strip */}
-          <div className="card-corp rounded-2xl p-5">
+          {/* Monthly Statutory Filing Tie-Out Health Meter */}
+          <section className="ui-surface-1 rounded-xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-bold text-[#0B0F14]">
-                  Monthly Statutory Filing Tie-Out Health
+                <h2
+                  className="ui-font-display text-[15px] font-semibold"
+                  style={{ color: "var(--ui-text-primary)" }}
+                >
+                  Monthly statutory filing tie-out health
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="mt-0.5 text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
                   Book payout ledgers vs. uploaded GSTN (GSTR-2B / GSTR-8) and TRACES (Form 26AS)
                 </p>
               </div>
-              <span className="font-mono text-sm font-bold text-[#0B0F14]">
-                {data.summary.complianceScorePct}% Reconciled
+              <span
+                className="ui-font-mono text-[14px] font-bold"
+                style={{ color: "var(--ui-text-primary)" }}
+              >
+                {data.summary.complianceScorePct}% reconciled
               </span>
             </div>
-            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="mt-3 h-2.5 w-full overflow-hidden rounded-full"
+              style={{ backgroundColor: "var(--ui-surface-2)" }}
+            >
               <div
-                style={{ width: `${Math.max(4, data.summary.complianceScorePct)}%` }}
-                className="h-full rounded-full bg-gradient-to-r from-[#047857] via-[#059669] to-[#10B981] transition-all"
+                style={{
+                  width: `${Math.max(4, data.summary.complianceScorePct)}%`,
+                  background: "linear-gradient(90deg, var(--ui-brand-bg), var(--ui-mint-solid))",
+                }}
+                className="h-full rounded-full transition-all"
               />
             </div>
-          </div>
+          </section>
 
-          {/* Filter Strip + Matrix Table */}
-          <div className="card-corp overflow-hidden rounded-2xl">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          {/* Platform-Wise Statutory Tie-Out Matrix */}
+          <section className="ui-surface-1 overflow-hidden rounded-xl">
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"
+              style={{ borderColor: "var(--ui-rule)" }}
+            >
               <div>
-                <h2 className="text-sm font-bold text-[#0B0F14]">
-                  Platform-Wise Statutory Tie-Out Matrix
+                <h2
+                  className="ui-font-display text-[15px] font-semibold"
+                  style={{ color: "var(--ui-text-primary)" }}
+                >
+                  Platform-wise statutory tie-out matrix
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="mt-0.5 text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
                   Cross-checked within ₹10 GST rounding tolerance across Blinkit, Zepto, Instamart &amp; Minutes
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {(["ALL", "GSTR_2B", "GSTR_8", "FORM_26AS"] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setTypeFilter(tab)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                      typeFilter === tab
-                        ? "bg-[#0B0F14] text-white shadow-xs"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
-                  >
-                    {tab === "ALL"
-                      ? "All Returns"
-                      : tab === "GSTR_2B"
-                        ? "GSTR-2B ITC"
-                        : tab === "GSTR_8"
-                          ? "GSTR-8 TCS"
-                          : "26AS 194-O"}
-                  </button>
-                ))}
+              <div
+                className="flex flex-wrap gap-1 rounded-lg p-1"
+                style={{ backgroundColor: "var(--ui-surface-2)" }}
+              >
+                {(["ALL", "GSTR_2B", "GSTR_8", "FORM_26AS"] as const).map((tab) => {
+                  const active = typeFilter === tab;
+                  return (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setTypeFilter(tab)}
+                      className="rounded-md px-3 py-1.5 text-[12px] font-semibold transition-all"
+                      style={{
+                        backgroundColor: active ? "var(--ui-brand-bg)" : "transparent",
+                        color: active ? "var(--ui-on-brand)" : "var(--ui-text-secondary)",
+                        boxShadow: active ? "var(--ui-btn-bevel)" : "none",
+                      }}
+                    >
+                      {tab === "ALL"
+                        ? "All returns"
+                        : tab === "GSTR_2B"
+                          ? "GSTR-2B ITC"
+                          : tab === "GSTR_8"
+                            ? "GSTR-8 TCS"
+                            : "26AS 194-O"}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] text-left text-xs">
-                <thead className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <table className="w-full min-w-[880px] text-left text-[12.5px]">
+                <thead
+                  className="border-b text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--ui-surface-2)",
+                    borderColor: "var(--ui-rule)",
+                    color: "var(--ui-text-muted)",
+                  }}
+                >
                   <tr>
-                    <th className="px-5 py-3.5">Platform</th>
-                    <th className="px-4 py-3.5">Statutory Return</th>
-                    <th className="px-4 py-3.5 text-right">Book Base</th>
-                    <th className="px-4 py-3.5 text-right">Book Expected</th>
-                    <th className="px-4 py-3.5 text-right">Portal Filed</th>
-                    <th className="px-4 py-3.5 text-right">Variance Gap</th>
-                    <th className="px-4 py-3.5">Status</th>
-                    <th className="px-5 py-3.5">CA Action</th>
+                    <th className="px-5 py-3">Platform</th>
+                    <th className="px-4 py-3">Statutory return</th>
+                    <th className="px-4 py-3 text-right">Book base</th>
+                    <th className="px-4 py-3 text-right">Book expected</th>
+                    <th className="px-4 py-3 text-right">Portal filed</th>
+                    <th className="px-4 py-3 text-right">Variance gap</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3">CA action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y" style={{ borderColor: "var(--ui-rule)" }}>
                   {filteredMatrix.map((row) => {
                     const badge = statusMeta(row.status);
                     return (
-                      <tr
-                        key={`${row.platform}-${row.filingType}`}
-                        className="transition hover:bg-emerald-50/35"
-                      >
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-2 font-bold text-[#0B0F14]">
-                            <span className={`h-2 w-2 rounded-full ${platformAccent(row.platform)}`} />
-                            {row.platform}
-                          </div>
+                      <tr key={`${row.platform}-${row.filingType}`}>
+                        <td className="px-5 py-3.5">
+                          <PlatformBadge platform={row.platform} size="sm" />
                         </td>
-                        <td className="px-4 py-4">
-                          <div className="font-semibold text-slate-800">
+                        <td className="px-4 py-3.5">
+                          <div className="font-semibold" style={{ color: "var(--ui-text-primary)" }}>
                             {filingTypeLabel(row.filingType)}
                           </div>
-                          <div className="text-[11px] text-slate-400">{row.label}</div>
-                        </td>
-                        <td className="px-4 py-4 text-right font-mono text-slate-600 tabular-nums">
-                          {formatInr(row.bookBaseInr)}
-                        </td>
-                        <td className="px-4 py-4 text-right font-mono font-semibold text-[#0B0F14] tabular-nums">
-                          {formatInr(row.expectedInr)}
-                        </td>
-                        <td className="px-4 py-4 text-right font-mono font-semibold text-[#047857] tabular-nums">
-                          {formatInr(row.filedInr)}
+                          <div className="text-[11px]" style={{ color: "var(--ui-text-muted)" }}>
+                            {row.label}
+                          </div>
                         </td>
                         <td
-                          className={`px-4 py-4 text-right font-mono font-bold tabular-nums ${
-                            row.varianceInr > 10
-                              ? "text-[#E11D48]"
-                              : row.varianceInr < -10
-                                ? "text-[#047857]"
-                                : "text-[#047857]"
-                          }`}
+                          className="ui-font-mono px-4 py-3.5 text-right tabular-nums"
+                          style={{ color: "var(--ui-text-secondary)" }}
+                        >
+                          {fmt(row.bookBaseInr)}
+                        </td>
+                        <td
+                          className="ui-font-mono px-4 py-3.5 text-right font-semibold tabular-nums"
+                          style={{ color: "var(--ui-text-primary)" }}
+                        >
+                          {fmt(row.expectedInr)}
+                        </td>
+                        <td
+                          className="ui-font-mono px-4 py-3.5 text-right font-semibold tabular-nums"
+                          style={{ color: "var(--ui-mint-text)" }}
+                        >
+                          {fmt(row.filedInr)}
+                        </td>
+                        <td
+                          className="ui-font-mono px-4 py-3.5 text-right font-bold tabular-nums"
+                          style={{
+                            color:
+                              row.varianceInr > 10
+                                ? "var(--ui-coral-text)"
+                                : "var(--ui-mint-text)",
+                          }}
                         >
                           {row.varianceInr > 10
-                            ? `-${formatInr(row.varianceInr)}`
+                            ? `-${fmt(row.varianceInr)}`
                             : row.varianceInr < -10
-                              ? `+${formatInr(Math.abs(row.varianceInr))}`
+                              ? `+${fmt(Math.abs(row.varianceInr))}`
                               : "₹0"}
                         </td>
-                        <td className="px-4 py-4">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
-                          >
-                            <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
-                            {badge.text}
-                          </span>
+                        <td className="px-4 py-3.5">
+                          <StatusPill tone={badge.tone} label={badge.text} size="sm" />
                         </td>
-                        <td className="max-w-xs px-5 py-4 text-xs text-slate-600">
+                        <td className="max-w-xs px-5 py-3.5 text-[12px]" style={{ color: "var(--ui-text-secondary)" }}>
                           {row.recommendation}
                         </td>
                       </tr>
@@ -677,305 +723,321 @@ export default function TaxMatcherPage() {
                   })}
                   {filteredMatrix.length === 0 && (
                     <tr>
-                      <td
-                        colSpan={8}
-                        className="px-5 py-10 text-center text-sm text-slate-500"
-                      >
-                        No platform payouts or statutory filings recorded for this filter yet.
+                      <td colSpan={8} className="p-6">
+                        <EmptyState
+                          icon={Scale}
+                          title="No statutory tie-out rows match"
+                          description="Switch return filter or upload portal returns to compare against book ledgers."
+                        />
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
 
-          {/* Uploaded Portal Filings Table */}
-          <div className="card-corp overflow-hidden rounded-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+          {/* Uploaded Portal Returns Table */}
+          <section className="ui-surface-1 overflow-hidden rounded-xl">
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"
+              style={{ borderColor: "var(--ui-rule)" }}
+            >
               <div>
-                <h2 className="text-sm font-bold text-[#0B0F14]">
-                  Uploaded Portal Returns ({data.filings.length})
+                <h2
+                  className="ui-font-display text-[15px] font-semibold"
+                  style={{ color: "var(--ui-text-primary)" }}
+                >
+                  Uploaded portal returns ({data.filings.length})
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="mt-0.5 text-[12px]" style={{ color: "var(--ui-text-muted)" }}>
                   Persisted per organization, return type, platform &amp; filing period
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setUploadOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B0F14] hover:bg-slate-50"
+                className="ui-btn-secondary text-[12px]"
+                style={{ minHeight: "32px" }}
               >
-                <Plus className="h-3.5 w-3.5" /> Add Return
+                <Plus size={13.5} />
+                Add return
               </button>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-xs">
-                <thead className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <table className="w-full min-w-[720px] text-left text-[12.5px]">
+                <thead
+                  className="border-b text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--ui-surface-2)",
+                    borderColor: "var(--ui-rule)",
+                    color: "var(--ui-text-muted)",
+                  }}
+                >
                   <tr>
-                    <th className="px-5 py-3">Return Type</th>
+                    <th className="px-5 py-3">Return type</th>
                     <th className="px-4 py-3">Platform</th>
                     <th className="px-4 py-3">Period</th>
-                    <th className="px-4 py-3">GSTIN / Ref</th>
-                    <th className="px-4 py-3 text-right">Taxable Base</th>
-                    <th className="px-4 py-3 text-right">Credit / Tax Filed</th>
+                    <th className="px-4 py-3">GSTIN / ref</th>
+                    <th className="px-4 py-3 text-right">Taxable base</th>
+                    <th className="px-4 py-3 text-right">Credit / tax filed</th>
                     <th className="px-5 py-3 text-right">Remove</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y" style={{ borderColor: "var(--ui-rule)" }}>
                   {data.filings.map((f) => (
-                    <tr key={f.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-3.5 font-semibold text-[#0B0F14]">
+                    <tr key={f.id}>
+                      <td className="px-5 py-3.5 font-semibold" style={{ color: "var(--ui-text-primary)" }}>
                         {filingTypeLabel(f.filingType)}
                       </td>
-                      <td className="px-4 py-3.5 text-slate-700">{f.platform}</td>
-                      <td className="px-4 py-3.5 font-mono text-slate-600">{f.period}</td>
-                      <td className="px-4 py-3.5 text-slate-500">
-                        <div>{f.counterpartyGstin || "—"}</div>
+                      <td className="px-4 py-3.5">
+                        <PlatformBadge platform={f.platform} size="sm" />
+                      </td>
+                      <td className="ui-font-mono px-4 py-3.5" style={{ color: "var(--ui-text-secondary)" }}>
+                        {f.period}
+                      </td>
+                      <td className="px-4 py-3.5" style={{ color: "var(--ui-text-secondary)" }}>
+                        <div className="ui-font-mono">{f.counterpartyGstin || "—"}</div>
                         {f.documentRef && (
-                          <div className="text-[11px] text-slate-400">{f.documentRef}</div>
+                          <div className="text-[11px]" style={{ color: "var(--ui-text-muted)" }}>
+                            {f.documentRef}
+                          </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono text-slate-600 tabular-nums">
-                        {formatInr(f.taxableBaseInr)}
+                      <td
+                        className="ui-font-mono px-4 py-3.5 text-right tabular-nums"
+                        style={{ color: "var(--ui-text-secondary)" }}
+                      >
+                        {fmt(f.taxableBaseInr)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-bold text-[#047857] tabular-nums">
-                        {formatInr(f.totalTaxCreditInr)}
+                      <td
+                        className="ui-font-mono px-4 py-3.5 text-right font-bold tabular-nums"
+                        style={{ color: "var(--ui-mint-text)" }}
+                      >
+                        {fmt(f.totalTaxCreditInr)}
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <button
+                          type="button"
                           onClick={() => handleDeleteFiling(f.id)}
                           disabled={deletingId === f.id}
-                          className="inline-flex items-center justify-center rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-[#E11D48] disabled:opacity-50"
+                          className="ui-btn-secondary inline-flex px-2 text-[12px] disabled:opacity-50"
+                          style={{ minHeight: "30px", color: "var(--ui-coral-text)" }}
                           title="Delete portal filing record"
+                          aria-label="Delete portal filing record"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 size={14} />
                         </button>
                       </td>
                     </tr>
                   ))}
                   {data.filings.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="px-5 py-8 text-center text-xs text-slate-500">
-                        No portal returns uploaded yet. Click &ldquo;Upload Portal Return&rdquo; to ingest GSTR-2B, GSTR-8, or 26AS rows.
+                      <td colSpan={7} className="p-6">
+                        <EmptyState
+                          icon={Upload}
+                          title="No portal returns uploaded yet"
+                          description="Ingest GSTR-2B, GSTR-8, or Form 26AS rows to reconcile against platform payouts."
+                          primaryAction={
+                            <button
+                              type="button"
+                              className="ui-btn-primary text-[12.5px]"
+                              onClick={() => setUploadOpen(true)}
+                            >
+                              Upload Portal Return
+                            </button>
+                          }
+                        />
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
         </div>
       ) : null}
 
-      {/* Upload Portal Return Modal */}
-      {uploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0F14]/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div>
-                <h3 className="text-base font-bold text-[#0B0F14]">
-                  Upload GSTN / TRACES Portal Return
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Match against PulseShelf payout ledgers for GSTR-2B, GSTR-8 TCS, or Form 26AS
-                </p>
-              </div>
+      {/* Upload Portal Return DetailDrawer */}
+      <DetailDrawer
+        open={uploadOpen}
+        title="Upload GSTN / TRACES portal return"
+        subtitle="Match against PulseShelf payout ledgers for GSTR-2B, GSTR-8 TCS, or Form 26AS."
+        onClose={() => setUploadOpen(false)}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setUploadOpen(false)}
+              className="ui-btn-secondary text-[12.5px]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="tax-upload-form"
+              disabled={submitting}
+              className="ui-btn-primary text-[12.5px]"
+            >
+              {submitting ? "Reconciling…" : "Save & Reconcile"}
+            </button>
+          </>
+        }
+      >
+        <div
+          className="mb-4 inline-flex gap-1 rounded-lg p-1"
+          style={{ backgroundColor: "var(--ui-surface-2)" }}
+        >
+          {(["MANUAL", "CSV"] as const).map((t) => {
+            const active = uploadTab === t;
+            return (
               <button
-                onClick={() => setUploadOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-4 flex gap-2">
-              <button
+                key={t}
                 type="button"
-                onClick={() => setUploadTab("MANUAL")}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                  uploadTab === "MANUAL"
-                    ? "bg-[#0B0F14] text-white"
-                    : "bg-slate-100 text-slate-600"
-                }`}
+                onClick={() => setUploadTab(t)}
+                className="rounded-md px-3 py-1.5 text-[12px] font-semibold transition-all"
+                style={{
+                  backgroundColor: active ? "var(--ui-brand-bg)" : "transparent",
+                  color: active ? "var(--ui-on-brand)" : "var(--ui-text-secondary)",
+                }}
               >
-                Single Filing Entry
+                {t === "MANUAL" ? "Single filing entry" : "Bulk CSV / portal export"}
               </button>
-              <button
-                type="button"
-                onClick={() => setUploadTab("CSV")}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                  uploadTab === "CSV"
-                    ? "bg-[#0B0F14] text-white"
-                    : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                Bulk CSV / Portal Export
-              </button>
-            </div>
+            );
+          })}
+        </div>
 
-            <form onSubmit={handleSubmitFiling} className="mt-4 space-y-4">
-              {uploadTab === "MANUAL" ? (
-                <>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                      <Select
-                        label="Return type"
-                        ariaLabel="Return type"
-                        value={filingType}
-                        onChange={(v) => setFilingType(v as FilingType)}
-                        options={[
-                          { value: "GSTR_2B", label: "GSTR-2B", hint: "18% ITC reconciliation" },
-                          { value: "GSTR_8", label: "GSTR-8", hint: "0.5% Sec 52 TCS" },
-                          { value: "FORM_26AS", label: "Form 26AS", hint: "194-O TDS statements" },
-                        ]}
-                      />
-                    </div>
-                    <div>
-                      <Select
-                        label="Platform"
-                        ariaLabel="Platform"
-                        value={platform}
-                        onChange={(v) => setPlatform(v as PlatformName)}
-                        options={[
-                          { value: "Blinkit", label: "Blinkit" },
-                          { value: "Zepto", label: "Zepto" },
-                          { value: "Instamart", label: "Swiggy Instamart" },
-                          { value: "Minutes", label: "Flipkart Minutes" },
-                          { value: "BigBasket", label: "BigBasket" },
-                        ]}
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Return Period
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        pattern="\d{4}-\d{2}"
-                        placeholder="YYYY-MM"
-                        value={period}
-                        onChange={(e) => setPeriod(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#0B0F14]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Taxable Base (INR)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        required
-                        placeholder="e.g. 480000"
-                        value={taxableBaseInr}
-                        onChange={(e) => setTaxableBaseInr(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#0B0F14]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Filed Credit / TCS / TDS (INR)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        required
-                        placeholder="e.g. 86400"
-                        value={totalTaxCreditInr}
-                        onChange={(e) => setTotalTaxCreditInr(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#0B0F14]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Counterparty GSTIN / TAN (optional)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="06AABCB1234F1Z2"
-                        value={counterpartyGstin}
-                        onChange={(e) => setCounterpartyGstin(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#0B0F14]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Portal Reference (optional)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="GSTR2B-DEC26"
-                        value={documentRef}
-                        onChange={(e) => setDocumentRef(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-[#0B0F14]"
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-slate-700">
-                      Paste CSV or Load File
-                    </label>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          triggerCsvDownload(
-                            "pulseshelf_tax_filings_sample.csv",
-                            SAMPLE_TAX_FILINGS_CSV
-                          )
-                        }
-                        className="btn-ghost inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#047857]"
-                      >
-                        <Download size={12} /> Sample GSTR-2B/8/26AS CSV
-                      </button>
-                      <input
-                        type="file"
-                        accept=".csv,text/csv"
-                        onChange={handleCsvFilePick}
-                        className="text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-100 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#0B0F14]"
-                      />
-                    </div>
-                  </div>
-                  <textarea
-                    rows={6}
-                    required
-                    value={csvText}
-                    onChange={(e) => setCsvText(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-[#0B0F14]"
+        <form id="tax-upload-form" onSubmit={handleSubmitFiling} className="space-y-4">
+          {uploadTab === "MANUAL" ? (
+            <>
+              <div className="space-y-3">
+                <Select
+                  label="Return type"
+                  ariaLabel="Return type"
+                  value={filingType}
+                  onChange={(v) => setFilingType(v as FilingType)}
+                  options={[
+                    { value: "GSTR_2B", label: "GSTR-2B", hint: "18% ITC reconciliation" },
+                    { value: "GSTR_8", label: "GSTR-8", hint: "0.5% Sec 52 TCS" },
+                    { value: "FORM_26AS", label: "Form 26AS", hint: "194-O TDS statements" },
+                  ]}
+                />
+                <Select
+                  label="Platform"
+                  ariaLabel="Platform"
+                  value={platform}
+                  onChange={(v) => setPlatform(v as PlatformName)}
+                  options={[
+                    { value: "Blinkit", label: "Blinkit" },
+                    { value: "Zepto", label: "Zepto" },
+                    { value: "Instamart", label: "Swiggy Instamart" },
+                    { value: "Minutes", label: "Flipkart Minutes" },
+                    { value: "BigBasket", label: "BigBasket" },
+                  ]}
+                />
+                <div className="grid gap-1.5">
+                  <span className="text-[12px] font-semibold" style={{ color: "var(--ui-text-secondary)" }}>
+                    Return period
+                  </span>
+                  <MonthPicker
+                    ariaLabel="Return period"
+                    value={period}
+                    onChange={setPeriod}
                   />
                 </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setUploadOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-gradient-to-r from-[#0B0F14] via-[#047857] to-[#059669] px-5 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50"
-                >
-                  {submitting ? "Reconciling..." : "Save & Reconcile"}
-                </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-[12px] font-semibold" style={{ color: "var(--ui-text-secondary)" }}>
+                  Taxable base (INR)
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    placeholder="e.g. 480000"
+                    value={taxableBaseInr}
+                    onChange={(e) => setTaxableBaseInr(e.target.value)}
+                    className="ui-control ui-font-mono px-3 py-2 text-[12.5px]"
+                  />
+                </label>
+                <label className="grid gap-1 text-[12px] font-semibold" style={{ color: "var(--ui-text-secondary)" }}>
+                  Filed credit / TCS / TDS (INR)
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    placeholder="e.g. 86400"
+                    value={totalTaxCreditInr}
+                    onChange={(e) => setTotalTaxCreditInr(e.target.value)}
+                    className="ui-control ui-font-mono px-3 py-2 text-[12.5px]"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-[12px] font-semibold" style={{ color: "var(--ui-text-secondary)" }}>
+                  Counterparty GSTIN / TAN (optional)
+                  <input
+                    type="text"
+                    placeholder="06AABCB1234F1Z2"
+                    value={counterpartyGstin}
+                    onChange={(e) => setCounterpartyGstin(e.target.value)}
+                    className="ui-control ui-font-mono px-3 py-2 text-[12.5px]"
+                  />
+                </label>
+                <label className="grid gap-1 text-[12px] font-semibold" style={{ color: "var(--ui-text-secondary)" }}>
+                  Portal reference (optional)
+                  <input
+                    type="text"
+                    placeholder="GSTR2B-DEC26"
+                    value={documentRef}
+                    onChange={(e) => setDocumentRef(e.target.value)}
+                    className="ui-control ui-font-mono px-3 py-2 text-[12.5px]"
+                  />
+                </label>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold" style={{ color: "var(--ui-text-secondary)" }}>
+                  Paste CSV or load file
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerCsvDownload("pulseshelf_tax_filings_sample.csv", SAMPLE_TAX_FILINGS_CSV)
+                    }
+                    className="ui-btn-secondary px-2.5 text-[11.5px]"
+                    style={{ minHeight: "30px" }}
+                  >
+                    <Download size={12} />
+                    Sample CSV
+                  </button>
+                  <label className="ui-btn-secondary cursor-pointer px-2.5 text-[11.5px]" style={{ minHeight: "30px" }}>
+                    <Upload size={12} />
+                    Pick file
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={handleCsvFilePick}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </div>
+              <textarea
+                rows={8}
+                required
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                className="ui-control ui-font-mono w-full p-3 text-[11.5px]"
+              />
+            </div>
+          )}
+        </form>
+      </DetailDrawer>
     </WorkspacePageFrame>
   );
 }

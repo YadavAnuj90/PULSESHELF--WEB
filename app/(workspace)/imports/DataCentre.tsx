@@ -57,9 +57,11 @@ const problem = (e: unknown) =>
   e instanceof Error ? e.message : "Could not reach the connector service";
 export default function DataCentre({
   manage,
+  canConnect = false,
   reload,
 }: {
   manage: boolean;
+  canConnect?: boolean;
   reload: () => Promise<void>;
 }) {
   const [data, setData] = useState<State>(),
@@ -134,7 +136,7 @@ export default function DataCentre({
           Refresh
         </button>
       </div>
-      {manage && (
+      {canConnect && (
         <fieldset disabled={busy} className="space-y-3">
           <div className="flex flex-wrap gap-2">
             {["Gmail", "Outlook"].map((name) => (
@@ -242,8 +244,9 @@ export default function DataCentre({
             {accounting ? (
               <div className="space-y-2">
                 <p>
-                  Read-only checks compare the latest 10 confirmed posts with the external books.
-                  Last check {date(c.receiptCheckAt)}. Push reviewed journals in Settings.
+                  {c.provider === "TALLY_PRIME"
+                    ? "TallyPrime runs locally and cannot receive direct cloud pushes. Use Export Tally XML under Settings → Connectors or Reconciliation → Tally XML, then import via Alt+O → Import → Vouchers."
+                    : `Read-only checks compare the latest 10 confirmed posts with the external books. Last check ${date(c.receiptCheckAt)}. Push reviewed journals in Settings.`}
                 </p>
                 {!receipts.length && <p>No verifiable voucher receipts yet.</p>}
                 {receipts.map((r) => (
@@ -414,19 +417,21 @@ export default function DataCentre({
                   <button className={action}>
                     {accounting ? "Check receipts" : c.lastError ? "Retry sync" : "Sync now"}
                   </button>
-                  <button
-                    className={action + " ml-auto"}
-                    type="button"
-                    onClick={() => {
-                      if (confirm("Disconnect " + c.label + " and stop scheduled imports?"))
-                        void perform(async () => {
-                          await apiFetch("/api/connectors/" + c.id, { method: "DELETE" });
-                          return "Disconnected";
-                        });
-                    }}
-                  >
-                    Disconnect
-                  </button>
+                  {canConnect && (
+                    <button
+                      className={action + " ml-auto"}
+                      type="button"
+                      onClick={() => {
+                        if (confirm("Disconnect " + c.label + " and stop scheduled imports?"))
+                          void perform(async () => {
+                            await apiFetch("/api/connectors/" + c.id, { method: "DELETE" });
+                            return "Disconnected";
+                          });
+                      }}
+                    >
+                      Disconnect
+                    </button>
+                  )}
                 </form>
                 <details>
                   <summary className="cursor-pointer font-semibold">

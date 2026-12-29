@@ -95,6 +95,16 @@ export default function PlatformOrganizationsPage() {
     void loadOrgs();
   }, [loadOrgs]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const targetOrgId = params.get("orgId")?.trim();
+    if (targetOrgId) {
+      void openDetail(targetOrgId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openDetail = async (id: string) => {
     setFeedback(null);
     setError(null);

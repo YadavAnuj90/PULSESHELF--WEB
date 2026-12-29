@@ -27,47 +27,26 @@ export function PulseShelfBrandMark({
   light?: boolean;
   showTagline?: boolean;
 }) {
+  const iconSize = showTagline ? 36 : 30;
   return (
     <span className="inline-flex items-center gap-3 select-none">
-      <svg
-        width={showTagline ? "36" : "30"}
-        height={showTagline ? "36" : "30"}
-        viewBox="0 0 36 36"
-        fill="none"
-        aria-hidden="true"
-        className="shrink-0 drop-shadow-[0_4px_14px_rgba(16,185,129,0.28)]"
-      >
-        {/* Sculptural Chamfered "P" Spine & Upper Shelf Tier */}
-        <path
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M4 4H22.5L27.5 9V16.5L22.5 21.5H12V32H4V4ZM12 10.5H20L21.5 12V14.5L20 16H12V10.5Z"
-          fill={light ? "#34D399" : "#059669"}
-        />
-        {/* Kinetic Upper Signal Shard (45° Chamfer Parallel) */}
-        <path
-          d="M27.5 4H32V11.5L27.5 7V4Z"
-          fill={light ? "#6EE7B7" : "#10B981"}
-        />
-        {/* Middle & Bottom Precision Shelf Ledger Bars */}
-        <path
-          d="M15.5 23H32L28.5 26.5H15.5V23Z"
-          fill={light ? "#0D9488" : "#0F766E"}
-        />
-        <path
-          d="M15.5 28.5H26.5L23.5 32H15.5V28.5Z"
-          fill={light ? "#10B981" : "#047857"}
-        />
-      </svg>
+      <img
+        src="/brand/pulseshelf-mark.webp"
+        alt=""
+        width={iconSize}
+        height={iconSize}
+        style={{ width: iconSize, height: iconSize }}
+        className="shrink-0 rounded-lg object-cover shadow-[0_4px_14px_rgba(108,82,255,0.28)]"
+      />
 
       <span className="flex flex-col leading-none">
         <span
-          className={`font-display text-[19px] font-extrabold tracking-[0.06em] uppercase ${
+          className={`font-display text-[19px] font-bold tracking-[-0.02em] ${
             light ? "text-white" : "text-[#0F172A]"
           }`}
         >
           Pulse
-          <span className={light ? "text-[#34D399]" : "text-[#059669]"}>
+          <span className={light ? "text-[#B8A8FF]" : "text-[#4F35E0]"}>
             Shelf
           </span>
         </span>

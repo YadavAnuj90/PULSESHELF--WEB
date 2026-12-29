@@ -1,8 +1,15 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const alt = "PulseShelf — Your platforms owe you money. Find it.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+
+const logoBase64 = readFileSync(
+  join(process.cwd(), "public", "brand", "pulseshelf-mark-128.png"),
+).toString("base64");
+const logoDataUri = `data:image/png;base64,${logoBase64}`;
 
 export default function OpenGraphImage() {
   return new ImageResponse(
@@ -22,23 +29,14 @@ export default function OpenGraphImage() {
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-            <div
-              style={{
-                width: "36px",
-                height: "36px",
-                borderRadius: "8px",
-                backgroundColor: "#6A45FF",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#FFFFFF",
-                fontSize: "22px",
-                fontWeight: 700,
-              }}
-            >
-              P
-            </div>
-            <span style={{ fontSize: "26px", fontWeight: 700, letterSpacing: "-0.02em" }}>
+            <img
+              src={logoDataUri}
+              alt=""
+              width={48}
+              height={48}
+              style={{ borderRadius: 11 }}
+            />
+            <span style={{ fontSize: "28px", fontWeight: 700, letterSpacing: "-0.02em" }}>
               PulseShelf
             </span>
           </div>

@@ -31,19 +31,25 @@ export function StatusPill({
   tone = "neutral",
   label,
   hideIcon = false,
+  size = "md",
   className = "",
 }: {
   tone?: StatusTone;
   label: string;
   hideIcon?: boolean;
+  size?: "sm" | "md";
   className?: string;
 }) {
   const Icon = TONE_ICON[tone];
+  const sizeCls =
+    size === "sm"
+      ? "px-1.5 py-0.5 text-[10.5px] leading-3.5"
+      : "px-2 py-0.5 text-[11px] leading-4";
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4 whitespace-nowrap ${TONE_CLASS[tone]} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full font-semibold whitespace-nowrap ${sizeCls} ${TONE_CLASS[tone]} ${className}`}
     >
-      {!hideIcon && <Icon size={11} className="shrink-0" />}
+      {!hideIcon && <Icon size={size === "sm" ? 10 : 11} className="shrink-0" />}
       <span>{label}</span>
     </span>
   );

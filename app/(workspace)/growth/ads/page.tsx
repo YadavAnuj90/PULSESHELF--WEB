@@ -147,7 +147,7 @@ export default function AdConsole() {
   const { me } = useWorkspace();
   const role = normalizeRole(me?.rbac?.effectiveRole ?? me?.user.role);
   const write = me?.billing?.writable !== false && ["founder", "ca", "ops"].includes(role);
-  const manage = write && ["ca", "founder"].includes(role);
+  const manage = write && role === "founder";
   const [data, setData] = useState<Result>();
   const [tab, setTab] = useState("performance");
   const [filters, setFilters] = useState("");
