@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import Logo from "@/components/Logo";
 import MarketplaceFeeds from "./MarketplaceFeeds";
 import { triggerCsvDownload } from "@/lib/sample-csv";
 import {
@@ -892,6 +893,7 @@ export default function SettingsPage() {
               amount: checkout.amountPaisa,
               currency: "INR",
               name: "PulseShelf",
+              image: new URL("/brand/pulseshelf-mark-128.png", window.location.origin).href,
               description: `${plan.toUpperCase()} (${billingCycle}) incl. 18% GST`,
               order_id: checkout.orderId,
               prefill: {
@@ -2633,7 +2635,7 @@ export default function SettingsPage() {
               <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
                 <div className="bg-[#0B1220] px-6 py-5 text-white">
                   <div className="flex items-center justify-between">
-                    <span className="font-display text-sm font-bold tracking-tight">PulseShelf</span>
+                    <Logo size={24} />
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[9px] font-bold text-amber-200">
                       <Zap size={9} /> TEST MODE AUTO-PAY
                     </span>

@@ -1,32 +1,60 @@
 export default function Logo({
-  size = 30,
-  theme = "dark",
+  size = 32,
+  theme,
+  compact = false,
 }: {
   size?: number;
   theme?: "light" | "dark";
+  compact?: boolean;
 }) {
-  const isLight = theme === "light";
+  const width = compact ? size : Math.round(size * 5);
+  const height = compact ? width : Math.round((width * 216) / 780);
+  const imgClass = "ps-mark inline-block max-w-full select-none align-middle";
+
+  if (compact) {
+    return (
+      <img
+        src="/brand/pulseshelf-mark-128.png"
+        alt="PulseShelf"
+        width={width}
+        height={height}
+        className={imgClass}
+        style={{ width, height: "auto" }}
+      />
+    );
+  }
+
+  if (theme === "dark" || theme === "light") {
+    return (
+      <img
+        src={theme === "dark" ? "/brand/pulseshelf-logo-dark.png" : "/brand/pulseshelf-logo.png"}
+        alt="PulseShelf"
+        width={width}
+        height={height}
+        className={imgClass}
+        style={{ width, height: "auto" }}
+      />
+    );
+  }
 
   return (
-    <span className="ps-mark inline-flex items-center gap-2.5 select-none">
+    <span className="ps-logo-auto inline-flex items-center align-middle">
       <img
-        src="/brand/pulseshelf-mark.webp"
-        alt=""
-        width={size}
-        height={size}
-        style={{ width: size, height: size }}
-        className="shrink-0 rounded-lg object-cover"
+        src="/brand/pulseshelf-logo.png"
+        alt="PulseShelf"
+        width={width}
+        height={height}
+        className={`${imgClass} ps-logo-light`}
+        style={{ width, height: "auto" }}
       />
-      <span
-        className={`font-display text-[17px] font-bold tracking-[-0.02em] ${
-          isLight ? "text-slate-950" : "text-white"
-        }`}
-      >
-        Pulse
-        <span className={isLight ? "text-[#4F35E0]" : "text-[#B8A8FF]"}>
-          Shelf
-        </span>
-      </span>
+      <img
+        src="/brand/pulseshelf-logo-dark.png"
+        alt="PulseShelf"
+        width={width}
+        height={height}
+        className={`${imgClass} ps-logo-dark`}
+        style={{ width, height: "auto" }}
+      />
     </span>
   );
 }

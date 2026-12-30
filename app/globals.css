@@ -856,3 +856,50 @@ html.dark .workspace-mesh select option {
   --color-v2-violet-wash: var(--v2-violet-wash);
   --color-v2-nav: var(--v2-nav);
 }
+
+/* Seamless theme-aware transparent PulseShelf wordmark switching */
+.ps-logo-auto .ps-logo-light {
+  display: inline-block;
+}
+.ps-logo-auto .ps-logo-dark {
+  display: none;
+}
+
+.v2:not([data-theme="light"]) .ps-logo-auto .ps-logo-light,
+html.dark .ps-logo-auto .ps-logo-light,
+[data-ui-theme="dark"] .ps-logo-auto .ps-logo-light,
+.ui-exec-rail .ps-logo-auto .ps-logo-light {
+  display: none;
+}
+
+.v2:not([data-theme="light"]) .ps-logo-auto .ps-logo-dark,
+html.dark .ps-logo-auto .ps-logo-dark,
+[data-ui-theme="dark"] .ps-logo-auto .ps-logo-dark,
+.ui-exec-rail .ps-logo-auto .ps-logo-dark {
+  display: inline-block;
+}
+
+@media (prefers-color-scheme: light) {
+  .v2:not([data-theme="dark"]) .ps-logo-auto .ps-logo-light {
+    display: inline-block;
+  }
+  .v2:not([data-theme="dark"]) .ps-logo-auto .ps-logo-dark {
+    display: none;
+  }
+}
+
+.v2[data-theme="light"] .ps-logo-auto .ps-logo-light,
+[data-ui-theme="light"] .ps-logo-auto .ps-logo-light {
+  display: inline-block;
+}
+.v2[data-theme="light"] .ps-logo-auto .ps-logo-dark,
+[data-ui-theme="light"] .ps-logo-auto .ps-logo-dark {
+  display: none;
+}
+
+.v2 .v2-dark .ps-logo-auto .ps-logo-light {
+  display: none;
+}
+.v2 .v2-dark .ps-logo-auto .ps-logo-dark {
+  display: inline-block;
+}

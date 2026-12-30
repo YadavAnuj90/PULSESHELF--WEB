@@ -7,7 +7,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 const logoBase64 = readFileSync(
-  join(process.cwd(), "public", "brand", "pulseshelf-mark-128.png"),
+  join(process.cwd(), "public", "brand", "pulseshelf-logo-dark.png"),
 ).toString("base64");
 const logoDataUri = `data:image/png;base64,${logoBase64}`;
 
@@ -28,18 +28,12 @@ export default function OpenGraphImage() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
-            <img
-              src={logoDataUri}
-              alt=""
-              width={48}
-              height={48}
-              style={{ borderRadius: 11 }}
-            />
-            <span style={{ fontSize: "28px", fontWeight: 700, letterSpacing: "-0.02em" }}>
-              PulseShelf
-            </span>
-          </div>
+          <img
+            src={logoDataUri}
+            alt="PulseShelf"
+            width={260}
+            height={72}
+          />
           <span
             style={{
               fontSize: "16px",

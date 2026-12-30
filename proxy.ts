@@ -42,7 +42,10 @@ export function proxy(req: NextRequest) {
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/") ||
     pathname === "/favicon.ico" ||
-    pathname === "/icon.svg"
+    pathname === "/icon.png" ||
+    pathname === "/apple-icon.png" ||
+    pathname === "/brand/pulseshelf-logo.png" ||
+    pathname === "/brand/pulseshelf-mark-128.png"
   ) {
     return NextResponse.next();
   }

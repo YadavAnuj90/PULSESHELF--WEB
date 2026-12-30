@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Logo from "@/components/Logo";
 import { usePathname } from "next/navigation";
 import { ArrowRight, Menu, Moon, Sun, X } from "lucide-react";
 import { trackLandingEvent } from "./analytics";
@@ -27,20 +28,7 @@ const NAV_LINKS: readonly NavItem[] = [
 const SPY_IDS = NAV_LINKS.flatMap((l) => (l.section ? [l.section] : []));
 
 export function V2BrandMark() {
-  return (
-    <span className="inline-flex items-center gap-2.5 select-none">
-      <img
-        src="/brand/pulseshelf-mark.webp"
-        alt=""
-        width={30}
-        height={30}
-        className="h-[30px] w-[30px] shrink-0 rounded-[8px] object-cover shadow-[0_4px_14px_rgba(108,82,255,0.28)]"
-      />
-      <span className="f-display text-[1.15rem] font-bold tracking-[-0.025em]" style={{ color: "var(--v2-text)" }}>
-        PulseShelf
-      </span>
-    </span>
-  );
+  return <Logo />;
 }
 
 export default function V2Navbar() {

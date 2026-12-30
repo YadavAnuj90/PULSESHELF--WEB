@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Logo from "@/components/Logo";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 
@@ -27,37 +28,7 @@ export function PulseShelfBrandMark({
   light?: boolean;
   showTagline?: boolean;
 }) {
-  const iconSize = showTagline ? 36 : 30;
-  return (
-    <span className="inline-flex items-center gap-3 select-none">
-      <img
-        src="/brand/pulseshelf-mark.webp"
-        alt=""
-        width={iconSize}
-        height={iconSize}
-        style={{ width: iconSize, height: iconSize }}
-        className="shrink-0 rounded-lg object-cover shadow-[0_4px_14px_rgba(108,82,255,0.28)]"
-      />
-
-      <span className="flex flex-col leading-none">
-        <span
-          className={`font-display text-[19px] font-bold tracking-[-0.02em] ${
-            light ? "text-white" : "text-[#0F172A]"
-          }`}
-        >
-          Pulse
-          <span className={light ? "text-[#B8A8FF]" : "text-[#4F35E0]"}>
-            Shelf
-          </span>
-        </span>
-        {showTagline && (
-          <span className="mt-1 font-mono text-[9px] font-semibold tracking-[0.22em] text-[#2DD4BF]/90 uppercase">
-            Quick-Commerce Growth Intelligence
-          </span>
-        )}
-      </span>
-    </span>
-  );
+  return <Logo size={showTagline ? 36 : 32} theme={light ? "dark" : "light"} />;
 }
 
 export default function LandingNavbar() {
